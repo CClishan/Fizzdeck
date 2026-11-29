@@ -2,18 +2,21 @@
 
 更新：2026-11-29。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
-## v0.9.5 / Build 28 · GitHub 发布候选
+## v0.9.5 / Build 28 · 已公开，GitHub Latest
 
-[审核索引](output/release-v0.9.5/REVIEW.md) · [双语发行说明](docs/releases/v0.9.5.md) · [审图增量补丁](output/release-v0.9.5/review.patch)。基于 `d152032` 和已封存的 Build 27。用户已授权提交、推送、发布一个 GitHub Release；Build 27 合并随 Build 28 分发，官网不在本轮范围内。
+[GitHub Release](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.5) · [双语发行说明](docs/releases/v0.9.5.md) · [审核索引](output/release-v0.9.5/REVIEW.md)。2026-11-29 14:30（上海时间）公开。Build 27 合并随 Build 28 分发，没有单独发布。官网未部署。
+
+- **公开安装包。** [FizzDeck-0.9.5-arm64.dmg](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.5/FizzDeck-0.9.5-arm64.dmg) 为 **7,909,296 字节**，[SHA-256 文件](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.5/FizzDeck-0.9.5-arm64.dmg.sha256)记录 `f73ebd924f3ec834b251c31a4c70e78e097f262d632a9b50d6d6fa104a5a68ff`。只读挂载核对 `0.9.5 / 28`、arm64、macOS 26 起、双语资源、Obel Mono 四个字重及三个 App Intents；DMG 与代码签名完整性均验证通过。ad-hoc 签名，无 Team ID，未经 Apple 公证。公开后[匿名重新下载两个附件](output/release-v0.9.5/publish/public-verification.json)，字节与[草稿验收](output/release-v0.9.5/publish/verified-draft.json)一致；网页和 API 的 Latest 均指向 v0.9.5。GitHub 草稿的浏览器下载地址使用 `untagged-*`，核对时应按资产 ID 下载；公开传输超时可续传，最终以完整包摘要为准。
+- **提交与 CI。** 实现提交 [`6c447c9`](https://github.com/CClishan/Fizzdeck/commit/6c447c9dd36122141b8fee7cd7d70e061d66ca69)，正式 tag 指向同步英文构建指南后的 [`d5e2a0b`](https://github.com/CClishan/Fizzdeck/commit/d5e2a0bc6b3fb13f566041334ddffc06f8af3b7c)，265 个生产构建输入逐项相同。[从提交归档的严格构建](output/release-v0.9.5/publish/source-clean-strict.log)零警告、零错误。[主分支 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46232841722)与[标签打包](https://github.com/CClishan/Fizzdeck/actions/runs/46232903372)均通过；托管原生 CI 为 433 通过、1 跳过、0 失败，跳过项是已在本机两种语言实跑的交互表格压测。仅验证包和公开下载，未改已安装应用或真实数据；四张用户素材按原 SHA 保留。
 
 - 增加独立复盘路由与 `⌘4`；工作台、对话页与侧栏共享入口。1000pt 的四项指标为两列，1320pt 为四列，只有「分享卡」使用 Sheet。项目库批量岛与分段控件使用原生玻璃标识；减弱动效时批量岛淡变。周历和展开侧栏的浮卡使用同窗浮层与内存数据，保留直接点击和键盘回焦；复制在点击时按标准路径脱敏。
 - 保留 agy 的玻璃合成调整：分段和批量岛将玻璃直接应用于内容，浮卡的中性色底提高正文与控件的可读性。当前 265 项生产源码、资源及脚本等与[实拍包源码指纹](output/release-v0.9.5/native/source-proof.json)一致。[严格并发构建](output/release-v0.9.5/strict-build.log)无诊断；[简中](output/release-v0.9.5/test-zh.log)与[英文](output/release-v0.9.5/test-en.log)各 **434/434，无跳过**，千行表格 **60.2 / 60.0 FPS**。
 - 40 张隔离窗口原图逐张核对，含两个窗宽、浅暗、中英下的复盘、单层分享卡、批量岛与两处浮卡。审图拼图曾指向旧文件；已从新的原图重建。[1320pt 暗色简中复盘](output/release-v0.9.5/native/raw/recap-1320pt-dark-zh-Hans.png)首拍被偶发侧栏浮卡遮住会话表，仅替换这一格。单靠 AX 已存在预览不等于像素已合成，浮卡和批量岛都额外核对原图文字。
 - [前台指针补测](output/release-v0.9.5/native/spot-check/pointer/result.json)：侧栏和周历目标停留后显示、移开消失，窗口和键盘焦点均保持；浮卡打开时直接点周历活动仍进入详情。此组与通过辅助功能动作打开的矩阵分开。所有隔离进程已退出，真实应用及真实数据未访问。VoiceOver 实际朗读、系统减动效动画和真实外部动作仍留作手测。
 
-## v0.9.4 / Build 27 · 本地基线，已补主矩阵及全量测试
+## v0.9.4 / Build 27 · 审核基线，改动随 v0.9.5 发布
 
-[审核索引](output/release-v0.9.4/REVIEW.md) · [双语发行说明](docs/releases/v0.9.4.md) · [本地补丁](output/release-v0.9.4/review.patch)。基于 Build 26 发布后的 `main`（`d152032`）。未修改官网、公开版本或已安装应用。
+[审核索引](output/release-v0.9.4/REVIEW.md) · [双语发行说明](docs/releases/v0.9.4.md) · [本地补丁](output/release-v0.9.4/review.patch)。基于 Build 26 发布后的 `main`（`d152032`），未单独发布。
 
 - 光栅落地侧栏磁盘和 AI 状态、AI 费用、空间构成、两张热力图、详情页头。周历用六条细线分七天，保留项目色细边和淡底；行尾次要动作仅在悬停或聚焦时显影，首条主推动作常显。空态纹理均为静态中性色。新增 Obel Mono 30pt 大数字及双语 10pt 顶标，保留四层色彩和减动效规则。
 - [严格并发构建](output/release-v0.9.4/strict-build.log)无诊断。桌面解锁后，[简中](output/release-v0.9.4/test-zh.log)、[英文](output/release-v0.9.4/test-en.log)全量各 **418/418，无跳过**，千项目表格滚动分别为 **60.1 / 60.0 FPS**。首轮设置中文 CLI locale 暴露 Git 上游错误的英文匹配缺陷；对需要分类的 Git 调用固定诊断语言，应用消息仍跟随界面语言。

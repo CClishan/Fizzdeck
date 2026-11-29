@@ -3,7 +3,8 @@
 ## v0.9.5 / Build 28 · 2026-11-29
 
 - 独立复盘、单层分享、项目库玻璃批量岛、周历和侧栏 Peek 已实现。工作树与包含 agy 玻璃对比度调整的验收包一致。[审核索引](output/release-v0.9.5/REVIEW.md) · [发行说明](docs/releases/v0.9.5.md) · [相对 Build 27 的补丁](output/release-v0.9.5/review.patch)。
-- 严格构建零诊断；简中、英文各 434/434，无跳过，千行表格 60.2 / 60.0 FPS。核对两种窗宽、浅暗、中英共 40 张原图，仅补拍一张复盘无遮挡图；另有两张前台指针触发实拍。隔离进程已退出，停在本地审图点。
+- 严格构建零诊断；简中、英文各 434/434，无跳过，千行表格 60.2 / 60.0 FPS。核对两种窗宽、浅暗、中英共 40 张原图，仅补拍一张复盘无遮挡图；另有两张前台指针触发实拍。隔离进程均已退出。
+- 已合并 Build 27 随 Build 28 分发。[正式 Release](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.5)已设为 Latest，标签指向 `d5e2a0b`；[主分支 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46232841722)和[标签打包](https://github.com/CClishan/Fizzdeck/actions/runs/46232903372)均通过。[公开 DMG 与 `.sha256`](output/release-v0.9.5/publish/public-verification.json)已匿名下载并校验。官网未部署。
 
 ## v0.9.4 / Build 27 · 2026-11-29
 
