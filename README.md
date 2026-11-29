@@ -103,10 +103,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.3`, Build `26`. Override it when needed:
+The default version is `0.9.5`, Build `28`. Override it when needed:
 
 ```sh
-VERSION=0.9.3 BUILD_NUM=26 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.5 BUILD_NUM=28 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.

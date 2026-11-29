@@ -76,10 +76,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The local build defaults to `0.9.3`, Build `26`. Both values can be overridden:
+The local build defaults to `0.9.5`, Build `28`. Both values can be overridden:
 
 ```sh
-VERSION=0.9.3 BUILD_NUM=26 ./script/build_and_run.sh --build-only
+VERSION=0.9.5 BUILD_NUM=28 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift test baseline:
