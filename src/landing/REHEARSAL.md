@@ -1,10 +1,20 @@
 # FizzDeck 官网 · v0.9.3 / Build 26
 
-中文页保留 v0.9.0 / Build 23 的四张实拍；英文页使用 v0.9.3 / Build 26 的四张英文原生窗口实拍。切换语言时连同图片、替代文字、图注和元数据一起切换。本版版本号与中文图片来源分别标注。下载仍指向 `releases/latest`。
+## 2026-11-29 · 首屏与 Showcase 动态舞台
 
-- 原图：1320 × 860pt 的独立 macOS 前台窗口。工作台缩至 1600 × 1042，详情和 Doctor 缩至 1056 × 688；使用源图 ICC 转 sRGB，以 `#f6f6f6` 衬透明圆角。Doctor 的可见区域只含隔离样例项目。位置沿用下方 Build 23 样机坐标。
-- 构建：独立目录仅复制网页输入，不包含 `macos/`、`output/` 或 Swift 缓存。`npm run build` 后用 `script/export_landing.mjs` 向本地空站点导出 HTML + 13 项资源。**英文首屏两图 127,946 字节，中文 114,922 字节**；中文首图不会被英文入口提前请求，其余三图按需加载。
-- Chrome 158 在 1440 × 900、390 × 844 各验中英文。20 组主副句均两行，无横向溢出或控制台错误。每个语言的四张图按实际响应体与对应源 WebP 核对 SHA-256；切换及刷新后再验地址与图组。[验收 JSON](../../output/release-v0.9.3/web-final/verification.json) · [原图映射](../../output/release-v0.9.3/native/web-photos.json) · [审核索引](../../output/release-v0.9.3/REVIEW.md)。
+首屏 Studio Display 屏幕内不再叠放 `native-090-workbench.webp`，改用 `src/landing/stages/HeroStage.jsx` 的 760 × 495 stageshow 场景。一次播放的脚本在 1.7 秒后把 Studio Atlas 的旧对话换成“对话前先留个标记”，时间滚成“刚刚”，并展开“已留标记”胶囊；停顿 2.8 秒后停在完成态。`poster` 就是完成态，减弱动效直接显示结果，不播等待。
+
+首屏屏幕在 1440 页宽、页面未滚动时为 344 × 224（外层缩放 0.77），减弱动效为 447 × 291；390 页宽为 140 × 91。两侧文案由 `src/landing/i18n.js` 的 `hero.stage` 提供，切换语言后标题、时间与标记同步；中文 `aria-label` 和图注改为“动态界面示意”，`landing.html` 的 no-JS 画面不再引用旧实拍。
+
+`section#views` 不再加载进度、版本、体检三张原生截图，改为 `src/landing/stages/ShowcaseStages.jsx` 的三个 540 × 352 stageshow 场景。三张共用同一 macOS 窗口、侧栏、项目头部和页面页签，只替换中间内容：
+
+- **记得住。** 搜索“工作台”，选中一条 Studio Atlas 对话；其余会话用占位条保留时间线密度。
+- **回得去。** 显示 1 个未存版本、`src/landing/Landing.jsx` 的文件级 Diff、按文件还原和存个版本。
+- **跑得起。** Node、Git 身份、`.env` 保护通过；`:4770` 被占用时给出“释放并启动”，底部保留上次运行。
+
+三列时每张 336 × 219；`<=960px` 单列用 `fill` 放大到 912 × 594；390px 单列 358 × 233。中英文文案由 `src/landing/i18n.js` 的 `showcase.scenes` 提供，图片容器用 `role="img"` 和本地化 `aria-label` 隐藏内部示意文字。
+
+本地 `npm run build` 通过；导出到 koroo 后 `/fizzdeck?lang=zh`、`?lang=en` 与语言切换均返回 200。Chrome 在 1440 / 390 宽度验证首屏完成态、英文文案、语言切换和减弱动效；无横向溢出、控制台错误或资源失败。三张 Showcase 舞台可见，单列不出现舞台外衬底。下载仍指向 `releases/latest`。**未提交、未推送、未部署。**
 
 ## v0.9.0 / Build 23 历史记录
 

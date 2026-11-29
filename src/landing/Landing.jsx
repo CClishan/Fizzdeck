@@ -18,21 +18,11 @@ import {
 } from 'lucide-react';
 import fizzDeckLogo from '../assets/fizzdeck-logo-light.svg';
 import studioDisplay from '../assets/studio-display.webp';
-import workbenchShot from '../assets/native-090-workbench.webp';
-import progressShot from '../assets/native-090-progress.webp';
-import versionShot from '../assets/native-090-version.webp';
-import doctorShot from '../assets/native-090-doctor.webp';
-import enWorkbenchShot from '../assets/native-093-en-workbench.webp';
-import enProgressShot from '../assets/native-093-en-progress.webp';
-import enVersionShot from '../assets/native-093-en-version.webp';
-import enDoctorShot from '../assets/native-093-en-doctor.webp';
 import { COPY, DMG_URL, REPO_URL } from './i18n.js';
+import { HeroStage } from './stages/HeroStage.jsx';
+import { SHOWCASE_STAGES } from './stages/ShowcaseStages.jsx';
 import './landing.css';
 
-const screenshots = {
-  zh: { hero: workbenchShot, workbench: progressShot, git: versionShot, services: doctorShot },
-  en: { hero: enWorkbenchShot, workbench: enProgressShot, git: enVersionShot, services: enDoctorShot },
-};
 const STORAGE_KEY = 'fizzdeck.landing.lang';
 
 function resolveInitialLang() {
@@ -144,7 +134,7 @@ function FloatingPillNav({ t, onToggleLang }) {
   );
 }
 
-function Hero({ t, onToggleLang, shot }) {
+function Hero({ t, onToggleLang }) {
   const zoomRef = useRef(null);
 
   useEffect(() => {
@@ -268,7 +258,9 @@ function Hero({ t, onToggleLang, shot }) {
         <div className="hero-zoom-inner" ref={zoomRef}>
           <figure className="hero-figure" aria-label={t.hero.stageCaption}>
             <img src={studioDisplay} alt="" width="2400" height="1610" fetchPriority="high" decoding="async" />
-            <img className="studio-window" src={shot} alt={t.hero.heroAlt} width="1600" height="1042" fetchPriority="high" decoding="async" />
+            <div className="studio-window hero-screen" aria-hidden="true">
+              <HeroStage copy={t.hero.stage} />
+            </div>
           </figure>
         </div>
       </div>
@@ -276,7 +268,7 @@ function Hero({ t, onToggleLang, shot }) {
   );
 }
 
-function Showcase({ t, shots }) {
+function Showcase({ t }) {
   return (
     <section className="section container" id="views">
       <h2 className="two-tone-h2">
@@ -285,17 +277,20 @@ function Showcase({ t, shots }) {
       </h2>
 
       <div className="showcase-grid" role="group" aria-label={t.showcase.hint}>
-        {t.showcase.tiles.map((tile) => (
-          <article className="showcase-col" key={tile.id}>
-            <div className="showcase-media">
-              <img src={shots[tile.id]} alt={tile.alt} width="1056" height="688" loading="lazy" decoding="async" />
-            </div>
-            <p className="tile-copy">
-              <strong className="ink-strong">{tile.lead}</strong>{' '}
-              <span className="ink-muted">{tile.rest}</span>
-            </p>
-          </article>
-        ))}
+        {t.showcase.tiles.map((tile) => {
+          const ShowcaseStage = SHOWCASE_STAGES[tile.id];
+          return (
+            <article className="showcase-col" key={tile.id}>
+              <div className="showcase-media" role="img" aria-label={tile.alt}>
+                <ShowcaseStage copy={t.showcase.scenes} />
+              </div>
+              <p className="tile-copy">
+                <strong className="ink-strong">{tile.lead}</strong>{' '}
+                <span className="ink-muted">{tile.rest}</span>
+              </p>
+            </article>
+          );
+        })}
       </div>
     </section>
   );
@@ -444,7 +439,7 @@ function Footer({ t, onToggleLang }) {
 }
 
 export function Landing() {
-  const { lang, t, toggleLang } = useLang();
+  const { t, toggleLang } = useLang();
 
   return (
     <div className="landing-page">
@@ -453,8 +448,8 @@ export function Landing() {
       </a>
       <FloatingPillNav t={t} onToggleLang={toggleLang} />
       <main id="main" tabIndex={-1}>
-        <Hero t={t} onToggleLang={toggleLang} shot={screenshots[lang].hero} />
-        <Showcase t={t} shots={screenshots[lang]} />
+        <Hero t={t} onToggleLang={toggleLang} />
+        <Showcase t={t} />
         <FeatureGrid t={t} />
         <ShortcutCallout t={t} />
         <FAQ t={t} />
