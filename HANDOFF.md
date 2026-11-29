@@ -2,6 +2,15 @@
 
 更新：2026-11-29。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## 官网动态工作台 · 2026-11-29 · 已部署
+
+[FizzDeck 提交 `038c426`](https://github.com/CClishan/Fizzdeck/commit/038c42639ce76f15a05a497aab015e4945ff6b40) · [koroo-blog 提交 `048afd8`](https://github.com/CClishan/koroo-blog/commit/048afd80fe9e6fd7e3b4cb53524ab99c5d5d7c88)。
+
+- 首屏 Studio Display 屏幕改为 760 × 495 的 stageshow 工作台：1.7 秒后 Studio Atlas 换成“对话前先留个标记”，时间滚到“刚刚”，展开“已留标记”，停在完成态；减弱动效直接显示结果。`section#views` 的三张原生截图同时换成三个 540 × 352 的 stageshow 场景。
+- 中英文文案由 `src/landing/i18n.js` 提供，语言切换同步工作台内部标题、时间和标记；图注与元数据改为“动态界面示意”，no-JS 不再引用旧实拍。导出资源从 13 项降到 5 项，首屏只保留 Studio Display 机身与动态界面脚本。
+- FizzDeck `npm run build` 通过。线上 `/fizzdeck` 的 HTML SHA-256 为 `ddee7957e2cc4f7e881e1312470c3257fa6e765c2c1a60339b852febe3a4471d`，与本地一致；`landing-B_4m4VVz.js`、`landing-Ckczdvfr.css` 和 `jsx-runtime-CoGCbfok.js` 也与本地逐字节相同。
+- Chrome 线上验收覆盖 1440 / 390、中英文、语言切换与减弱动效；工作台动效前后状态正确，无横向溢出、控制台错误或 404。页面版本仍为 v0.9.3 / Build 26，下载仍指向 `releases/latest`，本次没有发布新的原生版本。
+
 ## v0.9.5 / Build 28 · 已公开，GitHub Latest
 
 [GitHub Release](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.5) · [双语发行说明](docs/releases/v0.9.5.md) · [审核索引](output/release-v0.9.5/REVIEW.md)。2026-11-29 14:30（上海时间）公开。Build 27 合并随 Build 28 分发，没有单独发布。官网未部署。
