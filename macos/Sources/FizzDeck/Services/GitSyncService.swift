@@ -67,12 +67,15 @@ struct GitSyncResult: Sendable {
 
 enum GitSyncService {
     static func run(_ action: GitSyncAction, in directory: URL) async -> GitSyncResult {
+        // failure(_:result:) classifies Git's diagnostics; the UI localizes its own message.
+        let environment = ["LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0"]
         if action == .pull {
             guard let status = await Shell.run(
                 "git",
                 ["status", "--porcelain=v1", "-uall"],
                 cwd: directory,
-                timeout: 30
+                timeout: 30,
+                extraEnvironment: environment
             ) else {
                 return GitSyncResult(status: .failed, message: FizzL10n.text("无法读取工作区状态", "Couldn’t read the working tree status."))
             }
@@ -94,7 +97,7 @@ enum GitSyncService {
             action.arguments,
             cwd: directory,
             timeout: 120,
-            extraEnvironment: ["GIT_TERMINAL_PROMPT": "0"]
+            extraEnvironment: environment
         ) else {
             return GitSyncResult(status: .failed, message: FizzL10n.text("\(action.title)超时或无法启动", "\(action.title) timed out or could not start."))
         }

@@ -94,6 +94,7 @@ struct SessionContinueButton: View {
         HStack(spacing: FizzSpacing.row) {
             if showsToolMenu {
                 toolMenu
+                    .fizzSecondaryAction(style == .compact)
             }
 
             if let primary = primarySession {
@@ -102,7 +103,8 @@ struct SessionContinueButton: View {
                     title: running ? FizzL10n.text("继续中…", "Resuming…") : (style == .compact ? FizzL10n.text("继续", "Resume") : FizzL10n.text("继续 · \(tool)", "Resume · \(tool)")),
                     symbol: "play.fill",
                     height: height,
-                    prominence: usesPrimaryAction ? .primary : .secondary
+                    prominence: usesPrimaryAction ? .primary : .secondary,
+                    keyboardNavigation: style == .compact
                 ) {
                     Task { await trigger(session: primary, target: .auto) }
                 }
@@ -111,18 +113,21 @@ struct SessionContinueButton: View {
                 .accessibilityLabel(FizzL10n.text("继续 \(tool) 会话", "Resume \(tool) session"))
                 .accessibilityValue(running ? FizzL10n.text("继续中", "Resuming") : "")
                 .accessibilityHint(FizzL10n.text("在终端恢复最近一次会话", "Resume the latest session in Terminal"))
+                .fizzSecondaryAction(style == .compact)
             } else if let editor = ideEditors.first {
                 FizzActionButton(
                     title: FizzL10n.text("打开 \(editor.title)", "Open \(editor.title)"),
                     symbol: "arrow.up.forward.app",
                     height: height,
-                    prominence: usesPrimaryAction ? .primary : .secondary
+                    prominence: usesPrimaryAction ? .primary : .secondary,
+                    keyboardNavigation: style == .compact
                 ) {
                     SystemActions.open(project.path, in: editor)
                 }
                 .help(FizzL10n.text("在 \(editor.title) 中打开项目", "Open project in \(editor.title)"))
                 .accessibilityLabel(FizzL10n.text("在 \(editor.title) 中打开项目", "Open project in \(editor.title)"))
                 .accessibilityHint(FizzL10n.text("用 \(editor.title) 打开当前项目目录", "Open this project folder with \(editor.title)"))
+                .fizzSecondaryAction(style == .compact)
             }
         }
     }

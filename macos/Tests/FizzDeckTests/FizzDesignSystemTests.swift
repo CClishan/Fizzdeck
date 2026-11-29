@@ -29,6 +29,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
 
     @MainActor func testTypographyUsesTheStandardSizesAndWeights() {
         let tokens: [(Font, CGFloat, String)] = [
+            (FizzTypography.heroFigure, 30, "SemiBold"), (FizzTypography.eyebrow, 10, "Medium"),
             (FizzTypography.pageTitle, 22, "SemiBold"), (FizzTypography.sectionTitle, 14, "SemiBold"),
             (FizzTypography.cardTitle, 13, "SemiBold"), (FizzTypography.body, 12.5, "Regular"),
             (FizzTypography.caption, 11, "Regular"), (FizzTypography.micro, 10, "Medium"),
@@ -38,6 +39,19 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             let font = token.resolve(in: EnvironmentValues().fontResolutionContext).ctFont
             XCTAssertEqual(CTFontGetSize(font), size)
             XCTAssertEqual(CTFontCopyPostScriptName(font) as String, "ObelMono-\(weight)")
+        }
+    }
+
+    @MainActor func testMetricHeadingsTrackEnglishAndPreserveChineseType() {
+        XCTAssertLessThan(FizzTypography.heroTracking, 0)
+        FizzL10n.$languageOverride.withValue(.english) {
+            XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.agentTime.title), "AGENT TIME")
+            XCTAssertGreaterThan(FizzTypography.eyebrowTracking, 0)
+        }
+        FizzL10n.$languageOverride.withValue(.chinese) {
+            XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.agentTime.title), "AI 干活时长")
+            XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.tokens.title), "Tokens")
+            XCTAssertEqual(FizzTypography.eyebrowTracking, 0)
         }
     }
 

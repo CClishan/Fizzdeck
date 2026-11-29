@@ -179,10 +179,9 @@ struct FirstRunScanView: View {
 
     private var scanningBody: some View {
         VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.large)
+            FizzRasterTexture()
             Text(FizzL10n.text("已发现 \(progress.discoveredCount) 个项目", "\(SessionSummaryText.englishCount(progress.discoveredCount, "project")) found"))
-                .font(FizzTypography.font(18, weight: .semibold))
+                .font(FizzTypography.sectionTitle)
             Text(FizzL10n.text("已扫描 \(progress.scannedFolders) 个目录", "\(SessionSummaryText.englishCount(progress.scannedFolders, "folder")) scanned"))
                 .font(FizzTypography.micro(.regular))
                 .foregroundStyle(.secondary)
@@ -196,9 +195,9 @@ struct FirstRunScanView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(FizzL10n.text("正在扫描", "Scanning"))
-                .accessibilityValue(FizzL10n.text("已发现 \(progress.discoveredCount) 个项目，已扫描 \(progress.scannedFolders) 个目录", "\(SessionSummaryText.englishCount(progress.discoveredCount, "project")) found, \(SessionSummaryText.englishCount(progress.scannedFolders, "folder")) scanned"))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(FizzL10n.text("正在扫描", "Scanning"))
+        .accessibilityValue(FizzL10n.text("已发现 \(progress.discoveredCount) 个项目，已扫描 \(progress.scannedFolders) 个目录", "\(SessionSummaryText.englishCount(progress.discoveredCount, "project")) found, \(SessionSummaryText.englishCount(progress.scannedFolders, "folder")) scanned"))
     }
 
     private var footerBar: some View {

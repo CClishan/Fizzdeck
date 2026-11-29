@@ -57,17 +57,12 @@ private extension Int {
 }
 
 struct CommitHeatmapCard: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("fizzdeck.heatmap.range") private var rangeRaw = HeatmapRange.weeks26.rawValue
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
 
     let snapshot: CommitActivitySnapshot
     let projects: [RepoProject]
     let onSelectDay: (String) -> Void
-
-    @State private var hoveredCell: HeatmapDayCell?
-    @State private var hoveredColumn: Int?
-    @State private var matrixWidth: CGFloat = 0
 
     private var range: HeatmapRange {
         HeatmapRange(rawValue: rangeRaw) ?? .weeks26
@@ -88,8 +83,24 @@ struct CommitHeatmapCard: View {
     }
 
     var body: some View {
-        let data = summary
+        CommitHeatmapContent(data: summary, range: Binding(get: { range }, set: { rangeRaw = $0.rawValue }),
+                             copyMode: copyMode, onSelectDay: onSelectDay)
+    }
+}
 
+// Pointer and layout changes must not aggregate another 26/52 weeks of project history.
+private struct CommitHeatmapContent: View {
+    let data: HeatmapSummary
+    @Binding var range: HeatmapRange
+    let copyMode: CopyMode
+    let onSelectDay: (String) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hoveredCell: HeatmapDayCell?
+    @State private var hoveredColumn: Int?
+    @State private var matrixWidth: CGFloat = 0
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
@@ -99,7 +110,7 @@ struct CommitHeatmapCard: View {
 
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("\(data.totalCommits)")
-                            .font(FizzTypography.pageTitle)
+                            .fizzHeroFigure()
                             .contentTransition(.numericText())
                             .foregroundStyle(.primary)
 
@@ -110,8 +121,11 @@ struct CommitHeatmapCard: View {
                             .foregroundStyle(.secondary)
                             .contentTransition(.numericText())
                     }
-                    .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: rangeRaw)
+                    .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: range)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(accessibilitySummary(data))
+                .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 8)
 
@@ -154,7 +168,7 @@ struct CommitHeatmapCard: View {
                         containerWidth: proxy.size.width
                     )
 
-                    Text(hoverLabel(for: hoveredCell))
+                    Text(hoveredCell.rasterLabel(mode: copyMode))
                         .font(FizzTypography.monoSmall(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -168,12 +182,13 @@ struct CommitHeatmapCard: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
         }
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hoveredCell?.id)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: hoveredColumn)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilitySummary(data))
+        .onChange(of: range) { hoveredCell = nil; hoveredColumn = nil }
+        .accessibilityElement(children: .contain)
     }
 
     private func accessibilitySummary(_ data: HeatmapSummary) -> String {
@@ -190,14 +205,14 @@ struct CommitHeatmapCard: View {
     private var rangePicker: some View {
         FizzSegmentedCapsule(
             items: HeatmapRange.allCases,
-            selection: Binding(
-                get: { range },
-                set: { rangeRaw = $0.rawValue }
-            )
+            selection: $range,
+            keyboardNavigation: true
         ) { item, selected in
             Text(item.title)
                 .font(FizzTypography.monoSmall(selected ? .semibold : .medium))
-            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(FizzL10n.text("热力图周期", "Heatmap range"))
     }
 
     private func dotMatrix(columns: [[HeatmapDayCell]]) -> some View {
@@ -209,13 +224,9 @@ struct CommitHeatmapCard: View {
 
         return HStack(alignment: .top, spacing: layout.spacing) {
             ForEach(columns.indices, id: \.self) { colIndex in
-                VStack(spacing: layout.spacing) {
+                FizzRasterHeatColumn(spacing: layout.spacing) { inkOffset in
                     ForEach(columns[colIndex]) { cell in
-                        dotView(
-                            cell: cell,
-                            size: layout.dotSize,
-                            column: colIndex
-                        )
+                        dayView(cell: cell, size: layout.dotSize, column: colIndex, inkOffset: inkOffset)
                     }
                 }
             }
@@ -225,40 +236,43 @@ struct CommitHeatmapCard: View {
     }
 
     @ViewBuilder
-    private func dotView(cell: HeatmapDayCell, size: CGFloat, column: Int) -> some View {
+    private func dayView(cell: HeatmapDayCell, size: CGFloat, column: Int, inkOffset: CGFloat) -> some View {
         if cell.isFuture {
-            Circle()
-                .fill(Color.clear)
+            Color.clear
                 .frame(width: size, height: size)
+                .accessibilityHidden(true)
         } else {
-            let isHovered = hoveredCell?.id == cell.id
-            Circle()
+            let ink = FizzRasterHeatCell(level: cell.level)
                 .fill(dotColor(level: cell.level))
                 .frame(width: size, height: size)
-                .scaleEffect(isHovered ? 1.38 : 1.0)
                 .overlay {
-                    if isHovered {
-                        Circle()
-                            .strokeBorder(Color.primary, lineWidth: 1.2)
-                            .scaleEffect(1.38)
+                    if hoveredCell?.id == cell.id {
+                        Rectangle().strokeBorder(Color.primary.opacity(0.65), lineWidth: 0.75)
                     }
                 }
-                .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: isHovered)
+                .offset(y: inkOffset)
                 .contentShape(Rectangle())
-                .onHover { inside in
-                    if inside {
-                        hoveredCell = cell
-                        hoveredColumn = column
-                    } else if hoveredCell?.id == cell.id {
-                        hoveredCell = nil
-                        hoveredColumn = nil
-                    }
+            Group {
+                if cell.count > 0 {
+                    let select = { onSelectDay(cell.id) }
+                    Button(action: select) { ink }
+                        .buttonStyle(.plain)
+                        .fizzKeyboardAction(action: select)
+                        .accessibilityHint(copyMode == .plain ? FizzL10n.text("查看对话", "Show conversations") : FizzL10n.text("筛选当天有提交的项目", "Show projects with commits on this date"))
+                } else {
+                    ink.accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
                 }
-                .onTapGesture {
-                    if cell.count > 0 {
-                        onSelectDay(cell.id)
-                    }
+            }
+            .accessibilityLabel(cell.rasterLabel(mode: copyMode, full: true))
+            .onHover { inside in
+                if inside {
+                    hoveredCell = cell
+                    hoveredColumn = column
+                } else if hoveredCell?.id == cell.id {
+                    hoveredCell = nil
+                    hoveredColumn = nil
                 }
+            }
         }
     }
 
@@ -275,11 +289,12 @@ struct CommitHeatmapCard: View {
     private func footer(summary: HeatmapSummary) -> some View {
         HStack(spacing: 8) {
             if let hoveredCell {
-                Text(hoverLabel(for: hoveredCell))
+                Text(hoveredCell.rasterLabel(mode: copyMode))
                     .font(FizzTypography.monoSmall)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .accessibilityHidden(true)
             } else {
                 Text(copyMode == .plain
                     ? FizzL10n.text("最长连续 \(summary.longestStreak) 天 · 点击查看对话", "Longest streak: \(summary.longestStreak) d · Select a day to see conversations")
@@ -293,25 +308,25 @@ struct CommitHeatmapCard: View {
 
             HStack(spacing: 3) {
                 ForEach(0...4, id: \.self) { level in
-                    Circle()
+                    FizzRasterHeatCell(level: level)
                         .fill(dotColor(level: level))
                         .frame(width: 6, height: 6)
                 }
             }
+            .accessibilityHidden(true)
         }
     }
+}
 
-    private func hoverLabel(for cell: HeatmapDayCell) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = FizzL10n.locale
-        formatter.dateFormat = FizzL10n.text("M 月 d 日", "MMM d")
-        let dateText = formatter.string(from: cell.date)
-        if cell.count == 0 {
-            return FizzL10n.text("\(dateText) · \(copyMode == .plain ? "无对话活动" : "无提交")", "\(dateText) · \(copyMode == .plain ? "No conversations" : "No commits")")
+extension HeatmapDayCell {
+    func rasterLabel(mode: CopyMode, full: Bool = false) -> String {
+        let dateText = full ? date.formatted(.dateTime.year().month().day().locale(FizzL10n.locale)) : Format.monthDay(date)
+        if count == 0 {
+            return FizzL10n.text("\(dateText) · \(mode == .plain ? "无对话活动" : "无提交")", "\(dateText) · \(mode == .plain ? "No conversations" : "No commits")")
         }
-        let breakdown = cell.projects.prefix(3).map { "\($0.name) \($0.count)" }.joined(separator: FizzL10n.text("、", ", "))
-        return breakdown.isEmpty
-            ? FizzL10n.text("\(dateText) · \(cell.count) 次", "\(dateText) · \(copyMode == .plain ? "Activities" : "Commits"): \(cell.count)")
-            : FizzL10n.text("\(dateText) · \(cell.count) 次 · \(breakdown)", "\(dateText) · \(copyMode == .plain ? "Activities" : "Commits"): \(cell.count) · \(breakdown)")
+        let entries = full ? projects[...] : projects.prefix(3)
+        let breakdown = entries.map { "\($0.name) \($0.count)" }.joined(separator: FizzL10n.text("、", ", "))
+        let total = FizzL10n.text("\(dateText) · \(count) \(mode == .plain ? "次活动" : "次提交")", "\(dateText) · \(mode == .plain ? "Activities" : "Commits"): \(count)")
+        return breakdown.isEmpty ? total : "\(total) · \(breakdown)"
     }
 }

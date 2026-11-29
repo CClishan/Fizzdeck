@@ -7,23 +7,9 @@ struct HomeProjectBrowser: View {
     let mode: HomeViewMode
     let selectionMode: Bool
     @Binding var selectedPaths: Set<String>
-    let selectedCount: Int
-    let allVisibleSelected: Bool
-    let batchRunning: Bool
-    let isScanning: Bool
-    let batchFeedback: String?
-    var showsCoverPreview = true
-    var knownGroups: [String] = []
-    var allSelectedStarred: Bool = false
-    var focusedProjectPath: String? = nil
-    var onBatchStar: ((Bool) -> Void)? = nil
-    var onBatchGroup: ((String?) -> Void)? = nil
-    var onBatchFetch: (() -> Void)? = nil
+    let showsCoverPreview: Bool
+    let focusedProjectPath: String?
     let onToggleSelection: (RepoProject) -> Void
-    let onCopyCleanup: () -> Void
-    let onRescanSelected: () -> Void
-    let onToggleSelectAll: () -> Void
-    let onClearSelection: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
@@ -37,11 +23,6 @@ struct HomeProjectBrowser: View {
                 Spacer(minLength: 8)
             }
 
-            if selectionMode {
-                batchBar
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
             Group {
                 switch mode {
                 case .cards:
@@ -53,84 +34,7 @@ struct HomeProjectBrowser: View {
             .id(mode)
             .transition(.opacity.combined(with: .scale(scale: 0.992, anchor: .top)))
         }
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: selectionMode)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: mode)
-    }
-
-    private var batchBar: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                FizzIcon(.md, symbol: "checkmark.circle")
-                    .foregroundStyle(Color.secondary)
-                Text(FizzL10n.text("已选 \(selectedCount) 个", "\(selectedCount) selected"))
-                    .font(FizzTypography.caption(.medium))
-
-                Spacer(minLength: 8)
-
-                FizzMenuButton(title: FizzL10n.text("更多批量操作", "More actions for selected projects")) {
-                    if let onBatchStar {
-                        Button(allSelectedStarred ? FizzL10n.text("取消星标", "Unstar") : FizzL10n.text("设星标", "Star")) {
-                            onBatchStar(!allSelectedStarred)
-                        }
-                        .disabled(selectedCount == 0)
-                    }
-
-                    if let onBatchGroup {
-                        Menu(FizzL10n.text("改分组", "Change group")) {
-                            ForEach(knownGroups, id: \.self) { group in
-                                Button(ProjectGrouping.title(for: group)) { onBatchGroup(group) }
-                            }
-                            if !knownGroups.isEmpty {
-                                Divider()
-                            }
-                            Button(FizzL10n.text("自动分组", "Automatic group")) { onBatchGroup(nil) }
-                            Button(FizzL10n.text("自定义…", "Custom…")) {
-                                if let custom = SystemActions.promptForGroupName() {
-                                    onBatchGroup(custom)
-                                }
-                            }
-                        }
-                        .disabled(selectedCount == 0)
-                    }
-
-                    if let onBatchFetch {
-                        Button(GitSyncAction.fetch.title, action: onBatchFetch)
-                            .disabled(selectedCount == 0 || batchRunning || isScanning)
-                    }
-
-                    Button(FizzL10n.text("复制清理命令", "Copy cleanup commands"), action: onCopyCleanup)
-                        .disabled(selectedCount == 0)
-
-                    Divider()
-
-                    Button(allVisibleSelected ? FizzL10n.text("取消全选", "Deselect all") : FizzL10n.text("全选", "Select all"), action: onToggleSelectAll)
-                        .disabled(projects.isEmpty)
-                    Button(FizzL10n.text("清除", "Clear"), action: onClearSelection)
-                        .disabled(selectedPaths.isEmpty)
-                }
-
-                FizzActionButton(
-                    title: batchRunning ? FizzL10n.text("扫描中…", "Scanning…") : FizzL10n.text("重新扫描", "Rescan"),
-                    height: .compact,
-                    action: onRescanSelected
-                )
-                .disabled(selectedCount == 0 || batchRunning || isScanning)
-            }
-
-            if let batchFeedback {
-                HStack(spacing: 5) {
-                    FizzIcon(.sm, symbol: "info.circle")
-                        .foregroundStyle(Color.secondary)
-                    Text(batchFeedback)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .font(FizzTypography.micro)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .fizzCard(radius: FizzRadius.card)
     }
 
     private var cards: some View {
@@ -150,5 +54,149 @@ struct HomeProjectBrowser: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
         }
+    }
+}
+
+struct LibrarySelectionIsland: View {
+    @Namespace private var namespace
+
+    let selecting: Bool
+    let motion: FizzSelectionMotion
+    let selectedCount: Int
+    let hasVisibleProjects: Bool
+    let allVisibleSelected: Bool
+    let allSelectedStarred: Bool
+    let batchRunning: Bool
+    let isScanning: Bool
+    let knownGroups: [String]
+    let onToggleMode: () -> Void
+    let onStar: (Bool) -> Void
+    let onGroup: (String?) -> Void
+    let onFetch: () -> Void
+    let onCopyCleanup: () -> Void
+    let onRescan: () -> Void
+    let onToggleSelectAll: () -> Void
+    let onClear: () -> Void
+
+    private let glassID = "library-selection"
+    private var canRunBatch: Bool { selectedCount > 0 && !batchRunning && !isScanning }
+
+    var body: some View {
+        GlassEffectContainer(spacing: 0) {
+            ZStack(alignment: .trailing) {
+                if motion == .fade {
+                    batchBar
+                        .opacity(selecting ? 1 : 0)
+                        .frame(width: selecting ? nil : 0, alignment: .trailing)
+                        .disabled(!selecting)
+                        .allowsHitTesting(selecting)
+                        .accessibilityHidden(!selecting)
+
+                    modeButton(done: false)
+                        .opacity(selecting ? 0 : 1)
+                        .disabled(selecting)
+                        .allowsHitTesting(!selecting)
+                        .accessibilityHidden(selecting)
+                } else if selecting {
+                    batchBar.transition(.identity)
+                } else {
+                    modeButton(done: false).transition(.identity)
+                }
+            }
+        }
+        .fixedSize()
+        .animation(motion.layoutAnimation, value: selecting)
+        .animation(motion.glassAnimation, value: selecting)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(FizzL10n.text("项目选择", "Project selection"))
+    }
+
+    private func modeButton(done: Bool) -> some View {
+        Button(action: onToggleMode) { modeLabel(done: done) }
+            .buttonStyle(.plain)
+            .foregroundStyle(.primary)
+            .fizzSelectionGlass(visible: motion == .morph || selecting == done, id: glassID, namespace: namespace, motion: motion)
+            .fizzKeyboardAction(action: onToggleMode)
+            .accessibilityLabel(done ? FizzL10n.text("完成选择", "Finish selecting projects") : FizzL10n.text("批量选择项目", "Select projects"))
+            .accessibilityAddTraits(done ? .isSelected : [])
+    }
+
+    private var batchBar: some View {
+        HStack(spacing: FizzSpacing.row) {
+            Text(FizzL10n.text("已选 \(selectedCount) 个", "\(selectedCount) selected"))
+                .font(FizzTypography.caption(.medium))
+                .foregroundStyle(.primary)
+            actionsMenu
+                .foregroundStyle(.primary)
+            Button(action: onRescan) {
+                Text(batchRunning ? FizzL10n.text("扫描中…", "Scanning…") : FizzL10n.text("重新扫描", "Rescan"))
+                    .font(FizzTypography.caption)
+                    .frame(height: FizzControlHeight.compact.rawValue)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fizzKeyboardAction(action: onRescan)
+            .disabled(!canRunBatch)
+            Button(action: onToggleMode) { modeLabel(done: true) }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .fizzKeyboardAction(action: onToggleMode)
+                .accessibilityLabel(FizzL10n.text("完成选择", "Finish selecting projects"))
+                .accessibilityAddTraits(.isSelected)
+        }
+        .padding(.leading, FizzSpacing.card)
+        .fixedSize()
+        .fizzSelectionGlass(visible: motion == .morph || selecting, id: glassID, namespace: namespace, motion: motion)
+    }
+
+    private func modeLabel(done: Bool) -> some View {
+        HStack(spacing: 4) {
+            FizzIcon(.sm, symbol: done ? "checkmark" : "checklist")
+                .accessibilityHidden(true)
+            Text(done ? FizzL10n.text("完成", "Done") : FizzL10n.text("多选", "Select"))
+        }
+        .font(FizzTypography.body(.medium))
+        .padding(.horizontal, FizzSpacing.card)
+        .frame(height: FizzControlHeight.standard.rawValue)
+        .contentShape(Capsule())
+    }
+
+    private var actionsMenu: some View {
+        let title = FizzL10n.text("更多批量操作", "More actions for selected projects")
+        return Menu {
+            Button(allSelectedStarred ? FizzL10n.text("取消星标", "Unstar") : FizzL10n.text("设星标", "Star")) {
+                onStar(!allSelectedStarred)
+            }
+            .disabled(selectedCount == 0)
+
+            Menu(FizzL10n.text("改分组", "Change group")) {
+                ForEach(knownGroups, id: \.self) { group in
+                    Button(ProjectGrouping.title(for: group)) { onGroup(group) }
+                }
+                if !knownGroups.isEmpty { Divider() }
+                Button(FizzL10n.text("自动分组", "Automatic group")) { onGroup(nil) }
+                Button(FizzL10n.text("自定义…", "Custom…")) {
+                    if let group = SystemActions.promptForGroupName() { onGroup(group) }
+                }
+            }
+            .disabled(selectedCount == 0)
+
+            Button(GitSyncAction.fetch.title, action: onFetch).disabled(!canRunBatch)
+            Button(FizzL10n.text("复制清理命令", "Copy cleanup commands"), action: onCopyCleanup)
+                .disabled(selectedCount == 0)
+            Divider()
+            Button(allVisibleSelected ? FizzL10n.text("取消全选", "Deselect all") : FizzL10n.text("全选", "Select all"), action: onToggleSelectAll)
+                .disabled(!hasVisibleProjects)
+            Button(FizzL10n.text("清除", "Clear"), action: onClear).disabled(selectedCount == 0)
+        } label: {
+            FizzIcon(.sm, symbol: "ellipsis")
+                .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .help(title)
     }
 }

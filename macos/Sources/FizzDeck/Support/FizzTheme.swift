@@ -142,6 +142,15 @@ enum FizzIconSize: CGFloat, CaseIterable {
     }
 
     static let pageTitle = font(22, weight: .semibold)
+    static let heroFigure = font(30, weight: .semibold)
+    static let heroTracking: CGFloat = -0.9
+    static let eyebrow = font(10, weight: .medium)
+    static var eyebrowTracking: CGFloat { FizzL10n.isEnglish ? 0.8 : 0 }
+
+    static func eyebrowTitle(_ title: String) -> String {
+        FizzL10n.isEnglish ? title.uppercased(with: FizzL10n.locale) : title
+    }
+
     static let sectionTitle = sectionTitle(.semibold)
     static let cardTitle = font(13, weight: .semibold)
     static let body = body(.regular)
@@ -344,6 +353,10 @@ struct FizzLogo: View {
 }
 
 extension View {
+    func fizzHeroFigure() -> some View {
+        font(FizzTypography.heroFigure).tracking(FizzTypography.heroTracking)
+    }
+
     func fizzCard(
         radius: CGFloat = FizzRadius.panel,
         fill: Color = FizzTheme.cardFill

@@ -73,10 +73,13 @@ struct AttentionQueueView: View {
                 categoryTabs
             }
             if rows.isEmpty {
-                Text(FizzL10n.text("没有待处理项", "Nothing needs attention"))
-                    .font(FizzTypography.body)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, FizzSpacing.row)
+                HStack(spacing: FizzSpacing.row) {
+                    FizzRasterTexture()
+                    Text(FizzL10n.text("没有待处理项", "Nothing needs attention"))
+                        .font(FizzTypography.body)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, FizzSpacing.row)
             } else {
                 VStack(spacing: 0) {
                     ForEach(rows) { item in
@@ -90,8 +93,7 @@ struct AttentionQueueView: View {
                             open: { store.openAttentionItem(item) },
                             dismissExpiry: item.expiringMarks.isEmpty ? nil : { dismissExpiry(item) },
                             perform: { perform($0, for: item) }
-                        )
-                        .contextMenu {
+                        ) {
                             if item.kind == .expiringMarks {
                                 Button(FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), systemImage: "bell.slash") { dismissExpiry(item) }
                             } else {
@@ -293,7 +295,7 @@ struct AttentionQueueView: View {
     }
 }
 
-private struct AttentionRow: View {
+private struct AttentionRow<ContextActions: View>: View {
     let item: ProjectAttentionItem
     let inlineAction: AttentionInlineAction?
     let isActing: Bool
@@ -303,8 +305,7 @@ private struct AttentionRow: View {
     let open: () -> Void
     let dismissExpiry: (() -> Void)?
     let perform: (AttentionInlineAction) -> Void
-
-    @State private var hovering = false
+    @ViewBuilder let contextActions: ContextActions
 
     @ViewBuilder private var nameAndTag: some View {
         Text(item.project.displayName)
@@ -348,35 +349,35 @@ private struct AttentionRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .fizzKeyboardAction(action: open)
             .help(item.kind == .expiringMarks ? FizzL10n.text("查看最早到期的标记，可在详情中永久保留", "Open the first mark to expire. Pin it in Progress to keep it.") : FizzL10n.text("打开 \(item.project.displayName) 的\(item.kind.tab.title(for: copyMode))；右键可稍后或忽略", "Open \(item.kind.tab.title(for: copyMode)) for \(item.project.displayName). Right-click to snooze or mute this reminder."))
+            .contextMenu { contextActions }
 
             if isActing {
                 ProgressView()
                     .controlSize(.mini)
                     .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
             } else if let inlineAction {
+                let act = { perform(inlineAction) }
                 if copyMode == .plain || inlineAction == .pinMark {
                     let title = inlineAction == .pinMark && item.expiringMarks.count > 1 ? FizzL10n.text("固定最早到期", "Pin earliest") : inlineAction.plainTitle
-                    FizzActionButton(title: copied ? FizzL10n.text("已复制", "Copied") : title, height: .compact, keyboardNavigation: inlineAction == .pinMark) {
-                        perform(inlineAction)
-                    }
+                    FizzActionButton(title: copied ? FizzL10n.text("已复制", "Copied") : title, height: .compact, keyboardNavigation: true, action: act)
+                        .fizzSecondaryAction()
                 } else {
-                    FizzIconButton(title: inlineAction.title, symbol: copied ? "checkmark" : inlineAction.symbol, height: .compact) {
-                        perform(inlineAction)
-                    }
+                    FizzIconButton(title: inlineAction.title, symbol: copied ? "checkmark" : inlineAction.symbol, height: .compact, action: act)
+                        .fizzKeyboardAction(action: act)
+                        .fizzSecondaryAction()
                 }
-            } else {
-                FizzIconButton(title: FizzL10n.text("查看\(item.kind.tab.title(for: copyMode))", "View \(item.kind.tab.title(for: copyMode))"), symbol: "chevron.right", height: .compact, action: open)
             }
             if let dismissExpiry {
                 FizzIconButton(title: FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), symbol: "bell.slash", height: .compact, action: dismissExpiry)
+                    .fizzKeyboardAction(action: dismissExpiry)
+                    .fizzSecondaryAction()
             }
         }
         .padding(.vertical, FizzSpacing.row)
-        .background(hovering ? FizzTheme.mutedFill : Color.clear, in: RoundedRectangle(cornerRadius: FizzRadius.inset))
-        .onHover { hovering = $0 }
+        .fizzProgressiveRow(highlight: true)
     }
-
 }
 
 private enum AttentionInlineAction {

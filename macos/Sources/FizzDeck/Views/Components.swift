@@ -191,6 +191,35 @@ struct FizzSheetFooter<Actions: View>: View {
     }
 }
 
+struct FizzEyebrow: View {
+    let title: String
+
+    var body: some View {
+        Text(verbatim: FizzTypography.eyebrowTitle(title))
+            .font(FizzTypography.eyebrow)
+            .tracking(FizzTypography.eyebrowTracking)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(title)
+    }
+}
+
+/// A small, stationary engraving. It never represents activity or progress.
+struct FizzRasterTexture: View {
+    var body: some View {
+        Canvas { context, size in
+            var strokes = Path()
+            for (index, height) in [6, 8, 10, 14, 18, 21, 23, 24, 23, 21, 18, 14, 10, 8, 6].enumerated() {
+                let height = CGFloat(height)
+                strokes.addRect(CGRect(x: CGFloat(index) * 4, y: (size.height - height) / 2, width: 1.5, height: height))
+            }
+            context.fill(strokes, with: .color(Color.primary.opacity(0.10)))
+        }
+        .frame(width: 58, height: 26)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct FizzHeroMetricCard: View {
     let title: String
     let value: String
@@ -200,14 +229,12 @@ struct FizzHeroMetricCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.row) {
-            Text(title)
-                .font(FizzTypography.caption(.medium))
-                .foregroundStyle(.secondary)
+            FizzEyebrow(title: title)
                 .frame(height: 16)
 
             HStack(alignment: .firstTextBaseline, spacing: FizzSpacing.row) {
                 Text(value)
-                    .font(FizzTypography.pageTitle)
+                    .fizzHeroFigure()
                     .minimumScaleFactor(0.75)
                 if let change, change.isFinite {
                     let rounded = (change * 100).rounded() / 100
@@ -223,12 +250,13 @@ struct FizzHeroMetricCard: View {
                         .accessibilityLabel(FizzL10n.text("较上期 \(arrow)\(percent)", "\(arrow)\(percent) vs. last period"))
                 }
             }
-            .frame(height: 28)
+            .frame(minHeight: 36)
 
             Text(subtitle)
                 .font(FizzTypography.caption)
                 .foregroundStyle(.secondary)
-                .frame(height: 16)
+                .lineLimit(2, reservesSpace: true)
+                .fixedSize(horizontal: false, vertical: true)
 
             FizzSparkline(samples: samples)
                 .stroke(Color.secondary.opacity(0.72), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
@@ -312,26 +340,31 @@ struct GlassStatCard: View {
     var tint: Color = .secondary
     var statusColor: Color?
     var valuePlaceholder = false
+    var emphasizesValue = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 FizzIcon(.sm, symbol: symbol)
                     .foregroundStyle(tint)
-                Text(title)
-                    .foregroundStyle(.secondary)
+                if emphasizesValue {
+                    FizzEyebrow(title: title)
+                } else {
+                    Text(title).foregroundStyle(.secondary)
+                }
             }
             .font(FizzTypography.caption(.medium))
 
             HStack(spacing: 6) {
                 if valuePlaceholder {
-                    FizzShimmerPlaceholder(width: 94, height: 20)
+                    FizzShimmerPlaceholder(width: 94, height: emphasizesValue ? 30 : 20)
                 } else {
                     if let statusColor {
                         FizzStatusDot(tint: statusColor)
                     }
                     Text(value)
-                        .font(FizzTypography.pageTitle)
+                        .font(emphasizesValue ? FizzTypography.heroFigure : FizzTypography.pageTitle)
+                        .tracking(emphasizesValue ? FizzTypography.heroTracking : 0)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -525,8 +558,46 @@ private struct FizzKeyboardAction: ViewModifier {
     }
 }
 
+enum FizzSelectionMotion {
+    case morph, fade
+
+    init(reduceMotion: Bool) { self = reduceMotion ? .fade : .morph }
+
+    var layoutAnimation: Animation? { self == .morph ? FizzMotion.morph : nil }
+    var glassAnimation: Animation { self == .morph ? FizzMotion.morph : FizzMotion.panel }
+    func matchedID(_ id: String) -> String? { self == .morph ? id : nil }
+}
+
+extension View {
+    /// Apply Liquid Glass directly to the content so GlassEffectContainer composites labels above the material.
+    func fizzSelectionGlass(visible: Bool, id: String, namespace: Namespace.ID, motion: FizzSelectionMotion) -> some View {
+        self
+            .glassEffect(visible ? .regular : .identity, in: Capsule())
+            .glassEffectID(visible ? motion.matchedID(id) : nil, in: namespace)
+            .glassEffectTransition(motion == .morph ? .matchedGeometry : .identity)
+    }
+}
+
+enum FizzSegmentKeyboard {
+    static func target<Item: Equatable>(for key: KeyEquivalent, modifiers: EventModifiers,
+                                        focused: Item, items: [Item], direction: LayoutDirection) -> Item? {
+        guard modifiers.intersection([.command, .option, .control, .shift]).isEmpty,
+              let index = items.firstIndex(of: focused) else { return nil }
+        switch key {
+        case .space, .return: return focused
+        case .leftArrow, .rightArrow:
+            let forward = (key == .rightArrow) == (direction == .leftToRight)
+            return items[(index + (forward ? 1 : items.count - 1)) % items.count]
+        default: return nil
+        }
+    }
+}
+
 struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.isEnabled) private var isEnabled
+    @FocusState private var focusedItem: Item?
 
     let items: [Item]
     @Binding var selection: Item
@@ -543,7 +614,7 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
         selection: Binding<Item>,
         height: FizzControlHeight = .standard,
         horizontalPadding: CGFloat = 8,
-        keyboardNavigation: Bool = false,
+        keyboardNavigation: Bool = true,
         @ViewBuilder label: @escaping (Item, Bool) -> Label
     ) {
         self.items = items
@@ -555,42 +626,46 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 1) {
-            ForEach(items, id: \.self) { item in
-                let selected = selection == item
-
-                let select = {
-                    withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
-                        selection = item
+        let motion = FizzSelectionMotion(reduceMotion: reduceMotion)
+        GlassEffectContainer(spacing: 0) {
+            HStack(spacing: 1) {
+                ForEach(items, id: \.self) { item in
+                    let selected = selection == item
+                    Button { select(item) } label: {
+                        label(item, selected)
+                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .padding(.horizontal, horizontalPadding)
+                            .frame(height: height.rawValue - 2 * inset)
+                            .contentShape(Capsule())
                     }
-                }
-                Button(action: select) {
-                    label(item, selected)
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .padding(.horizontal, horizontalPadding)
-                        .frame(height: height.rawValue - 2 * inset)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .fizzKeyboardAction(keyboardNavigation, action: select)
-                .background {
-                    if selected {
-                        Capsule()
-                            .fill(FizzTheme.elevatedFill)
-                            .fizzAdaptiveShadow(.subtle)
-                            .matchedGeometryEffect(
-                                id: "fizz-segmented-selection",
-                                in: namespace
-                            )
+                    .buttonStyle(.plain)
+                    .fizzSelectionGlass(visible: selected, id: "segment", namespace: namespace, motion: motion)
+                    .focusable(keyboardNavigation && isEnabled, interactions: .edit)
+                    .focused($focusedItem, equals: item)
+                    .onKeyPress(keys: [.leftArrow, .rightArrow, .space, .return], phases: [.down, .repeat]) { key in
+                        guard keyboardNavigation, isEnabled,
+                              let target = FizzSegmentKeyboard.target(for: key.key, modifiers: key.modifiers,
+                                                                      focused: item, items: items, direction: direction)
+                        else { return .ignored }
+                        focusedItem = target
+                        select(target)
+                        return .handled
                     }
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityRemoveTraits(selected ? [] : .isSelected)
             }
         }
         .padding(inset)
         .background(FizzTheme.recessedFill, in: Capsule())
         .fixedSize()
+        .animation(motion.layoutAnimation, value: selection)
+        .onChange(of: selection) { _, newValue in
+            if focusedItem != nil, items.contains(newValue) { focusedItem = newValue }
+        }
+    }
+
+    private func select(_ item: Item) {
+        if item != selection { selection = item }
     }
 }
 

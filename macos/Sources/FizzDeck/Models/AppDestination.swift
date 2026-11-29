@@ -47,7 +47,15 @@ enum AppDestination: Equatable, Hashable, Sendable {
     case conversations
     case library(LibraryQuery = LibraryQuery())
     case cleanup
+    case recap
     case project(String)
+
+    static var workspaceCommands: [(key: Character, title: String, destination: Self)] {
+        [("1", FizzL10n.text("工作台", "Workbench"), .dashboard),
+         ("2", FizzL10n.text("项目库", "Library"), .library()),
+         ("3", FizzL10n.text("体检", "Doctor"), .cleanup),
+         ("4", FizzL10n.text("复盘", "Recap"), .recap)]
+    }
 
     var isDashboard: Bool {
         if case .dashboard = self { return true }

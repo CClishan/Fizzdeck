@@ -27,6 +27,7 @@ struct WeeklyRecapTrendPanel: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(FizzL10n.text("趋势指标", "Trend metric"))
+            .accessibilityValue(metric.title)
         }
     }
 
@@ -147,20 +148,25 @@ struct WeeklyRecapRhythmPanel: View {
         let blanks = analysis.heatmapLeadingBlanks
         let columns = (cells.count + blanks + 6) / 7
         let peak = max(1, cells.map(\.sessions).max() ?? 0)
-        return Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-            ForEach(0..<7) { row in
-                GridRow {
-                    ForEach(0..<columns, id: \.self) { column in
+        return HStack(alignment: .top, spacing: 4) {
+            ForEach(0..<columns, id: \.self) { column in
+                FizzRasterHeatColumn(spacing: 4) { inkOffset in
+                    ForEach(0..<7) { row in
                         let index = column * 7 + row - blanks
                         if cells.indices.contains(index) {
                             let cell = cells[index]
+                            let level = FizzRasterHeatCell.level(count: cell.sessions, peak: peak)
                             let date = cell.date.formatted(.dateTime.year().month().day().locale(FizzL10n.locale))
                             let text = FizzL10n.text("\(date) · \(cell.sessions) 次对话", "\(date) · \(SessionSummaryText.englishCount(cell.sessions, "session"))")
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(cell.sessions == 0 ? FizzTheme.recessedFill : Color.secondary.opacity(0.25 + 0.50 * Double(cell.sessions) / Double(peak)))
+                            FizzRasterHeatCell(level: level)
+                                .fill(level == 0 ? FizzTheme.selectedFill : Color.secondary.opacity(0.25 + 0.125 * Double(level)))
                                 .frame(width: 11, height: 11)
+                                .offset(y: inkOffset)
+                                .contentShape(Rectangle())
                                 .help(text)
+                                .accessibilityElement(children: .ignore)
                                 .accessibilityLabel(text)
+                                .accessibilityAddTraits(.isStaticText)
                         } else {
                             Color.clear.frame(width: 11, height: 11).accessibilityHidden(true)
                         }
@@ -196,64 +202,65 @@ struct WeeklyRecapRhythmPanel: View {
 
 struct WeeklyRecapDetails: View {
     let analysis: WeeklyRecapAnalysis
+    let sideBySide: Bool
 
     var body: some View {
-        Grid(horizontalSpacing: FizzSpacing.grid, verticalSpacing: FizzSpacing.section) {
-            GridRow(alignment: .top) {
-                Panel(title: FizzL10n.text("会话明细", "Session details"), symbol: "bubble.left.and.text.bubble.right") {
-                    Table(analysis.sessions) {
-                        TableColumn(FizzL10n.text("对话", "Session")) { row in
-                            HStack(spacing: FizzSpacing.row) {
-                                ProjectAccentDot(path: row.projectPath)
-                                Text(verbatim: row.record.primaryIntent ?? row.projectName)
-                                    .font(FizzTypography.body)
-                                    .lineLimit(1)
-                            }
-                            .help(row.projectName)
-                        }
-                        TableColumn(FizzL10n.text("工具", "Tool")) { row in
-                            Text(HomeDashboardModel.toolTitle(row.record.tool))
+        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                                : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+        layout {
+            Panel(title: FizzL10n.text("会话明细", "Session details"), symbol: "bubble.left.and.text.bubble.right") {
+                Table(analysis.sessions) {
+                    TableColumn(FizzL10n.text("对话", "Session")) { row in
+                        HStack(spacing: FizzSpacing.row) {
+                            ProjectAccentDot(path: row.projectPath)
+                            Text(verbatim: row.record.primaryIntent ?? row.projectName)
+                                .font(FizzTypography.body)
                                 .lineLimit(1)
                         }
-                        .width(min: 64, ideal: 68)
-                        TableColumn(FizzL10n.text("AI 干活时长", "Agent time")) { row in
-                            number(WeeklyRecapMetric.agentTime.label(row.record.agentTimeSeconds.map(Double.init)))
-                        }
-                        .width(94)
-                        TableColumn(FizzL10n.text("轮数", "Turns")) { row in
-                            number(row.record.turnCount?.formatted(.number.locale(FizzL10n.locale)) ?? "—")
-                        }
-                        .width(45)
-                        TableColumn(FizzL10n.text("测试", "Tests")) { row in testCell(row.record.testResult) }
-                            .width(62)
+                        .help(row.projectName)
                     }
-                    .accessibilityLabel(FizzL10n.text("会话明细", "Session details"))
-                    .frame(height: CGFloat(min(260, max(77, 28 + min(12, analysis.sessions.count) * 25))))
-                }
-                .frame(maxWidth: .infinity)
-                Panel(title: FizzL10n.text("按工具", "By tool"), symbol: "cpu") {
-                    Grid(alignment: .leading, horizontalSpacing: FizzSpacing.row, verticalSpacing: 8) {
-                        GridRow {
-                            Text(FizzL10n.text("工具", "Tool"))
-                            Text(FizzL10n.text("未计价", "Unpriced")).gridColumnAlignment(.trailing)
-                            Text(FizzL10n.text("报错率", "Error rate")).gridColumnAlignment(.trailing)
-                        }
-                        .foregroundStyle(.secondary)
-                        ForEach(analysis.tools) { tool in
-                            GridRow {
-                                Text(HomeDashboardModel.toolTitle(tool.id)).lineLimit(1)
-                                Text(tool.totals.cost.unpriced.formatted(.number.locale(FizzL10n.locale)))
-                                    .help(tool.totals.detail(.cost))
-                                Text(tool.totals.errorRate, format: .percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
-                                    .help(FizzL10n.text("\(tool.totals.errors) / \(tool.totals.sessions) 次对话以报错结束", "\(tool.totals.errors) of \(SessionSummaryText.englishCount(tool.totals.sessions, "session")) ended with an error"))
-                            }
-                            .accessibilityElement(children: .combine)
-                        }
+                    TableColumn(FizzL10n.text("工具", "Tool")) { row in
+                        Text(HomeDashboardModel.toolTitle(row.record.tool))
+                            .lineLimit(1)
                     }
-                    .font(FizzTypography.caption)
+                    .width(min: 64, ideal: 68)
+                    TableColumn(FizzL10n.text("AI 干活时长", "Agent time")) { row in
+                        number(WeeklyRecapMetric.agentTime.label(row.record.agentTimeSeconds.map(Double.init)))
+                    }
+                    .width(94)
+                    TableColumn(FizzL10n.text("轮数", "Turns")) { row in
+                        number(row.record.turnCount?.formatted(.number.locale(FizzL10n.locale)) ?? "—")
+                    }
+                    .width(45)
+                    TableColumn(FizzL10n.text("测试", "Tests")) { row in testCell(row.record.testResult) }
+                        .width(62)
                 }
-                .frame(width: 290)
+                .accessibilityLabel(FizzL10n.text("会话明细", "Session details"))
+                .frame(height: CGFloat(min(260, max(77, 28 + min(12, analysis.sessions.count) * 25))))
             }
+            .frame(maxWidth: .infinity)
+            Panel(title: FizzL10n.text("按工具", "By tool"), symbol: "cpu") {
+                Grid(alignment: .leading, horizontalSpacing: FizzSpacing.row, verticalSpacing: 8) {
+                    GridRow {
+                        Text(FizzL10n.text("工具", "Tool"))
+                        Text(FizzL10n.text("未计价", "Unpriced")).gridColumnAlignment(.trailing)
+                        Text(FizzL10n.text("报错率", "Error rate")).gridColumnAlignment(.trailing)
+                    }
+                    .foregroundStyle(.secondary)
+                    ForEach(analysis.tools) { tool in
+                        GridRow {
+                            Text(HomeDashboardModel.toolTitle(tool.id)).lineLimit(1)
+                            Text(tool.totals.cost.unpriced.formatted(.number.locale(FizzL10n.locale)))
+                                .help(tool.totals.detail(.cost))
+                            Text(tool.totals.errorRate, format: .percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
+                                .help(FizzL10n.text("\(tool.totals.errors) / \(tool.totals.sessions) 次对话以报错结束", "\(tool.totals.errors) of \(SessionSummaryText.englishCount(tool.totals.sessions, "session")) ended with an error"))
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .font(FizzTypography.caption)
+            }
+            .frame(width: sideBySide ? 290 : nil)
         }
     }
 

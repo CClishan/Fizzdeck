@@ -125,19 +125,17 @@ struct ConversationsWorkspaceView: View {
                 filters
 
                 if allEntries.isEmpty {
-                    ContentUnavailableView(
+                    emptyConversations(
                         FizzL10n.text("还没有 AI 对话记录", "No AI conversations yet"),
-                        systemImage: "bubble.left.and.bubble.right",
-                        description: Text(FizzL10n.text("当你用 Codex、Claude Code、DeepSeek 或 AGY 在受管项目里工作后，对话会自动汇总到这里。", "Conversations appear here when you use Codex, Claude Code, DeepSeek, or AGY in a managed project."))
+                        detail: FizzL10n.text("当你用 Codex、Claude Code、DeepSeek 或 AGY 在受管项目里工作后，对话会自动汇总到这里。", "Conversations appear here when you use Codex, Claude Code, DeepSeek, or AGY in a managed project.")
                     )
                     .frame(maxWidth: .infinity, minHeight: 280)
                 } else if isSearchActive {
                     searchResultsBody
                 } else if daySections.isEmpty {
-                    ContentUnavailableView(
+                    emptyConversations(
                         FizzL10n.text("没有符合条件的对话", "No conversations match these filters"),
-                        systemImage: "line.3.horizontal.decrease.circle",
-                        description: Text(FizzL10n.text("试试切换状态或工具筛选。", "Try another status or tool."))
+                        detail: FizzL10n.text("试试切换状态或工具筛选。", "Try another status or tool.")
                     )
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
@@ -446,13 +444,23 @@ struct ConversationsWorkspaceView: View {
         }
     }
 
+    private func emptyConversations(_ title: String, detail: String) -> some View {
+        VStack(spacing: FizzSpacing.row) {
+            FizzRasterTexture().padding(.bottom, 4)
+            Text(title).font(FizzTypography.sectionTitle).accessibilityAddTraits(.isHeader)
+            Text(detail).font(FizzTypography.body).foregroundStyle(.secondary)
+                .frame(maxWidth: 420)
+        }
+        .multilineTextAlignment(.center)
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private var searchResultsBody: some View {
         if searchResults.isEmpty && !isSearching {
-            ContentUnavailableView(
+            emptyConversations(
                 FizzL10n.text("没有找到相关对话", "No matching conversations"),
-                systemImage: "magnifyingglass",
-                description: Text(FizzL10n.text("没有匹配「\(trimmedSearchQuery)」的会话，试试换个关键字或取消工具筛选。", "No sessions match “\(trimmedSearchQuery)”. Try another search or clear the tool filter."))
+                detail: FizzL10n.text("没有匹配「\(trimmedSearchQuery)」的会话，试试换个关键字或取消工具筛选。", "No sessions match “\(trimmedSearchQuery)”. Try another search or clear the tool filter.")
             )
             .frame(maxWidth: .infinity, minHeight: 240)
         } else {

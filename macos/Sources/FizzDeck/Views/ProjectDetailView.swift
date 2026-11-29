@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ProjectDetailView: View {
     @Environment(RepositoryStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     let project: RepoProject
 
@@ -101,24 +100,14 @@ struct ProjectDetailView: View {
         .focusedSceneValue(\.fizzProjectTab, $tab)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Picker(FizzL10n.text("项目页签", "Project tabs"), selection: $tab.animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring))) {
-                    ForEach(ProjectTab.allCases) { item in
-                        Text(item.title(for: copyMode)).tag(item)
-                    }
+                FizzSegmentedCapsule(items: ProjectTab.allCases, selection: $tab, height: .compact) { item, _ in
+                    Text(item.title(for: copyMode)).font(FizzTypography.caption)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .controlSize(.small)
-                .tint(.secondary)
-                .fixedSize()
-                .focusable(interactions: .edit)
-                .onKeyPress(keys: [.leftArrow, .rightArrow]) { key in
-                    guard key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
-                    tab = tab.adjacent(forward: key.key == .rightArrow)
-                    return .handled
-                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(FizzL10n.text("项目页签", "Project tabs"))
                 .accessibilityValue(tab.title(for: copyMode))
             }
+            .sharedBackgroundVisibility(.hidden)
         }
     }
 
@@ -211,6 +200,12 @@ private struct ProjectHero: View {
         }
         .padding(FizzSpacing.panel)
         .fizzCard(radius: FizzRadius.panel)
+        .overlay(alignment: .topLeading) {
+            ProjectRasterStrip(project: project, ticks: 5)
+                .frame(width: 20, height: 7)
+                .padding(.leading, FizzSpacing.panel)
+                .padding(.top, 4)
+        }
         .padding(.horizontal, FizzSpacing.page)
         .padding(.top, FizzSpacing.row)
     }

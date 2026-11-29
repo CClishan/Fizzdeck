@@ -50,20 +50,10 @@ struct FizzDeckApp: App {
 
                 Divider()
 
-                Button(FizzL10n.text("工作台", "Workbench")) {
-                    store.openDashboard()
+                ForEach(AppDestination.workspaceCommands, id: \.key) { command in
+                    Button(command.title) { store.openWorkspace(command.destination) }
+                        .keyboardShortcut(KeyEquivalent(command.key), modifiers: .command)
                 }
-                .keyboardShortcut("1", modifiers: [.command])
-
-                Button(FizzL10n.text("项目库", "Library")) {
-                    store.openLibrary()
-                }
-                .keyboardShortcut("2", modifiers: [.command])
-
-                Button(FizzL10n.text("体检", "Doctor")) {
-                    store.openCleanup()
-                }
-                .keyboardShortcut("3", modifiers: [.command])
 
                 Button(FizzL10n.text("返回工作台", "Back to Workbench")) {
                     store.openDashboard()

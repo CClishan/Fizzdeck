@@ -326,7 +326,12 @@ struct DoctorWorkspaceView: View {
                         .font(FizzTypography.body)
                         .foregroundStyle(.secondary)
                 } else {
-                    Text(FizzL10n.text("默认「移到废纸篓」（可随时在系统废纸篓放回或重新安装恢复）；共发现 \(cleanableProjects.count) 个项目、可腾出 \(Format.bytes(totalReusableBytes))。", "Reclaim \(Format.bytes(totalReusableBytes)) across \(cleanableProjects.count) \(cleanableProjects.count == 1 ? "project" : "projects"). Folders go to the Trash; you can put them back or reinstall them."))
+                    VStack(alignment: .leading, spacing: 2) {
+                        FizzEyebrow(title: FizzL10n.text("可回收空间", "Reclaimable space"))
+                        Text(Format.bytes(totalReusableBytes)).fizzHeroFigure()
+                    }
+                    .accessibilityElement(children: .combine)
+                    Text(FizzL10n.text("涉及 \(cleanableProjects.count) 个项目。目录将移到废纸篓，可放回原处或重新安装。", "Across \(SessionSummaryText.englishCount(cleanableProjects.count, "project")). Folders go to the Trash; you can put them back or reinstall them."))
                         .font(FizzTypography.caption)
                         .foregroundStyle(.secondary)
 
@@ -380,10 +385,6 @@ struct DoctorWorkspaceView: View {
                         }
                     }
                 }
-            }
-        } accessory: {
-            if !cleanableProjects.isEmpty {
-                TagChip(text: FizzL10n.text("可省 \(Format.bytes(totalReusableBytes))", "Reclaim \(Format.bytes(totalReusableBytes))"), tint: FizzTheme.statusWarning, compact: true)
             }
         }
     }

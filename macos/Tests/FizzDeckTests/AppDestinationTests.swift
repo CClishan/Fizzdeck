@@ -19,6 +19,33 @@ final class AppDestinationTests: XCTestCase {
         XCTAssertEqual(AppDestination.project("/tmp/app").projectPath, "/tmp/app")
     }
 
+    @MainActor
+    func testCommandFourOpensRecapAndClearsProjectContext() throws {
+        let store = RepositoryStore()
+        for (language, expected) in [(FizzLanguage.chinese, "复盘"), (.english, "Recap")] {
+            try FizzL10n.$languageOverride.withValue(language) {
+                let commands = AppDestination.workspaceCommands
+                XCTAssertEqual(Set(commands.map(\.key)).count, commands.count)
+                let command = try XCTUnwrap(commands.first { $0.key == "4" })
+                XCTAssertEqual(command.title, expected)
+                store.selectedPath = "/fixture/detail"
+                store.requestedTab = .run
+                store.requestedSessionID = "previous-session"
+                store.isCommandPalettePresented = true
+                store.openWorkspace(command.destination)
+                XCTAssertEqual(store.destination, .recap)
+                XCTAssertNil(store.selectedPath)
+                XCTAssertNil(store.selectedHomeFilter)
+                XCTAssertNil(store.requestedTab)
+                XCTAssertNil(store.requestedSessionID)
+                XCTAssertFalse(store.isCommandPalettePresented)
+                store.openConversations()
+                store.openRecap()
+                XCTAssertEqual(store.destination, command.destination)
+            }
+        }
+    }
+
     func testLibraryQueryTracksAndClearsFilters() {
         var query = LibraryQuery()
         XCTAssertFalse(query.hasActiveFilters)

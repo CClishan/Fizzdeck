@@ -19,9 +19,12 @@ struct CleanupTabView: View {
                         value: project.sizeLoadState == .ready
                             ? Format.bytes(project.cleanup.reusableBytes)
                             : "",
-                        detail: FizzL10n.text("只复制命令，不执行删除", "Copies the command without deleting anything"),
+                        detail: copyMode == .plain
+                            ? FizzL10n.text("确认后移到废纸篓，可放回原处", "Move folders to the Trash after confirmation. You can put them back.")
+                            : FizzL10n.text("只复制命令，不执行删除", "Copies the command without deleting anything"),
                         symbol: "trash.slash",
-                        valuePlaceholder: project.sizeLoadState != .ready
+                        valuePlaceholder: project.sizeLoadState != .ready,
+                        emphasizesValue: true
                     )
                     GlassStatCard(
                         title: FizzL10n.text("命中目录", "Folders found"),
@@ -169,17 +172,11 @@ struct CleanupTabView: View {
                     .font(FizzTypography.micro(.regular))
                     .foregroundStyle(.secondary)
             }
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.secondary.opacity(0.10))
-                    Capsule()
-                        .fill(Color.secondary.opacity(0.55))
-                        .frame(width: max(2, proxy.size.width * ratio))
-                }
-            }
-            .frame(height: 4)
+            FizzRasterMeter(fraction: ratio, ticks: 120, tint: .secondary)
+                .frame(height: 6)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(project.size.totalBytes > 0 ? ratio.formatted(.percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale)) : "")
     }
 
     private func kindSymbol(_ kind: String) -> String {

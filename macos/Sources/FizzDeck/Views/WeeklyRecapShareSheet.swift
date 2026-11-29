@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 
-struct WeeklyRecapShareData: Sendable {
+struct WeeklyRecapShareData: Identifiable, Sendable {
+    let id = UUID()
+
     struct Metric: Sendable {
         let kind: WeeklyRecapMetric
         let title: String
@@ -34,6 +36,11 @@ struct WeeklyRecapShareData: Sendable {
 }
 
 extension WeeklyRecapShareData {
+    init?(sharing recap: WeeklyRecap?) {
+        guard let recap, recap.hasActivity else { return nil }
+        self.init(recap: recap)
+    }
+
     init(recap: WeeklyRecap, calendar: Calendar? = nil) {
         self.init(range: recap.range, start: recap.windowStart, end: recap.generatedAt,
                   calendar: calendar ?? recap.calendar, analysis: recap.analysis)

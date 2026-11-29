@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct HomeHeaderView: View {
+struct HomeHeaderView<SelectionIsland: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let title: String
@@ -13,7 +13,6 @@ struct HomeHeaderView: View {
     let availableTools: [String]
     var availableFrameworks: [HomeDashboardModel.FrameworkChoice] = []
     var selectedFramework: String? = nil
-    let selectionMode: Bool
     let groupCount: (String) -> Int
     let colorCount: (TagColor) -> Int
     let toolCount: (String) -> Int
@@ -26,20 +25,12 @@ struct HomeHeaderView: View {
     var onSetFramework: (String?) -> Void = { _ in }
     var extraActiveFilterCount: Int = 0
     let onClearFacets: () -> Void
-    let onToggleSelection: () -> Void
     var onToggleCoverPreview: () -> Void = {}
+    @ViewBuilder let selectionIsland: () -> SelectionIsland
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            FizzPageHeader(
-                title: title,
-                subtitle: detail,
-                primaryAction: FizzActionButton(
-                    title: selectionMode ? FizzL10n.text("完成选择", "Done") : FizzL10n.text("批量选择", "Select projects"),
-                    symbol: selectionMode ? "checkmark" : "checklist",
-                    action: onToggleSelection
-                )
-            )
+            FizzPageHeader(title: title, subtitle: detail, period: selectionIsland)
 
             HStack(spacing: FizzSpacing.row) {
                 modePicker

@@ -89,6 +89,7 @@ private struct ContinueWorkRow: View {
                 SessionContinueButton(project: item.project, style: .compact)
             }
             .padding(.vertical, 4)
+            .fizzProgressiveRow()
         }
     }
 
@@ -120,6 +121,7 @@ private struct ContinueWorkRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .fizzKeyboardAction(!featured, action: onOpen)
         .help(FizzL10n.text("查看 \(item.project.displayName) 的进度", "View Progress for \(item.project.displayName)"))
     }
 }

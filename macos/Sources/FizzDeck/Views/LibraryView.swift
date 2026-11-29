@@ -68,14 +68,6 @@ struct LibraryView: View {
         HomeDashboardModel.availableFrameworks(in: baseProjects)
     }
 
-    private var allVisibleSelected: Bool {
-        !visibleProjects.isEmpty && visibleProjects.allSatisfy { selectedPaths.contains($0.path) }
-    }
-
-    private var allSelectedStarred: Bool {
-        !selectedProjects.isEmpty && selectedProjects.allSatisfy(\.starred)
-    }
-
     private var runningCount: Int {
         visibleProjects.filter { $0.port == .running }.count
     }
@@ -119,7 +111,6 @@ struct LibraryView: View {
                                 availableTools: availableTools,
                                 availableFrameworks: availableFrameworks,
                                 selectedFramework: localQuery.framework,
-                                selectionMode: selectionMode,
                                 groupCount: { HomeDashboardModel.groupCount($0, in: baseProjects, facets: facets) },
                                 colorCount: { HomeDashboardModel.colorCount($0, in: baseProjects, facets: facets) },
                                 toolCount: { HomeDashboardModel.toolCount($0, in: baseProjects, facets: facets) },
@@ -132,9 +123,15 @@ struct LibraryView: View {
                                 onSetFramework: setFrameworkFilter,
                                 extraActiveFilterCount: extraFilterCount,
                                 onClearFacets: clearFilters,
-                                onToggleSelection: toggleSelectionMode,
                                 onToggleCoverPreview: toggleCoverPreview
-                            )
+                            ) { selectionIsland }
+
+                            if selectionMode, let message = batchFeedback?.message {
+                                Label(message, systemImage: "info.circle")
+                                    .font(FizzTypography.micro)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
                             filterToolbar
 
@@ -148,34 +145,7 @@ struct LibraryView: View {
                             if visibleProjects.isEmpty {
                                 emptyResults
                             } else {
-                                let split = partitioned
-                                HomeProjectBrowser(
-                                    projects: split.active,
-                                    mode: mode,
-                                    selectionMode: selectionMode,
-                                    selectedPaths: $selectedPaths,
-                                    selectedCount: selectedProjects.count,
-                                    allVisibleSelected: allVisibleSelected,
-                                    batchRunning: batchRunning,
-                                    isScanning: store.phase == .scanning,
-                                    batchFeedback: batchFeedback?.message,
-                                    showsCoverPreview: showCoverPreview,
-                                    knownGroups: store.knownGroups,
-                                    allSelectedStarred: allSelectedStarred,
-                                    focusedProjectPath: focusedProjectPath,
-                                    onBatchStar: batchStar,
-                                    onBatchGroup: batchGroup,
-                                    onBatchFetch: { Task { await fetchSelected() } },
-                                    onToggleSelection: toggleSelection,
-                                    onCopyCleanup: copyCleanupCommands,
-                                    onRescanSelected: { Task { await rescanSelected() } },
-                                    onToggleSelectAll: toggleSelectAll,
-                                    onClearSelection: clearSelection
-                                )
-
-                                if !split.idle.isEmpty {
-                                    idleSection(split.idle)
-                                }
+                                projectBrowser
                             }
                         }
                         .frame(width: contentWidth, alignment: .leading)
@@ -195,6 +165,63 @@ struct LibraryView: View {
                     }
                 }
             }
+        }
+        .background {
+            Button("") {
+                searchFocused = true
+            }
+            .keyboardShortcut("f", modifiers: [.command])
+            .hidden()
+        }
+        .onAppear {
+            syncFromQuery()
+            if HomeViewMode(rawValue: modeRaw) == nil {
+                modeRaw = HomeViewMode.cards.rawValue
+            }
+        }
+        .onChange(of: query) {
+            syncFromQuery()
+        }
+        .onChange(of: visibleProjects.map(\.path)) { _, paths in
+            selectedPaths.formIntersection(Set(paths))
+            if let focusedProjectPath, !paths.contains(focusedProjectPath) {
+                self.focusedProjectPath = nil
+            }
+        }
+        .onPreferenceChange(FizzScrollPastTopKey.self) { value in
+            scrolledPastTop = value
+        }
+        .animation(
+            FizzMotion.resolved(reduceMotion, FizzMotion.spring),
+            value: localQuery.commitDayKey
+        )
+    }
+
+    private var selectionIsland: some View {
+        let visible = selectionMode ? visibleProjects : []
+        let selected = selectedPaths.isEmpty ? [] : visible.filter { selectedPaths.contains($0.path) }
+        return LibrarySelectionIsland(
+            selecting: selectionMode, motion: .init(reduceMotion: reduceMotion), selectedCount: selected.count,
+            hasVisibleProjects: !visible.isEmpty, allVisibleSelected: !visible.isEmpty && selected.count == visible.count,
+            allSelectedStarred: !selected.isEmpty && selected.allSatisfy(\.starred), batchRunning: batchRunning,
+            isScanning: store.phase == .scanning, knownGroups: selectionMode ? store.knownGroups : [],
+            onToggleMode: toggleSelectionMode, onStar: batchStar, onGroup: batchGroup,
+            onFetch: { Task { await fetchSelected() } }, onCopyCleanup: copyCleanupCommands,
+            onRescan: { Task { await rescanSelected() } }, onToggleSelectAll: toggleSelectAll,
+            onClear: clearSelection
+        )
+    }
+
+    // Only the results own grid shortcuts; a header button or text field must handle its own keys.
+    private var projectBrowser: some View {
+        let split = partitioned
+        return VStack(alignment: .leading, spacing: FizzSpacing.section) {
+            HomeProjectBrowser(
+                projects: split.active, mode: mode, selectionMode: selectionMode,
+                selectedPaths: $selectedPaths, showsCoverPreview: showCoverPreview,
+                focusedProjectPath: focusedProjectPath, onToggleSelection: toggleSelection
+            )
+            if !split.idle.isEmpty { idleSection(split.idle) }
         }
         .focusable(mode == .cards, interactions: .edit)
         .focusEffectDisabled()
@@ -228,35 +255,6 @@ struct LibraryView: View {
             }
             return .handled
         }
-        .background {
-            Button("") {
-                searchFocused = true
-            }
-            .keyboardShortcut("f", modifiers: [.command])
-            .hidden()
-        }
-        .onAppear {
-            syncFromQuery()
-            if HomeViewMode(rawValue: modeRaw) == nil {
-                modeRaw = HomeViewMode.cards.rawValue
-            }
-        }
-        .onChange(of: query) {
-            syncFromQuery()
-        }
-        .onChange(of: visibleProjects.map(\.path)) { _, paths in
-            selectedPaths.formIntersection(Set(paths))
-            if let focusedProjectPath, !paths.contains(focusedProjectPath) {
-                self.focusedProjectPath = nil
-            }
-        }
-        .onPreferenceChange(FizzScrollPastTopKey.self) { value in
-            scrolledPastTop = value
-        }
-        .animation(
-            FizzMotion.resolved(reduceMotion, FizzMotion.spring),
-            value: localQuery.commitDayKey
-        )
     }
 
     private var filterToolbar: some View {
@@ -619,12 +617,10 @@ struct LibraryView: View {
     }
 
     private func toggleSelectionMode() {
-        withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
-            if selectionMode {
-                endSelection()
-            } else {
-                selectionMode = true
-            }
+        if selectionMode {
+            endSelection()
+        } else {
+            selectionMode = true
         }
     }
 

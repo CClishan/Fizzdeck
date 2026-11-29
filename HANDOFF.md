@@ -2,6 +2,25 @@
 
 更新：2026-11-29。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## v0.9.5 / Build 28 · GitHub 发布候选
+
+[审核索引](output/release-v0.9.5/REVIEW.md) · [双语发行说明](docs/releases/v0.9.5.md) · [审图增量补丁](output/release-v0.9.5/review.patch)。基于 `d152032` 和已封存的 Build 27。用户已授权提交、推送、发布一个 GitHub Release；Build 27 合并随 Build 28 分发，官网不在本轮范围内。
+
+- 增加独立复盘路由与 `⌘4`；工作台、对话页与侧栏共享入口。1000pt 的四项指标为两列，1320pt 为四列，只有「分享卡」使用 Sheet。项目库批量岛与分段控件使用原生玻璃标识；减弱动效时批量岛淡变。周历和展开侧栏的浮卡使用同窗浮层与内存数据，保留直接点击和键盘回焦；复制在点击时按标准路径脱敏。
+- 保留 agy 的玻璃合成调整：分段和批量岛将玻璃直接应用于内容，浮卡的中性色底提高正文与控件的可读性。当前 265 项生产源码、资源及脚本等与[实拍包源码指纹](output/release-v0.9.5/native/source-proof.json)一致。[严格并发构建](output/release-v0.9.5/strict-build.log)无诊断；[简中](output/release-v0.9.5/test-zh.log)与[英文](output/release-v0.9.5/test-en.log)各 **434/434，无跳过**，千行表格 **60.2 / 60.0 FPS**。
+- 40 张隔离窗口原图逐张核对，含两个窗宽、浅暗、中英下的复盘、单层分享卡、批量岛与两处浮卡。审图拼图曾指向旧文件；已从新的原图重建。[1320pt 暗色简中复盘](output/release-v0.9.5/native/raw/recap-1320pt-dark-zh-Hans.png)首拍被偶发侧栏浮卡遮住会话表，仅替换这一格。单靠 AX 已存在预览不等于像素已合成，浮卡和批量岛都额外核对原图文字。
+- [前台指针补测](output/release-v0.9.5/native/spot-check/pointer/result.json)：侧栏和周历目标停留后显示、移开消失，窗口和键盘焦点均保持；浮卡打开时直接点周历活动仍进入详情。此组与通过辅助功能动作打开的矩阵分开。所有隔离进程已退出，真实应用及真实数据未访问。VoiceOver 实际朗读、系统减动效动画和真实外部动作仍留作手测。
+
+## v0.9.4 / Build 27 · 本地基线，已补主矩阵及全量测试
+
+[审核索引](output/release-v0.9.4/REVIEW.md) · [双语发行说明](docs/releases/v0.9.4.md) · [本地补丁](output/release-v0.9.4/review.patch)。基于 Build 26 发布后的 `main`（`d152032`）。未修改官网、公开版本或已安装应用。
+
+- 光栅落地侧栏磁盘和 AI 状态、AI 费用、空间构成、两张热力图、详情页头。周历用六条细线分七天，保留项目色细边和淡底；行尾次要动作仅在悬停或聚焦时显影，首条主推动作常显。空态纹理均为静态中性色。新增 Obel Mono 30pt 大数字及双语 10pt 顶标，保留四层色彩和减动效规则。
+- [严格并发构建](output/release-v0.9.4/strict-build.log)无诊断。桌面解锁后，[简中](output/release-v0.9.4/test-zh.log)、[英文](output/release-v0.9.4/test-en.log)全量各 **418/418，无跳过**，千项目表格滚动分别为 **60.1 / 60.0 FPS**。首轮设置中文 CLI locale 暴露 Git 上游错误的英文匹配缺陷；对需要分类的 Git 调用固定诊断语言，应用消息仍跟随界面语言。
+- [隔离验收](output/release-v0.9.4/native/EVIDENCE.md)：解锁后补齐工作台 8/8 原图，逐张核对了通透周历、磁盘条及中英文文案。另拍热图、项目头、空工作台与 Tab 显影；尚无真实 CLI 活态或 VoiceOver 朗读证据。两张浅色中文首拍误入详情页，从矩阵剔除后按实际屏幕像素重拍。隔离窗口用应用自证、前台 PID、WindowServer 窗口号与遮挡互相核对：Launch Services 对直接启动的隔离副本可能返回空 Bundle ID。
+- 组装的[原样包](output/release-v0.9.4/native/stock-proof.json)和[取证包](output/release-v0.9.4/native/build-proof.json)均实读 `0.9.4 / 27`，两包对应同一源码指纹。编译阶段采用独立 Foundation home，运行时再用 GUI 文件沙箱；直接用 GUI 的严格文件策略套住 SwiftPM，构建服务会在写临时状态时被拒。双语 XCTest 的 locale 参数随测试目标链接，隔离子进程不继承父进程自定义变量。
+- 已有[原生 SwiftUI 离屏样张](output/release-v0.9.4/component-proofs/README.md)。固定 520pt 的样张曾压缩周历长名；按实际纵向滚动区不限制高度后，浅中、暗英两张的四行名称都在活动块内。[离屏 AX 对照](output/release-v0.9.4/focus-proof/README.md)读到静止态按钮及菜单，AX 激活成功，程序化聚焦首帧按钮完整显现；真实 Tab 和窗口帧率已复验；菜单选择和 VoiceOver 朗读仍留作手测。[隔离包与续拍步骤](output/release-v0.9.4/native/RESUME.md)。
+
 ## v0.9.3 / Build 26 · 已公开，官网已部署
 
 [审核索引](output/release-v0.9.3/REVIEW.md) · [中英文 App 与官网原图包](output/release-v0.9.3/FizzDeck-v0.9.3-Build26-review.zip) · [本轮文件清单](output/release-v0.9.3/git-files.txt) · [发行说明](docs/releases/v0.9.3.md)。Build 24–26 合并随 v0.9.3 分发。审核后修正复盘趋势的英文日期和表头，官网两处搜索文案统一为 `English & Chinese search`。

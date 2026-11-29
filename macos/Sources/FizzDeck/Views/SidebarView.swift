@@ -102,7 +102,7 @@ struct SidebarView: View {
                     symbol: "house",
                     label: FizzL10n.text("工作台", "Workbench"),
                     selected: store.destination.isDashboard,
-                    showsDot: runningCount > 0,
+                    indicator: runningCount > 0 ? .pulse : nil,
                     selectionNamespace: selectionNamespace
                 ) {
                     store.openDashboard()
@@ -112,7 +112,7 @@ struct SidebarView: View {
                     symbol: "bubble.left.and.bubble.right",
                     label: FizzCopy.conversationsNavTitle,
                     selected: store.destination.isConversations,
-                    showsDot: !store.activeAIProjectPaths.isEmpty,
+                    indicator: store.activeAIProjectPaths.isEmpty ? nil : .aiWorking,
                     selectionNamespace: selectionNamespace
                 ) {
                     store.openConversations()
@@ -122,7 +122,7 @@ struct SidebarView: View {
                     symbol: "square.grid.2x2",
                     label: FizzL10n.text("项目库", "Library"),
                     selected: store.destination.isLibrary,
-                    showsDot: false,
+                    indicator: nil,
                     selectionNamespace: selectionNamespace
                 ) {
                     store.openLibrary()
@@ -132,11 +132,17 @@ struct SidebarView: View {
                     symbol: "stethoscope",
                     label: store.focusedDoctorIssueCount > 0 ? FizzL10n.text("体检（\(store.focusedDoctorIssueCount) 个问题）", "Doctor (\(SessionSummaryText.englishCount(store.focusedDoctorIssueCount, "issue")))") : FizzL10n.text("体检", "Doctor"),
                     selected: store.destination.isCleanup,
-                    showsDot: store.focusedDoctorIssueCount > 0,
+                    indicator: store.focusedDoctorIssueCount > 0 ? .pulse : nil,
                     selectionNamespace: selectionNamespace
                 ) {
                     store.openCleanup()
                 }
+
+                SidebarRailButton(
+                    symbol: "chart.bar", label: FizzL10n.text("复盘", "Recap"),
+                    selected: store.destination == .recap, indicator: nil,
+                    selectionNamespace: selectionNamespace, action: store.openRecap
+                )
             }
 
             Rectangle()
@@ -269,6 +275,12 @@ struct SidebarView: View {
             ) {
                 store.openCleanup()
             }
+
+            SidebarSignalRow(
+                symbol: "chart.bar", title: FizzL10n.text("复盘", "Recap"), detail: nil,
+                selected: store.destination == .recap, selectionNamespace: selectionNamespace,
+                action: store.openRecap
+            )
         }
     }
 
@@ -504,20 +516,14 @@ struct SidebarView: View {
 
                     Spacer(minLength: 8)
 
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(FizzTheme.hairline)
-                            Capsule()
-                                .fill(Color.secondary.opacity(0.65))
-                                .frame(width: max(3, proxy.size.width * disk.usedFraction))
-                        }
-                    }
-                    .frame(width: 40, height: 3)
+                    FizzRasterMeter(fraction: disk.usedFraction, ticks: 11, tint: .secondary)
+                        .frame(width: 40, height: 6)
                 }
                 .font(FizzTypography.font(9.5))
                 .padding(.horizontal, 8)
                 .frame(height: 20)
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(FizzL10n.text("已用 \(disk.usedFraction.formatted(.percent.locale(FizzL10n.locale)))", "\(disk.usedFraction.formatted(.percent.locale(FizzL10n.locale))) used"))
                 .help(store.scannedAt.map { FizzL10n.text("\(Format.relative($0))更新", "Updated \(Format.relative($0))") } ?? FizzL10n.text("尚未扫描", "Not scanned yet"))
             }
 
@@ -603,9 +609,7 @@ private struct SidebarSectionHeader<Marker: View>: View {
             marker()
                 .frame(width: 8, height: 8)
 
-            Text(title)
-                .font(FizzTypography.mono(.medium))
-                .foregroundStyle(sidebarLabelInk)
+            FizzEyebrow(title: title)
                 .lineLimit(1)
 
             Spacer(minLength: 0)
@@ -690,7 +694,7 @@ private struct SidebarProjectRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        HoverPeekButton(target: .project(project.path), action: action) {
             HStack(spacing: 7) {
                 ProjectAccentDot(path: project.path)
 
@@ -739,8 +743,9 @@ private struct SidebarProjectRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(project.displayName)
+        .help([project.displayName, statusText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel(project.displayName)
+        .accessibilityValue([portText, statusText ?? tagText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
     }
@@ -749,25 +754,32 @@ private struct SidebarProjectRow: View {
     private var dotIndicator: some View {
         switch statusDot {
         case .aiWorking:
-            RunningPulseDot()
-                .help(FizzL10n.text("AI 正在干活", "AI is working"))
+            AIWorkingEqualizer()
         case .broken:
             FizzStatusDot(tint: FizzTheme.statusDanger)
-                .help(FizzL10n.text("跑不起来或上次对话报错", "Run failed or the last conversation ended with an error"))
         case .unsaved:
             FizzStatusDot(tint: FizzTheme.statusWarning)
-                .help(FizzCopy.uncommittedChanges(mode: copyMode).text)
         case .none:
             EmptyView()
+        }
+    }
+
+    private var statusText: String? {
+        switch statusDot {
+        case .aiWorking: FizzL10n.text("AI 正在干活", "AI is working")
+        case .broken: FizzL10n.text("跑不起来或上次对话报错", "Run failed or the last conversation ended with an error")
+        case .unsaved: FizzCopy.uncommittedChanges(mode: copyMode).text
+        case .none: nil
         }
     }
 }
 
 private struct SidebarRailButton: View {
+    enum Indicator { case pulse, aiWorking }
     let symbol: String
     let label: String
     let selected: Bool
-    let showsDot: Bool
+    let indicator: Indicator?
     let selectionNamespace: Namespace.ID
     let action: () -> Void
 
@@ -793,9 +805,14 @@ private struct SidebarRailButton: View {
                         }
                     }
 
-                if showsDot {
+                switch indicator {
+                case .pulse:
                     RunningPulseDot()
                         .padding(2)
+                case .aiWorking:
+                    AIWorkingEqualizer().padding(2)
+                case nil:
+                    EmptyView()
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
@@ -804,6 +821,7 @@ private struct SidebarRailButton: View {
         .onHover { hovering = $0 }
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityValue(indicator == .aiWorking ? FizzL10n.text("AI 正在干活", "AI is working") : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
         .fizzKeyboardAction(action: action)

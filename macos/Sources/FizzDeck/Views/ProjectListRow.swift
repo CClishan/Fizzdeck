@@ -7,9 +7,40 @@ struct ProjectListRow: View {
     var selected = false
     var toggleSelection: () -> Void = {}
 
-    @State private var hovering = false
-
     var body: some View {
+        HStack(spacing: 0) {
+            Button(action: activate) {
+                rowLabel
+                    .padding(.leading, 12)
+                    .padding(.trailing, FizzSpacing.row)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fizzKeyboardAction(action: activate)
+            .help(actionLabel)
+            .accessibilityLabel(actionLabel)
+            .accessibilityValue(secondaryText)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .contextMenu { menuItems }
+
+            FizzMenuButton(title: FizzL10n.text("\(project.displayName) 的更多操作", "More actions for \(project.displayName)")) {
+                menuItems
+            }
+            .fizzSecondaryAction()
+            .padding(.trailing, 12)
+        }
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
+                    .fill(FizzTheme.selectedFill)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+            }
+        }
+        .fizzProgressiveRow(highlight: !selected)
+    }
+
+    private var rowLabel: some View {
         HStack(spacing: 10) {
             if selecting {
                 FizzIcon(.md, symbol: selected ? "checkmark.circle.fill" : "circle")
@@ -73,47 +104,24 @@ struct ProjectListRow: View {
             }
         }
         .font(FizzTypography.micro)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background {
-            if selected {
-                RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    .fill(FizzTheme.selectedFill)
-            } else if hovering {
-                RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    .fill(FizzTheme.mutedFill)
-            }
-        }
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    .strokeBorder(
-                        FizzTheme.stroke,
-                        lineWidth: 1
-                    )
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if selecting {
-                toggleSelection()
-            } else {
-                store.selectedPath = project.path
-            }
-        }
-        .onHover { value in
-            hovering = value
-        }
-        .help(selecting
+    }
+
+    @ViewBuilder private var menuItems: some View {
+        ProjectGroupingMenu(project: project)
+        ProjectQuickActions(project: project)
+    }
+
+    private var actionLabel: String {
+        selecting
             ? (selected ? FizzL10n.text("取消选择 \(project.displayName)", "Deselect \(project.displayName)") : FizzL10n.text("选择 \(project.displayName)", "Select \(project.displayName)"))
-            : FizzL10n.text("打开 \(project.displayName)", "Open \(project.displayName)"))
-        .accessibilityLabel(selecting
-            ? (selected ? FizzL10n.text("取消选择 \(project.displayName)", "Deselect \(project.displayName)") : FizzL10n.text("选择 \(project.displayName)", "Select \(project.displayName)"))
-            : FizzL10n.text("打开 \(project.displayName)", "Open \(project.displayName)"))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .contextMenu {
-            ProjectGroupingMenu(project: project)
-            ProjectQuickActions(project: project)
+            : FizzL10n.text("打开 \(project.displayName)", "Open \(project.displayName)")
+    }
+
+    private func activate() {
+        if selecting {
+            toggleSelection()
+        } else {
+            store.selectedPath = project.path
         }
     }
 

@@ -221,7 +221,7 @@ struct WorkbenchDashboardView: View {
 
     private var onboardingCard: some View {
         let steps: [(title: String, body: String)] = [
-            (FizzL10n.text("1/3 认识侧栏状态点", "1/3 Read sidebar status dots"), FizzL10n.text("绿点脉冲 = AI 正在干活，红点 = 跑不起来或上次对话报错，橙点 = 有改动还没存版本。只有你关注的项目才会亮灯。", "Only followed projects show dots. Pulsing green means the AI is working, red means a run or conversation failed, and orange means changes haven’t been saved as a version.")),
+            (FizzL10n.text("1/3 认识侧栏状态", "1/3 Read sidebar signals"), FizzL10n.text("关注项目旁的四根刻度表示 AI 正在工作。红点表示运行或上次对话失败，橙点表示改动还没存成版本。", "Four bars beside a followed project mean its AI is working. A red dot marks a failed run or conversation. An orange dot means changes haven’t been saved as a version.")),
             (FizzL10n.text("2/3 从「接着做」回到上次进度", "2/3 Pick up where you left off"), FizzL10n.text("不用翻终端或记住命令，点一下「继续对话」直接回到上次聊到的地方。", "Choose Resume to return to your last conversation without searching your terminal history.")),
             (FizzL10n.text("3/3 用「接力卡」跨工具交接", "3/3 Switch tools with a Handoff card"), FizzL10n.text("换了别的 AI 或对话太长时，点「复制接力卡」一键把最近进度贴给新对话（自动打码密钥）。", "Switching AI tools or starting a fresh conversation? Copy a Handoff card and paste it into the new chat. FizzDeck redacts secrets automatically.")),
         ]
@@ -249,22 +249,29 @@ struct WorkbenchDashboardView: View {
     private var allClearCard: some View {
         let recentProjects = Array(HomeSort.recent.sort(store.projects).prefix(4))
 
-        return Panel(title: FizzCopy.allClearTitle(copyMode), symbol: "checkmark.circle") {
-            HStack(spacing: FizzSpacing.row) {
-                ForEach(recentProjects) { project in
-                    FizzActionButton(title: project.displayName, height: .compact) {
-                        store.openProject(project)
+        return HStack(spacing: FizzSpacing.panel) {
+            FizzRasterTexture()
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                Text(FizzCopy.allClearTitle(copyMode))
+                    .font(FizzTypography.sectionTitle)
+                    .accessibilityAddTraits(.isHeader)
+                FlowLayout(spacing: FizzSpacing.row) {
+                    ForEach(recentProjects) { project in
+                        FizzActionButton(title: project.displayName, height: .compact) {
+                            store.openProject(project)
+                        }
                     }
                 }
             }
         }
+        .padding(.vertical, FizzSpacing.panel)
     }
 
     @ViewBuilder
     private var emptyState: some View {
         if store.phase == .scanning {
             VStack(spacing: 12) {
-                ProgressView()
+                FizzRasterTexture()
                 Text(FizzL10n.text("正在扫描本机项目…", "Scanning local projects…"))
                     .foregroundStyle(.secondary)
             }
@@ -272,7 +279,7 @@ struct WorkbenchDashboardView: View {
         } else {
             ContentUnavailableView {
                 VStack(spacing: FizzSpacing.row) {
-                    FizzIcon(.lg, symbol: "square.stack.3d.up").accessibilityHidden(true)
+                    FizzRasterTexture()
                     Text(FizzL10n.text("还没有项目", "No projects yet")).font(FizzTypography.sectionTitle)
                 }
             } description: {

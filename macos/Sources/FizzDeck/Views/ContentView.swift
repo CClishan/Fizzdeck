@@ -8,7 +8,6 @@ struct ContentView: View {
 
     @State private var pendingRoute: AppRouting.ProjectRequest?
     @State private var handoff: RepoProject?
-    @State private var showingWeeklyRecap = false
     private static let routeLog = Logger(subsystem: "com.a003.fizzdeck", category: "routing")
 
     var body: some View {
@@ -32,6 +31,7 @@ struct ContentView: View {
 
                         detail
                     }
+                    .fizzHoverPeekHost()
                     .animation(
                         FizzMotion.resolved(reduceMotion, FizzMotion.standard),
                         value: sidebarCollapsed
@@ -159,7 +159,6 @@ struct ContentView: View {
         }
         .onChange(of: store.phase) { applyProjectRequest() }
         .sheet(item: $handoff) { HandoffCardSheet(project: $0) }
-        .sheet(isPresented: $showingWeeklyRecap) { WeeklyRecapSheet(projects: store.projects) }
         .animation(
             FizzMotion.resolved(reduceMotion, FizzMotion.panel),
             value: store.isCommandPalettePresented
@@ -174,7 +173,7 @@ struct ContentView: View {
         ZStack {
             detailContent
                 .id(store.destination)
-                .transition(.opacity.combined(with: .scale(scale: 0.992)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.992)))
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
@@ -185,9 +184,11 @@ struct ContentView: View {
     private var detailContent: some View {
         switch store.destination {
         case .dashboard:
-            WorkbenchDashboardView { showingWeeklyRecap = true }
+            WorkbenchDashboardView(onShowRecap: store.openRecap)
         case .conversations:
-            ConversationsWorkspaceView { showingWeeklyRecap = true }
+            ConversationsWorkspaceView(onShowRecap: store.openRecap)
+        case .recap:
+            RecapWorkspaceView()
         case .library(let query):
             LibraryView(query: query)
         case .cleanup:

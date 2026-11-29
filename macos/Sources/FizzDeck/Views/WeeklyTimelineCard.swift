@@ -13,9 +13,15 @@ struct WeeklyTimelineCard: View {
     var body: some View {
         Panel(title: FizzCopy.timelineTitle(copyMode), symbol: "calendar") {
             if hasActivity {
-                HStack(alignment: .top, spacing: FizzSpacing.row) {
+                HStack(alignment: .top, spacing: 0) {
                     ForEach(columns) { column in
+                        if column.id != columns.first?.id {
+                            FizzTheme.hairline.frame(width: 1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                         dayColumn(column)
+                            .padding(.horizontal, 4)
                     }
                 }
             } else {
@@ -62,7 +68,7 @@ struct WeeklyTimelineCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(visibleBlocks) { block in
-                    blockPill(block)
+                    WeeklyActivityButton(block: block, day: column.date, action: { onOpenProject(block.projectPath) })
                 }
 
                 if !overflow.isEmpty {
@@ -80,48 +86,64 @@ struct WeeklyTimelineCard: View {
                     .accessibilityLabel(FizzL10n.text("另有 \(overflow.count) 项活动", "\(overflow.count) more \(overflow.count == 1 ? "event" : "events")"))
                 }
             }
-            .padding(3)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-            .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
         }
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private func blockPill(_ block: TimelineBlock) -> some View {
+    private func legend(_ kind: TimelineBlock.Kind, label: String) -> some View {
+        HStack(spacing: 4) {
+            FizzIcon(.xs, symbol: kind.symbol).accessibilityHidden(true)
+            Text(label).font(FizzTypography.micro)
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+private struct WeeklyActivityButton: View {
+    let block: TimelineBlock
+    let day: Date
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
+
+    var body: some View {
         let tint = ProjectAccentColor.color(for: block.projectPath)
 
-        return Button {
-            onOpenProject(block.projectPath)
-        } label: {
+        HoverPeekButton(target: .activity(block, day: day), action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                FizzIcon(.xs, symbol: symbol(for: block.kind))
-                    .foregroundStyle(tint)
+                FizzIcon(.xs, symbol: block.kind.symbol)
+                    .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(verbatim: block.projectName)
                     .font(FizzTypography.caption(.medium))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 5)
+            .padding(.leading, 7)
+            .padding(.trailing, 4)
             .padding(.vertical, 4)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: FizzControlHeight.compact.rawValue, alignment: .leading)
-            .background(tint.opacity(block.kind == .session ? 0.19 : 0.11), in: RoundedRectangle(cornerRadius: FizzRadius.micro))
+            .background(tint.opacity(block.kind == .session ? 0.14 : 0.10), in: RoundedRectangle(cornerRadius: FizzRadius.micro))
+            .overlay(alignment: .leading) {
+                Capsule().fill(tint).frame(width: 2.5).padding(.vertical, 3)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .offset(y: hovering && !reduceMotion ? -1 : 0)
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .help("\(block.projectName) · \(block.detail)")
         .accessibilityLabel(block.projectName)
         .accessibilityValue(block.detail)
     }
+}
 
-    private func legend(_ kind: TimelineBlock.Kind, label: String) -> some View {
-        HStack(spacing: 4) {
-            FizzIcon(.xs, symbol: symbol(for: kind)).accessibilityHidden(true)
-            Text(label).font(FizzTypography.micro)
-        }
-        .foregroundStyle(.secondary)
-    }
-
-    private func symbol(for kind: TimelineBlock.Kind) -> String {
-        kind == .session ? "bubble.left.fill" : "arrow.triangle.branch"
+private extension TimelineBlock.Kind {
+    var symbol: String {
+        self == .session ? "bubble.left.fill" : "arrow.triangle.branch"
     }
 }

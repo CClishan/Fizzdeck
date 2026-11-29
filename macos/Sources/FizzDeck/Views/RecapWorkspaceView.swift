@@ -1,9 +1,14 @@
 import SwiftUI
 
-struct WeeklyRecapSheet: View {
-    let projects: [RepoProject]
+struct RecapWorkspaceView: View {
+    @Environment(RepositoryStore.self) private var store
 
-    @Environment(\.dismiss) private var dismiss
+    private struct Refresh: Equatable {
+        let range: WeeklyRecapRange
+        let scannedAt: Date?
+        let sessionRevision: UInt
+    }
+
     @Environment(\.openSettings) private var openSettings
     @AppStorage(SummaryPreferences.enabledKey) private var aiEnabled = false
     @AppStorage(SummaryPreferences.consentAcceptedKey) private var summaryConsent = false
@@ -12,7 +17,7 @@ struct WeeklyRecapSheet: View {
     @State private var snapshot: (recap: WeeklyRecap, byTool: [CostSegment], byProject: [CostSegment])?
     @State private var chartMetric: WeeklyRecapMetric = .agentTime
     @State private var hiddenProjects = Set<String>()
-    @State private var showingShare = false
+    @State private var share: WeeklyRecapShareData?
     @State private var showConsent = false
     @State private var consentFor: SummaryProviderKind?
     @State private var polished: String?
@@ -21,35 +26,29 @@ struct WeeklyRecapSheet: View {
     private var recap: WeeklyRecap? { snapshot?.recap.range == range ? snapshot?.recap : nil }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-                .padding(.horizontal, FizzSpacing.page)
-                .padding(.vertical, FizzSpacing.panel)
-            Divider().opacity(0.35)
+        GeometryReader { viewport in
+            let width = max(0, viewport.size.width - 2 * FizzSpacing.page)
+            let wide = width >= 880
             ScrollView {
                 VStack(alignment: .leading, spacing: FizzSpacing.section) {
+                    FizzPageHeader(title: FizzL10n.text("跨 Agent 复盘", "Agent Recap"), subtitle: periodSubtitle) {
+                        if wide { periodPicker }
+                        shareActions
+                    }
+                    if !wide { periodPicker }
                     if let recap {
-                        dashboard(recap)
+                        dashboard(recap, wide: wide)
                     } else {
                         ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
                             .frame(maxWidth: .infinity, minHeight: 280)
                     }
                 }
+                .frame(width: width, alignment: .leading)
                 .padding(FizzSpacing.page)
             }
             .defaultScrollAnchor(.top, for: .sizeChanges)
-            Divider().opacity(0.35)
-            footer
-                .padding(.horizontal, FizzSpacing.page)
-                .padding(.vertical, FizzSpacing.grid)
         }
-        .frame(width: 900, height: 700)
-        .background(FizzTheme.page)
-        .sheet(isPresented: $showingShare) {
-            if let recap {
-                WeeklyRecapShareSheet(data: .init(recap: recap))
-            }
-        }
+        .sheet(item: $share) { WeeklyRecapShareSheet(data: $0) }
         .alert(FizzL10n.text("允许润色这份复盘？", "Send recap totals to AI?"), isPresented: $showConsent) {
             Button(FizzL10n.text("取消", "Cancel"), role: .cancel) {}
             Button(FizzL10n.text("同意并润色", "Allow and Edit")) { consentFor = providerKind }
@@ -59,9 +58,9 @@ struct WeeklyRecapSheet: View {
         .onChange(of: aiEnabled && summaryConsent) { if !aiEnabled || !summaryConsent { resetPolish() } }
         .onChange(of: providerKind) { resetPolish() }
         .onChange(of: FizzL10n.isEnglish) { resetPolish() }
-        .task(id: range) {
+        .task(id: Refresh(range: range, scannedAt: store.scannedAt, sessionRevision: store.sessionIndexRevision)) {
             let selected = range
-            let task = Task.detached(priority: .userInitiated) { [projects] in
+            let task = Task.detached(priority: .userInitiated) { [projects = store.projects] in
                 let recap = WeeklyRecapService.build(projects: projects, range: selected)
                 let usage = SelfUsageLedger.totals(since: selected == .all ? .distantPast : recap.windowStart,
                                                    through: recap.generatedAt)
@@ -70,7 +69,10 @@ struct WeeklyRecapSheet: View {
                         DashboardMetrics.costBreakdown(sessions: sessions, mode: .byProject))
             }
             let result = await task.value
-            if !Task.isCancelled, range == selected { snapshot = result }
+            if !Task.isCancelled, range == selected {
+                if snapshot != nil { resetPolish() }
+                snapshot = result
+            }
         }
         .task(id: consentFor) {
             guard let consentFor, let recap else { return }
@@ -84,24 +86,21 @@ struct WeeklyRecapSheet: View {
         }
     }
 
-    private var header: some View {
-        FizzPageHeader(title: FizzL10n.text("跨 Agent 复盘", "Agent Recap"), subtitle: periodSubtitle) {
-            FizzSegmentedCapsule(items: WeeklyRecapRange.allCases, selection: Binding(
-                get: { range }, set: { selected in
-                    guard range != selected else { return }
-                    resetPolish()
-                    snapshot = nil
-                    range = selected
-                }
-            ), keyboardNavigation: true) { item, _ in
-                Text(item.shortTitle)
-                    .font(FizzTypography.caption)
-                    .accessibilityLabel(item.periodTitle)
+    private var periodPicker: some View {
+        FizzSegmentedCapsule(items: WeeklyRecapRange.allCases, selection: Binding(
+            get: { range }, set: { selected in
+                guard range != selected else { return }
+                resetPolish()
+                snapshot = nil
+                range = selected
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(FizzL10n.text("复盘周期", "Recap period"))
-            FizzIconButton(title: FizzL10n.text("关闭复盘", "Close recap"), symbol: "xmark", height: .compact) { dismiss() }
+        ), keyboardNavigation: true) { item, _ in
+            Text(item.shortTitle)
+                .font(FizzTypography.caption)
+                .accessibilityLabel(item.periodTitle)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(FizzL10n.text("复盘周期", "Recap period"))
     }
 
     private var periodSubtitle: String {
@@ -121,9 +120,10 @@ struct WeeklyRecapSheet: View {
         return "\(first.formatted(firstStyle))–\(last.formatted(lastStyle))"
     }
 
-    @ViewBuilder private func dashboard(_ recap: WeeklyRecap) -> some View {
+    @ViewBuilder private func dashboard(_ recap: WeeklyRecap, wide: Bool) -> some View {
         let analysis = recap.analysis
-        HStack(spacing: FizzSpacing.grid) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FizzSpacing.grid), count: wide ? 4 : 2),
+                  spacing: FizzSpacing.grid) {
             ForEach(WeeklyRecapMetric.allCases, id: \.self) { metric in
                 FizzHeroMetricCard(
                     title: metric.title,
@@ -142,13 +142,15 @@ struct WeeklyRecapSheet: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            HStack(alignment: .top, spacing: FizzSpacing.grid) {
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                              : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+            layout {
                 WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects)
                     .frame(maxWidth: .infinity)
                 WeeklyRecapRhythmPanel(analysis: analysis)
-                    .frame(width: 290)
+                    .frame(width: wide ? 290 : nil)
             }
-            WeeklyRecapDetails(analysis: analysis)
+            WeeklyRecapDetails(analysis: analysis, sideBySide: wide)
         }
         if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
         if recap.hasActivity { polishControls }
@@ -177,6 +179,9 @@ struct WeeklyRecapSheet: View {
                         .fizzKeyboardAction { openSettings() }
                 }
             }
+            if polishing {
+                ProgressView(FizzL10n.text("正在润色复盘…", "Editing recap…")).controlSize(.small)
+            }
             if let polished {
                 Text(verbatim: polished)
                     .font(FizzTypography.body)
@@ -185,28 +190,20 @@ struct WeeklyRecapSheet: View {
         }
     }
 
-    private var footer: some View {
-        FizzSheetFooter {
-            if polishing {
-                ProgressView().controlSize(.mini)
-                Text(FizzL10n.text("正在润色复盘…", "Editing recap…"))
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: FizzSpacing.row)
-            FizzActionButton(title: FizzL10n.text("关闭", "Close"), role: .cancel) { dismiss() }
-                .keyboardShortcut(.cancelAction)
-                .fizzKeyboardAction { dismiss() }
+    private var shareActions: some View {
+        HStack(spacing: FizzSpacing.row) {
             FizzActionButton(title: FizzL10n.text("复制 Markdown", "Copy Markdown"), symbol: "doc.on.clipboard", action: copyMarkdown)
                 .keyboardShortcut("c", modifiers: [.command, .shift])
                 .fizzKeyboardAction(action: copyMarkdown)
-                .disabled(recap?.hasActivity != true)
-            FizzActionButton(title: FizzL10n.text("分享卡", "Share Card"), symbol: "photo.on.rectangle", prominence: .primary) { showingShare = true }
+            FizzActionButton(title: FizzL10n.text("分享卡", "Share Card"), symbol: "photo.on.rectangle", prominence: .primary, action: openShare)
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .fizzKeyboardAction { showingShare = true }
-                .disabled(recap?.hasActivity != true)
+                .fizzKeyboardAction(action: openShare)
         }
-        .focusSection()
+        .disabled(recap?.hasActivity != true)
+    }
+
+    private func openShare() {
+        share = WeeklyRecapShareData(sharing: recap)
     }
 
     private func copyMarkdown() {

@@ -10,7 +10,7 @@ FizzDeck reads and writes the same local state as the web UI, but runs without N
 
 **Since v0.8.0 (Build 16).** Doctor rechecks a focused project when its dependency or environment files change. See which process owns a development port, run a build or test on demand, and review 14 or 30 days of estimated AI costs and commits.
 
-**Public release: [v0.9.3 (Build 26)](../docs/releases/v0.9.3.md).** In Settings → General, choose English, Simplified Chinese or Follow System. The menu bar can resume recent work or copy a redacted handoff. The app ships four Obel Mono weights for Latin text and digits, with native Chinese typography. Open Recap from Workbench or Conversations to compare 7d, 30d, 90d, or all indexed history. Agent time and test outcomes appear only when the source log records enough evidence. Free or unpriced sessions are counted separately. Copy Markdown or an anonymous light/dark PNG; recap polish is off by default and sends only aggregate figures per approval.
+**[v0.9.5 (Build 28)](../docs/releases/v0.9.5.md).** Open the Recap workspace from the sidebar, with `⌘4`, or from Workbench or Conversations. Compare 7d, 30d, 90d, or all indexed history, then copy Markdown or an anonymous light/dark PNG from a single share sheet. Hover over an event or an expanded sidebar project to preview its conversation and status. Settings → General still offers English, Simplified Chinese or Follow System. Recap polish is off by default and sends only aggregate figures per approval.
 
 The download link points to the latest public DMG. System Shortcuts require a build signed with an Apple Team ID; the default ad-hoc DMG has none. Project opening, handoff cards and health checks can also be used in the app. See [verification details](../docs/SYSTEM_INTEGRATION.md).
 
@@ -112,8 +112,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.3-arm64.dmg
-dist/FizzDeck-0.9.3-arm64.dmg.sha256
+dist/FizzDeck-0.9.5-arm64.dmg
+dist/FizzDeck-0.9.5-arm64.dmg.sha256
 ```
 
 The checksum file is standard `shasum -a 256` output containing only the DMG filename. Custom version, build number, and output path are available:
@@ -205,17 +205,17 @@ npm run build
 
 ```sh
 ./macos/script/package_dmg.sh
-hdiutil verify macos/dist/FizzDeck-0.9.3-arm64.dmg
+hdiutil verify macos/dist/FizzDeck-0.9.5-arm64.dmg
 mkdir -p /tmp/fizzdeck-verify
-hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.3-arm64.dmg
+hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.5-arm64.dmg
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 codesign --verify --deep --strict /tmp/fizzdeck-verify/FizzDeck.app
 hdiutil detach /tmp/fizzdeck-verify
-cd macos/dist && shasum -a 256 -c FizzDeck-0.9.3-arm64.dmg.sha256
+cd macos/dist && shasum -a 256 -c FizzDeck-0.9.5-arm64.dmg.sha256
 ```
 
-Expected values: version `0.9.3`, build `26`.
+Expected values: version `0.9.5`, build `28`.
 
 ### 3. In-app update: v0.5.3 or v0.7.4 → v0.8.0
 

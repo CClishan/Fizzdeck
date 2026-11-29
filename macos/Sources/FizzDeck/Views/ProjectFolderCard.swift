@@ -179,7 +179,6 @@ struct ProjectFolderCard: View {
 }
 
 private struct LibraryCoverPreview: View {
-    @Environment(\.calendar) private var calendar
     let project: RepoProject
 
     var body: some View {
@@ -201,16 +200,7 @@ private struct LibraryCoverPreview: View {
     }
 
     private var raster: some View {
-        let pattern = ProjectRasterPattern(
-            weekly: project.weekly, sessions: project.sessions.recentSessions, now: .now, calendar: calendar
-        )
-        let ink = ProjectAccentColor.color(for: project.path)
-        return Canvas { context, size in
-            var path = Path()
-            path.addRects(pattern.bars(in: size))
-            context.fill(path, with: .color(ink))
-        }
-        .padding(FizzSpacing.row)
+        ProjectRasterStrip(project: project).padding(FizzSpacing.row)
     }
 }
 
@@ -230,15 +220,17 @@ struct ProjectRasterPattern {
         }
     }
 
-    func bars(in size: CGSize) -> [CGRect] {
-        guard size.width > 0, size.height > 0 else { return [] }
-        let barsPerDay = 6
-        let count = dailyActivity.count * barsPerDay
+    func bars(in size: CGSize, ticks: Int = 42) -> [CGRect] {
+        guard size.width.isFinite, size.width > 0, size.height.isFinite, size.height > 0, ticks > 0 else { return [] }
+        let count = min(ticks, dailyActivity.count * 6)
         let pitch = size.width / CGFloat(count)
         let width = min(3, pitch / 2)
         let heights = dailyActivity.map { min(size.height, 2 + 8 * CGFloat(log2(1 + $0))) }
         return (0..<count).map { index in
-            let height = heights[index / barsPerDay]
+            // The five-tick header keeps the peak of each group of days, including the last day.
+            let start = index * heights.count / count
+            let end = max(start + 1, (index + 1) * heights.count / count)
+            let height = heights[start..<end].max() ?? 0
             let center = (CGFloat(index) + 0.5) * pitch
             return CGRect(x: center - width / 2, y: (size.height - height) / 2, width: width, height: height)
         }

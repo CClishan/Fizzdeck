@@ -138,6 +138,23 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertTrue(recap.markdown.contains("存下 5 个版本"))
     }
 
+    func testRecapShareUsesOnlyTheActivePeriodWithActivity() throws {
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let earlier = now.addingTimeInterval(-12 * 86400)
+        let path = "/fixture/recap"
+        let project = makeProject(path: path, name: "Studio", sessions: [
+            SessionRecord(tool: "codex", id: "older", cwd: path, startedAt: earlier, modified: earlier)
+        ])
+        XCTAssertNil(WeeklyRecapShareData(sharing: nil))
+        XCTAssertNil(WeeklyRecapShareData(sharing: WeeklyRecapService.build(projects: [project], range: .week, now: now)))
+        let month = WeeklyRecapService.build(projects: [project], range: .month, now: now)
+        let share = try XCTUnwrap(WeeklyRecapShareData(sharing: month))
+        XCTAssertEqual(share.projects.map(\.name), ["Studio"])
+        XCTAssertTrue(share.period.contains(WeeklyRecapRange.month.periodTitle))
+        XCTAssertFalse(share.isProjectReport)
+        XCTAssertNil(WeeklyRecapShareContent(data: share, hideProjectNames: true).series.first?.name)
+    }
+
     func testEmptyRecapIsExplicitAndRedactsSecretsInMarkdown() {
         let empty = WeeklyRecapService.build(projects: [])
         XCTAssertFalse(empty.hasActivity)

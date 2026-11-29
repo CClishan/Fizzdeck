@@ -34,7 +34,7 @@ final class RepositoryStore {
                 Self.homeSelection
             case .project(let path):
                 path
-            case .conversations, .library, .cleanup:
+            case .conversations, .library, .cleanup, .recap:
                 nil
             }
         }
@@ -68,6 +68,7 @@ final class RepositoryStore {
     var isEnriching = false
     var pendingSizeCount = 0
     var scannedAt: Date?
+    private(set) var sessionIndexRevision: UInt = 0
     var scanDuration: TimeInterval = 0
     var requestedTab: ProjectTab?
     var requestedSessionID: String?
@@ -164,7 +165,7 @@ final class RepositoryStore {
             if query.dirtyOnly { return .dirty }
             if query.runningOnly { return .running }
             return .all
-        case .conversations, .cleanup, .project:
+        case .conversations, .cleanup, .recap, .project:
             return nil
         }
     }
@@ -542,29 +543,14 @@ final class RepositoryStore {
         return result
     }
 
-    func openDashboard() {
-        destination = .dashboard
-        requestedTab = nil
-        requestedSessionID = nil
-        isCommandPalettePresented = false
-    }
+    func openDashboard() { openWorkspace(.dashboard) }
+    func openConversations() { openWorkspace(.conversations) }
+    func openLibrary(_ query: LibraryQuery = LibraryQuery()) { openWorkspace(.library(query)) }
+    func openCleanup() { openWorkspace(.cleanup) }
+    func openRecap() { openWorkspace(.recap) }
 
-    func openConversations() {
-        destination = .conversations
-        requestedTab = nil
-        requestedSessionID = nil
-        isCommandPalettePresented = false
-    }
-
-    func openLibrary(_ query: LibraryQuery = LibraryQuery()) {
-        destination = .library(query)
-        requestedTab = nil
-        requestedSessionID = nil
-        isCommandPalettePresented = false
-    }
-
-    func openCleanup() {
-        destination = .cleanup
+    func openWorkspace(_ target: AppDestination) {
+        destination = target
         requestedTab = nil
         requestedSessionID = nil
         isCommandPalettePresented = false
@@ -974,6 +960,7 @@ final class RepositoryStore {
             updated[position].sessionLoadState = .ready
         }
         projects = updated
+        sessionIndexRevision &+= 1
         syncFocusedChecks()
         ScanCacheStore.save(projects)
         pruneRemotes(for: projects)
