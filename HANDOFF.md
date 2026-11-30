@@ -2,12 +2,15 @@
 
 更新：2026-11-30。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
-## v0.9.9.7 / Build 40 · Agent 项目上下文 · 发布候选
+## v0.9.9.7 / Build 40 · Agent 项目上下文 · 已公开并换装
 
 - 六个只读 MCP 工具。[接入指南](docs/AGENT_CONTEXT_MCP.md)说明精确根路径、消息分页和授权范围。项目枚举只列已授权项；查询 `cwd` 时，最深的受管项目未授权便拒绝。原文单独开启，仅保存 Codex 与 Claude Code 的用户和助手可见文本。项目记忆只复制手选文档，重新添加会替换副本；关闭整个项目会撤销全部访问。
 - App 只在原文授权开启、索引更新时读取受支持的源文件。单项目最多 30 条原文、2 MiB 文本；最终分页按 Unicode 码位。新授权使用独立 ID，撤销先更新授权再删副本，避免已连接客户端继续读旧数据。会话来源需核对 ID 与 CWD；项目记忆选择禁止越过已入库的子项目。
 - [验收](progress.md#v0997--build-40-agent-上下文)确认中英文严格回归各 466 通过、1 项既有压测跳过，官方 MCP SDK 实测 22 页重组 Codex 原文、Claude Code 原文、两项目枚举、项目记忆分页和独立撤销。Build 34–39 的原生改动一并进入此版。
 - 第一次托管回归只失败于原有监听器测试：用 20 ms 睡眠模拟突发事件，在 runner 调度延迟下跨过了 150 ms 防抖窗口。改为在同一主线程轮次提交八个事件，等定时回调后断言只收到一次；运行逻辑和检查范围不变。
+- 上海时间 23:39，[GitHub Latest](https://github.com/CClishan/Fizzdeck/releases/latest) 切到 [v0.9.9.7](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.7)。[arm64 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.9.7/FizzDeck-0.9.9.7-arm64.dmg) 为 9,524,639 字节，SHA-256 `2d87cf9a6b765892789ad2c0054c0dff1b23634f1dda1538cf68046406138dcd`。只读挂载确认 macOS 26.0 起、154 个随包资源、六个 MCP 工具和三个 App Intents；ad-hoc 签名，无 Team ID，未公证。[草稿验包](output/release-v0.9.9.7/publish/verified-draft.json) · [匿名下载核验](output/release-v0.9.9.7/publish/public-verification.json)。
+- 上海时间 23:38，本机从 Build 37 换成同一份 Build 40，主窗口正常启动，项目根、设置和 Agent 授权一致。[换装记录](output/release-v0.9.9.7/publish/installed.json) · [Build 37 回退包](output/release-v0.9.9.7/publish/FizzDeck-0.9.9.4-build37-rollback.zip)。未开启真实项目授权或修改 MCP 客户端设置。
+- 实现提交 [`008433c`](https://github.com/CClishan/Fizzdeck/commit/008433c4e0e492b325be7068f54bcc16577fd933)，标签指向含监听测试修正的 [`ffff4b6`](https://github.com/CClishan/Fizzdeck/commit/ffff4b684b68974f477608011a2856752541568a)。[源码 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46448045853)和[标签打包 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46449453575)均通过；[交接提交 CI 记录](output/release-v0.9.9.7/publish/handoff-ci.json)。官网未部署。
 
 ## v0.9.9.6 / Build 39 · Agent 项目上下文 · 本地候选
 

@@ -5,6 +5,8 @@
 - [中文严格全量](output/release-v0.9.9.7/strict-test-zh.log) · [英文严格全量](output/release-v0.9.9.7/strict-test-en.log)：各 466 项通过、1 项既有交互压测跳过、0 失败。新增验证项目归属、原文与文档范围、单独授权及旧副本拒读。
 - [官方 MCP SDK](output/release-v0.9.9.7/mcp-verified.json)枚举六个工具及两个已授权项目，拒绝未授权子项目；按 22 页重组含 Unicode 的 Codex 原文，核对 Claude Code 文本和项目记忆正文。原生文件选择器只加入所选文件，未自动共享其他项目资料。两项目枚举在本机隔离样本平均约 0.85 ms。
 - [原文撤销](output/release-v0.9.9.7/raw-revoked.json)不会影响记忆；[记忆移除](output/release-v0.9.9.7/scopes-revoked.json)不会关闭摘要。已连接客户端无需重启，下一次调用即拒绝，旧副本已删除。
+- [本机 Release 预检](output/release-v0.9.9.7/local-preflight.json)通过。正式版本使用 [GitHub 标签 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46449453575) 的草稿产物；[草稿验包](output/release-v0.9.9.7/publish/verified-draft.json)与[公开下载](output/release-v0.9.9.7/publish/public-verification.json)的 DMG、校验文件一致。GitHub Latest 为 [v0.9.9.7](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.7)。
+- [换装](output/release-v0.9.9.7/publish/installed.json)从 Build 37 到 40，校对运行路径、主窗口、设置及 Agent 授权。[Build 37 回退包](output/release-v0.9.9.7/publish/FizzDeck-0.9.9.4-build37-rollback.zip)已验证；[隔离清理](output/release-v0.9.9.7/fixture-cleanup.json)确认测试文档原件未因移除共享而被删除。
 
 ## Agent 项目上下文 · Build 39 本地候选
 
