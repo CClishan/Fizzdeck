@@ -10,6 +10,7 @@ struct AddProjectsSheet: View {
     @State private var selected: Set<String> = []
     @State private var isLoading = false
     @State private var isAdding = false
+    @State private var addError: String?
 
     private var managedPaths: Set<String> {
         Set(store.projects.map(\.path))
@@ -72,16 +73,7 @@ struct AddProjectsSheet: View {
                     in: .rect(cornerRadius: FizzRadius.frame, style: .continuous)
                 )
                 .clipShape(.rect(cornerRadius: FizzRadius.frame, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous)
-                        .strokeBorder(
-                            colorScheme == .dark
-                                ? Color.white.opacity(0.12)
-                                : FizzTheme.stroke,
-                            lineWidth: 1
-                        )
-                }
-                .fizzAdaptiveShadow(.floating)
+                .fizzOutline(radius: FizzRadius.frame)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -96,6 +88,13 @@ struct AddProjectsSheet: View {
         }
         .onDisappear {
             store.dismissFolderManager()
+        }
+        .alert(FizzL10n.text("未能保存项目", "Couldn’t save projects"), isPresented: Binding(
+            get: { addError != nil }, set: { if !$0 { addError = nil } }
+        )) {
+            Button(FizzL10n.text("好", "OK")) { addError = nil }
+        } message: {
+            Text(addError ?? "")
         }
     }
 
@@ -271,7 +270,7 @@ struct AddProjectsSheet: View {
             ContentUnavailableView(
                 FizzL10n.text("没有发现项目", "No projects found"),
                 systemImage: "folder.badge.questionmark",
-                description: Text(FizzL10n.text("没有匹配到项目特征。可以调整左侧层级，或只添加当前文件夹。", "No project markers found. Increase the scan depth or add this folder on its own."))
+                description: Text(FizzL10n.text("试试扩大扫描范围，或直接添加这个文件夹。", "Increase the scan depth or add this folder directly."))
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -395,6 +394,9 @@ struct AddProjectsSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(selected.isEmpty || isLoading || isAdding)
             } else {
+                FizzActionButton(title: FizzL10n.text("扫描多个文件夹…", "Scan multiple folders…")) {
+                    store.presentFirstRunScan()
+                }
                 FizzActionButton(title: FizzL10n.text("添加文件夹…", "Add folder…"), symbol: "plus", prominence: .primary, action: chooseFolder)
             }
         }
@@ -438,7 +440,7 @@ struct AddProjectsSheet: View {
     }
 
     private func chooseFolder() {
-        guard !isAdding, let chosen = store.chooseFolderForScan() else { return }
+        guard !isAdding, let chosen = store.chooseFoldersForScan().first else { return }
         folder = chosen
         candidates = []
         selected.removeAll()
@@ -456,8 +458,9 @@ struct AddProjectsSheet: View {
 
         isLoading = true
         let requestedDepth = depth
+        let includeLocalSessions = store.localSessionsLinked
         let found = await Task.detached(priority: .userInitiated) {
-            let evidence = ToolEvidenceIndex.build()
+            let evidence: ToolEvidenceIndex = includeLocalSessions ? ToolEvidenceIndex.build() : .empty
             return ProjectDiscovery.discover(
                 in: currentFolder,
                 maxDepth: requestedDepth,
@@ -480,11 +483,17 @@ struct AddProjectsSheet: View {
     private func add(paths: [String]) async {
         guard !isAdding, !paths.isEmpty else { return }
         isAdding = true
-        await store.addProjects(paths: paths)
-        close()
+        defer { isAdding = false }
+        do {
+            try await store.addProjects(paths: paths)
+            store.dismissFolderManager()
+        } catch {
+            addError = error.localizedDescription
+        }
     }
 
     private func close() {
+        guard !isAdding else { return }
         store.dismissFolderManager()
     }
 }

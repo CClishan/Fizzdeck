@@ -22,38 +22,77 @@ struct DiscoveryProgress: Sendable {
     let discoveredCount: Int
     let scannedFolders: Int
     let currentPath: String
+    var scopeID: String? = nil
+    var projects: [DiscoveredProject] = []
+}
+
+struct DiscoveryIssue: Identifiable, Sendable {
+    let path: String
+    let scopeID: String
+    let remainingDepth: Int
+    let permissionDenied: Bool
+
+    var id: String { path }
+
+    var retryScope: DiscoveryScope {
+        DiscoveryScope(id: scopeID, title: PathTools.displayPath(path), path: path,
+                       maxDepth: remainingDepth, category: .custom, selectedByDefault: true)
+    }
 }
 
 struct DiscoveryReport: Sendable {
     let projects: [DiscoveredProject]
-    let permissionDeniedPaths: [String]
+    let issues: [DiscoveryIssue]
     let cancelled: Bool
     let reachedLimit: Bool
+    var readScopeIDs: Set<String> = []
+
+    var permissionDeniedPaths: [String] { issues.filter(\.permissionDenied).map(\.path) }
+
+    func replacingIssue(_ issue: DiscoveryIssue, with retry: DiscoveryReport) -> DiscoveryReport {
+        var seen = Set(projects.map(\.path))
+        let extra = retry.projects.filter { seen.insert($0.path).inserted }
+        var remaining = Set<String>()
+        let updated = (issues.filter { $0.id != issue.id } + retry.issues)
+            .filter { remaining.insert($0.id).inserted }
+        return DiscoveryReport(projects: projects + extra, issues: updated, cancelled: false,
+                               reachedLimit: reachedLimit || retry.reachedLimit,
+                               readScopeIDs: readScopeIDs.union(retry.readScopeIDs))
+    }
 }
 
 struct DiscoveredProject: Identifiable, Hashable, Sendable {
+    enum Group: CaseIterable, Identifiable {
+        case git, project, unconfirmed
+        var id: Self { self }
+    }
+
     let path: String
     let markers: [String]
     var kind: ProjectKind = .other
     var tools: [DetectedTool] = []
     var highConfidence: Bool = true
+    var scopeID: String?
 
     var id: String { path }
     var name: String { URL(fileURLWithPath: path).lastPathComponent }
     var hasGit: Bool { markers.contains(".git") }
+    var group: Group { hasGit ? .git : highConfidence ? .project : .unconfirmed }
 
     init(
         path: String,
         markers: [String],
         kind: ProjectKind = .other,
         tools: [DetectedTool] = [],
-        highConfidence: Bool = true
+        highConfidence: Bool = true,
+        scopeID: String? = nil
     ) {
         self.path = path
         self.markers = markers
         self.kind = kind
         self.tools = tools
         self.highConfidence = highConfidence
+        self.scopeID = scopeID
     }
 }
 
@@ -116,9 +155,18 @@ enum ProjectDiscovery {
             selectedByDefault: Bool,
             detail: String? = nil
         ) {
+            if category == .systemProtected {
+                // Probe these only after the person selects them and starts scanning.
+                guard seenCanonical.insert(PathTools.normalize(url.path)).inserted else { return }
+                scopes.append(DiscoveryScope(id: "protected:\(url.path)", title: title ?? PathTools.displayPath(url.path),
+                                             path: url.path, maxDepth: maxDepth, category: category,
+                                             selectedByDefault: false, detail: detail))
+                return
+            }
             guard FileTools.isDirectory(url) else { return }
             let normalized = PathTools.normalize(url.path)
             let canonical = PathTools.canonical(url.path)
+            guard category != .suggested || canonical == PathTools.canonical(homeDirectory.path) + "/" + url.lastPathComponent else { return }
             guard seenCanonical.insert(canonical).inserted else { return }
             scopes.append(DiscoveryScope(
                 id: "\(category.rawValue):\(normalized)",
@@ -221,21 +269,22 @@ enum ProjectDiscovery {
 
         var results: [DiscoveredProject] = []
         var seen = Set<String>()
-        var denied = Set<String>()
+        var issues: [DiscoveryIssue] = []
         var scannedFolders = 0
         let basePath = PathTools.normalize(folder.path)
         let isHome = PathTools.canonical(basePath) == PathTools.canonical(AppPaths.home.path)
 
-        walk(
+        _ = walk(
             URL(fileURLWithPath: basePath, isDirectory: true),
             depth: 0,
             maxDepth: max(0, min(maxDepth, 10)),
             limit: max(1, limit),
             skipHomeFolders: isHome,
+            scopeID: nil,
             evidenceIndex: evidenceIndex,
             results: &results,
             seen: &seen,
-            denied: &denied,
+            issues: &issues,
             scannedFolders: &scannedFolders,
             shouldCancel: { false },
             onDiscover: nil
@@ -253,48 +302,56 @@ enum ProjectDiscovery {
     static func discoverStreaming(
         scopes: [DiscoveryScope],
         limit: Int = 300,
-        evidenceIndex: ToolEvidenceIndex? = nil,
+        evidenceIndex: ToolEvidenceIndex? = .empty,
         onProgress: @Sendable @escaping (DiscoveryProgress) async -> Void
     ) async -> DiscoveryReport {
+        let (stream, updates) = AsyncStream<DiscoveryProgress>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let work = Task.detached(priority: .userInitiated) {
+            defer { updates.finish() }
             let index = evidenceIndex ?? ToolEvidenceIndex.build()
             var results: [DiscoveredProject] = []
             var seen = Set<String>()
-            var denied = Set<String>()
+            var issues: [DiscoveryIssue] = []
             var scannedFolders = 0
+            var readScopeIDs = Set<String>()
             let cappedLimit = max(1, limit)
-            var lastReportAt = Date.distantPast
+            let clock = ContinuousClock()
+            var nextUpdate = clock.now
 
             for scope in scopes {
                 if Task.isCancelled || results.count >= cappedLimit { break }
                 let folder = URL(fileURLWithPath: scope.path, isDirectory: true)
-                guard FileTools.isDirectory(folder) else { continue }
 
-                walk(
+                let scopeRead = walk(
                     folder,
                     depth: 0,
                     maxDepth: max(0, min(scope.maxDepth, 10)),
                     limit: cappedLimit,
                     skipHomeFolders: scope.category == .home,
+                    scopeID: scope.id,
                     evidenceIndex: index,
                     results: &results,
                     seen: &seen,
-                    denied: &denied,
+                    issues: &issues,
                     scannedFolders: &scannedFolders,
                     shouldCancel: { Task.isCancelled },
-                    onDiscover: { currentPath, count, folders in
-                        let now = Date()
-                        if now.timeIntervalSince(lastReportAt) >= 0.06 {
-                            lastReportAt = now
-                            let progress = DiscoveryProgress(
-                                discoveredCount: count,
+                    onDiscover: { currentPath, projects, folders in
+                        let now = clock.now
+                        if now >= nextUpdate {
+                            nextUpdate = now + .milliseconds(125)
+                            updates.yield(DiscoveryProgress(
+                                discoveredCount: projects.count,
                                 scannedFolders: folders,
-                                currentPath: currentPath
-                            )
-                            Task { await onProgress(progress) }
+                                currentPath: currentPath,
+                                scopeID: scope.id,
+                                projects: projects
+                            ))
                         }
                     }
                 )
+                if scopeRead {
+                    readScopeIDs.insert(scope.id)
+                }
             }
 
             let sorted = results.sorted {
@@ -303,22 +360,30 @@ enum ProjectDiscovery {
                 }
                 return $0.path.localizedStandardCompare($1.path) == .orderedAscending
             }
-            await onProgress(DiscoveryProgress(
+            updates.yield(DiscoveryProgress(
                 discoveredCount: sorted.count,
                 scannedFolders: scannedFolders,
-                currentPath: ""
+                currentPath: "",
+                projects: sorted
             ))
+            var issuePaths = Set<String>()
             return DiscoveryReport(
                 projects: sorted,
-                permissionDeniedPaths: denied.sorted(),
+                issues: issues.sorted { $0.path < $1.path }.filter { issuePaths.insert($0.path).inserted },
                 cancelled: Task.isCancelled,
-                reachedLimit: sorted.count >= cappedLimit
+                reachedLimit: sorted.count >= cappedLimit,
+                readScopeIDs: readScopeIDs
             )
         }
         return await withTaskCancellationHandler {
-            await work.value
+            for await progress in stream {
+                guard !Task.isCancelled else { break }
+                await onProgress(progress)
+            }
+            return await work.value
         } onCancel: {
             work.cancel()
+            updates.finish()
         }
     }
 
@@ -354,6 +419,15 @@ enum ProjectDiscovery {
         return nonOverlapping.union([path])
     }
 
+    static func addingDefaultSelection(
+        for projects: [DiscoveredProject],
+        to selection: Set<String>,
+        excluding managedPaths: Set<String>
+    ) -> Set<String> {
+        defaultSelection(projects: projects, excluding: managedPaths)
+            .reduce(selection) { selecting($1, in: $0) }
+    }
+
     private static func isDescendant(_ path: String, of parent: String) -> Bool {
         path != parent && path.hasPrefix(parent + "/")
     }
@@ -364,34 +438,38 @@ enum ProjectDiscovery {
         maxDepth: Int,
         limit: Int,
         skipHomeFolders: Bool,
+        scopeID: String?,
         evidenceIndex: ToolEvidenceIndex,
         results: inout [DiscoveredProject],
         seen: inout Set<String>,
-        denied: inout Set<String>,
+        issues: inout [DiscoveryIssue],
         scannedFolders: inout Int,
         shouldCancel: () -> Bool,
-        onDiscover: ((String, Int, Int) -> Void)?
-    ) {
-        guard !shouldCancel(), results.count < limit else { return }
+        onDiscover: ((String, [DiscoveredProject], Int) -> Void)?
+    ) -> Bool {
+        guard !shouldCancel(), results.count < limit else { return false }
         scannedFolders += 1
         let currentFolderCount = scannedFolders
 
         let entries: [URL]
-        switch FileTools.readChildEntries(of: directory) {
+        let read = FileTools.readChildEntries(of: directory)
+        switch read {
         case let .entries(list):
             entries = list
-        case .permissionDenied:
-            denied.insert(PathTools.normalize(directory.path))
-            return
-        case .unreadable:
-            return
+        case .permissionDenied, .unreadable:
+            if let scopeID {
+                let denied = if case .permissionDenied = read { true } else { false }
+                issues.append(DiscoveryIssue(path: PathTools.normalize(directory.path), scopeID: scopeID,
+                                             remainingDepth: maxDepth - depth, permissionDenied: denied))
+            }
+            return false
         }
 
         let names = Set(entries.map(\.lastPathComponent))
         let markers = detectMarkers(in: directory, names: names)
 
         if !markers.isEmpty {
-            let path = PathTools.normalize(directory.path)
+            let path = PathTools.canonical(directory.path)
             if seen.insert(path).inserted {
                 let kind = ProjectKindDetector.detect(directory: directory, entryNames: names)
                 let tools = ToolEvidenceDetector.detect(
@@ -405,38 +483,39 @@ enum ProjectDiscovery {
                     markers: markers,
                     kind: kind,
                     tools: tools,
-                    highConfidence: highConfidence
+                    highConfidence: highConfidence,
+                    scopeID: scopeID
                 ))
-                onDiscover?(path, results.count, currentFolderCount)
             }
-        } else {
-            onDiscover?(directory.path, results.count, currentFolderCount)
         }
+        onDiscover?(directory.path, results, currentFolderCount)
 
-        guard depth < maxDepth else { return }
+        guard depth < maxDepth else { return true }
         for child in entries.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            guard !shouldCancel(), results.count < limit else { return }
+            guard !shouldCancel(), results.count < limit else { return true }
             let name = child.lastPathComponent
             guard !shouldSkip(directory: name, depth: depth, skipHomeFolders: skipHomeFolders) else { continue }
             guard let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
                   values.isDirectory == true,
                   values.isSymbolicLink != true
             else { continue }
-            walk(
+            _ = walk(
                 child,
                 depth: depth + 1,
                 maxDepth: maxDepth,
                 limit: limit,
                 skipHomeFolders: skipHomeFolders,
+                scopeID: scopeID,
                 evidenceIndex: evidenceIndex,
                 results: &results,
                 seen: &seen,
-                denied: &denied,
+                issues: &issues,
                 scannedFolders: &scannedFolders,
                 shouldCancel: shouldCancel,
                 onDiscover: onDiscover
             )
         }
+        return true
     }
 
     private static func detectMarkers(in directory: URL, names: Set<String>) -> [String] {

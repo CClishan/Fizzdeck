@@ -30,8 +30,8 @@ enum LightweightProjectIssue: Identifiable, Equatable, Sendable {
             FizzCopy.missingDependencies(mode ?? scannedMode).text
         case .staleDependencies(_, let scannedMode):
             (mode ?? scannedMode) == .plain
-                ? FizzL10n.text("AI 可能加了新零件，需要重新安装依赖", "The project may need new components. Reinstall its dependencies.")
-                : FizzL10n.text("依赖清单已更新，建议重新安装", "Dependency manifest updated; reinstall dependencies.")
+                ? FizzL10n.text("依赖有更新，建议重新安装", "Project dependencies changed. Reinstall them.")
+                : FizzL10n.text("依赖清单已更新，建议重新安装", "The dependency manifest changed. Reinstall dependencies.")
         case .missingIgnoreRule(let name):
             FizzL10n.text("\(name) 没有仓库忽略规则", "No repository ignore rule covers \(name)")
         case .unignoredEnv(let name, let scannedMode):

@@ -42,7 +42,7 @@ struct FizzShimmerPlaceholder: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(FizzTheme.hairline, lineWidth: 0.6)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
             }
             .frame(width: width, height: height)
             .task(id: reduceMotion) {

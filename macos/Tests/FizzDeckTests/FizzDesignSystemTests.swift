@@ -28,14 +28,25 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
     }
 
     @MainActor func testTypographyUsesTheStandardSizesAndWeights() {
-        let tokens: [(Font, CGFloat, String)] = [
-            (FizzTypography.heroFigure, 30, "SemiBold"), (FizzTypography.eyebrow, 10, "Medium"),
-            (FizzTypography.pageTitle, 22, "SemiBold"), (FizzTypography.sectionTitle, 14, "SemiBold"),
-            (FizzTypography.cardTitle, 13, "SemiBold"), (FizzTypography.body, 12.5, "Regular"),
-            (FizzTypography.caption, 11, "Regular"), (FizzTypography.micro, 10, "Medium"),
+        let interface: [(Font, CGFloat, NSFont.Weight)] = [
+            (FizzTypography.pageTitle, 22, .semibold), (FizzTypography.sectionTitle, 14, .semibold),
+            (FizzTypography.cardTitle, 13, .semibold), (FizzTypography.body, 12.5, .regular),
+            (FizzTypography.caption, 11, .regular), (FizzTypography.micro, 10, .medium),
+        ]
+        for (token, size, weight) in interface {
+            let font = token.resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+            XCTAssertEqual(CTFontGetSize(font), size)
+            let expected = NSFont.systemFont(ofSize: size, weight: weight)
+            XCTAssertEqual(
+                CTFontCopyPostScriptName(font) as String,
+                CTFontCopyPostScriptName(expected) as String
+            )
+        }
+        let code: [(Font, CGFloat, String)] = [
+            (FizzTypography.heroFigure, 30, "SemiBold"),
             (FizzTypography.mono, 11.5, "Regular"), (FizzTypography.monoSmall, 10.5, "Regular"),
         ]
-        for (token, size, weight) in tokens {
+        for (token, size, weight) in code {
             let font = token.resolve(in: EnvironmentValues().fontResolutionContext).ctFont
             XCTAssertEqual(CTFontGetSize(font), size)
             XCTAssertEqual(CTFontCopyPostScriptName(font) as String, "ObelMono-\(weight)")
@@ -49,7 +60,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             XCTAssertGreaterThan(FizzTypography.eyebrowTracking, 0)
         }
         FizzL10n.$languageOverride.withValue(.chinese) {
-            XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.agentTime.title), "AI 干活时长")
+            XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.agentTime.title), "AI 工作时长")
             XCTAssertEqual(FizzTypography.eyebrowTitle(WeeklyRecapMetric.tokens.title), "Tokens")
             XCTAssertEqual(FizzTypography.eyebrowTracking, 0)
         }
@@ -62,7 +73,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         XCTAssertEqual(try Data(contentsOf: directory.appendingPathComponent("OFL.txt")),
                        try Data(contentsOf: originals.appendingPathComponent("OFL.txt")))
         for weight in FizzTypography.Weight.allCases {
-            let font = FizzTypography.font(13, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+            let font = FizzTypography.codeFont(13, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
             let url = try XCTUnwrap(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
             XCTAssertEqual(url.standardizedFileURL, directory.appendingPathComponent("ObelMono-\(weight.rawValue).otf").standardizedFileURL)
             XCTAssertEqual(CTFontManagerGetScopeForURL(url as CFURL), .process)
@@ -70,13 +81,25 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         }
     }
 
-    @MainActor func testMixedRunsUseObelAndTheMatchingSystemChineseFace() throws {
+    @MainActor func testInterfaceTextUsesSystemLatinAndPingFangChinese() throws {
+        for weight: FizzTypography.Weight in [.regular, .medium, .semibold, .bold] {
+            let font = FizzTypography.font(13, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: "FizzDeck，项目。", attributes: [.font: font]))
+            let names = (CTLineGetGlyphRuns(line) as! [CTRun]).map {
+                CTFontCopyPostScriptName((CTRunGetAttributes($0) as NSDictionary)[kCTFontAttributeName] as! CTFont) as String
+            }
+            XCTAssertFalse(names.contains { $0.hasPrefix("ObelMono-") })
+            XCTAssertTrue(names.contains { $0.contains("PingFang") })
+        }
+    }
+
+    @MainActor func testCodeRunsUseObelAndTheMatchingSystemChineseFace() throws {
         let weights: [(FizzTypography.Weight, NSFont.Weight)] = [
             (.regular, .regular), (.medium, .medium), (.semibold, .semibold), (.bold, .bold),
         ]
         for (weight, systemWeight) in weights {
             for size: CGFloat in [12.5, 58] {
-                let font = FizzTypography.font(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+                let font = FizzTypography.codeFont(size, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
                 let source = try XCTUnwrap(CTFontCopyAttribute(font, kCTFontURLAttribute) as? URL)
                 let system = NSFont.systemFont(ofSize: size, weight: systemWeight)
                 let chinese = CTFontCreateForStringWithLanguage(system, "中" as CFString, CFRange(location: 0, length: 1), "zh-Hans" as CFString)
@@ -103,7 +126,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
     @MainActor func testLettersDigitsAndASCIICardSymbolsHaveEqualAdvances() {
         let text = "ilWM0123456789^+*#%@=:"
         for weight in FizzTypography.Weight.allCases {
-            let font = FizzTypography.font(11, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
+            let font = FizzTypography.codeFont(11, weight: weight).resolve(in: EnvironmentValues().fontResolutionContext).ctFont
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
             let cell = CTLineGetOffsetForStringIndex(line, 1, nil)
             XCTAssertGreaterThan(cell, 0)
@@ -180,29 +203,6 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         try assertNoSourceModifiers(#"\bFizzIcon\s*\(\s*(?:symbol\s*:|size\s*:|[+-]?\d|\.\d)"#)
     }
 
-    func testElevationTightensInDarkMode() {
-        let levels: [FizzElevation] = [.subtle, .raised, .floating]
-
-        for level in levels {
-            let light = level.metrics(for: .light)
-            let dark = level.metrics(for: .dark)
-
-            XCTAssertGreaterThan(light.radius, 0)
-            XCTAssertGreaterThan(light.opacity, 0)
-            XCTAssertLessThan(dark.radius, light.radius)
-            XCTAssertLessThanOrEqual(dark.y, light.y)
-        }
-
-        XCTAssertEqual(
-            FizzElevation.subtle.metrics(for: .light),
-            FizzElevation.Metrics(opacity: 0.04, radius: 6, y: 2)
-        )
-        XCTAssertGreaterThan(
-            FizzElevation.floating.metrics(for: .light).radius,
-            FizzElevation.raised.metrics(for: .light).radius
-        )
-    }
-
     func testPortStatusBadgeReservesOrangeForAttention() {
         XCTAssertEqual(PortState.running.badgeTone, .running)
         XCTAssertEqual(PortState.stopped.badgeTone, .neutral)
@@ -222,6 +222,8 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
 
     func testColorBudgetTokensResolveInBothAppearances() {
         let tokens: [(Color, UInt32, UInt32, Float, Float)] = [
+            (FizzTheme.controlInk, 0x000000, 0xFFFFFF, 1, 1),
+            (FizzTheme.stroke, 0x000000, 0xFFFFFF, 0.10, 0.10),
             (FizzTheme.accent, 0x6941E8, 0x9F82FF, 1, 1),
             (FizzTheme.accentSoft, 0x6941E8, 0x9F82FF, 0.10, 0.16),
             (FizzTheme.statusDanger, 0xDC3848, 0xFF6B78, 1, 1),
@@ -270,14 +272,13 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
     }
 
-    func testAccentIsLimitedToPrimaryButtonsFocusAndHeatmap() throws {
+    func testAccentIsLimitedToExplicitActionsAndData() throws {
         let primaryButton = #"\.buttonStyle\(\.glassProminent\)\s*\.tint\(FizzTheme\.accent\)"#
         try assertNoSourceModifiers(#"\bFizzTheme\s*\.\s*accent(?:Soft)?\b"#, allowingIn: [
             "Views/Components.swift": primaryButton,
             "Views/ContentView.swift": primaryButton,
-            "Views/FirstRunScanView.swift": primaryButton,
-            "Views/ScanReportView.swift": primaryButton,
-            "Views/ProjectFolderCard.swift": #"\bfocused\s*\?\s*FizzTheme\.accent\b"#,
+            "Views/FirstRunScanView.swift": primaryButton + #"|\.stroke\(FizzTheme\.accent, style: StrokeStyle\(lineWidth: 2, lineCap: \.round\)\)"#,
+            "Views/DiscoveryMapView.swift": #"\bfocused\s*\?\s*FizzTheme\.accent\b"#,
             "Views/OverviewTabView.swift": #"\bisDropTargeted \? FizzTheme\.accent : FizzTheme\.stroke\b"#,
             "Views/CommitHeatmapCard.swift": #"\b(?:case [123]|default): FizzTheme\.accent(?:\.opacity\(0\.(?:30|50|73)\))?(?=\s|$)"#,
         ])

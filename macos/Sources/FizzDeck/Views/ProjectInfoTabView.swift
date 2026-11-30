@@ -6,8 +6,7 @@ struct ProjectInfoTabView: View {
     @Binding var noteDraft: String
     let saveNote: () -> Void
     let onShowCleanup: () -> Void
-
-    @State private var previewDoc: DocFile?
+    @Binding var inspector: ProjectInspectorSelection?
 
     private var hasGitRepository: Bool {
         GitService.hasGit(URL(fileURLWithPath: project.path))
@@ -26,9 +25,6 @@ struct ProjectInfoTabView: View {
             .padding(FizzSpacing.page)
         }
         .fizzTracksScrollPastTop()
-        .sheet(item: $previewDoc) { doc in
-            DocPreviewSheet(project: project, doc: doc)
-        }
     }
 
     private var nonGitGuidePanel: some View {
@@ -132,7 +128,7 @@ struct ProjectInfoTabView: View {
                     ForEach(docs) { doc in
                         HStack(spacing: 10) {
                             Button {
-                                previewDoc = doc
+                                inspector = .document(doc)
                             } label: {
                                 HStack(spacing: 10) {
                                     FizzIcon(.md, symbol: "doc.plaintext")
@@ -157,10 +153,14 @@ struct ProjectInfoTabView: View {
                                     }
 
                                     Spacer(minLength: 8)
+
+                                    FizzIcon(.xs, symbol: "chevron.right")
+                                        .foregroundStyle(.tertiary)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .accessibilityHint(FizzCopy.openInspectorHint)
 
                             FizzIconButton(title: FizzL10n.text("复制 \(doc.file) 路径", "Copy path to \(doc.file)"), symbol: "doc.on.doc", height: .compact) {
                                 SystemActions.copy("\(project.path)/\(doc.file)", feedback: nil)
@@ -187,65 +187,6 @@ struct ProjectInfoTabView: View {
                     .font(FizzTypography.caption)
                     .foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-private struct DocPreviewSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let project: RepoProject
-    let doc: DocFile
-
-    @State private var text = ""
-    @State private var loading = true
-
-    var body: some View {
-        VStack(spacing: 0) {
-            FizzSheetHeader(
-                title: doc.title,
-                subtitle: FizzL10n.text("\(doc.file) · \(doc.lines) 行 · \(Format.bytes(doc.bytes))", "\(doc.file) · \(doc.lines) \(doc.lines == 1 ? "line" : "lines") · \(Format.bytes(doc.bytes))")
-            ) {
-                dismiss()
-            }
-            .padding(FizzSpacing.panel)
-
-            Divider()
-
-            if loading {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    Text(verbatim: text)
-                        .font(FizzTypography.body)
-                        .lineSpacing(2)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(FizzSpacing.panel)
-                }
-            }
-
-            Divider()
-
-            FizzSheetFooter {
-                FizzActionButton(title: FizzL10n.text("关闭", "Close"), role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                FizzActionButton(title: FizzL10n.text("用默认应用打开", "Open in default app"), symbol: "arrow.up.forward.app", prominence: .primary) {
-                    SystemActions.open("\(project.path)/\(doc.file)")
-                }
-            }
-            .padding(FizzSpacing.panel)
-        }
-        .frame(width: 680, height: 520)
-        .task(id: doc.file) {
-            loading = true
-            let directory = URL(fileURLWithPath: project.path)
-            let content = await Task.detached(priority: .userInitiated) {
-                DocService.read(directory, file: doc.file)
-            }.value
-            guard !Task.isCancelled else { return }
-            text = content ?? ""
-            loading = false
         }
     }
 }

@@ -75,7 +75,7 @@ struct DoctorWorkspaceView: View {
             }
         } message: {
             if let target = pendingInstallTarget {
-                Text(FizzL10n.text("将在「\(target.project.displayName)」目录运行 `\(target.command)` 并联网下载依赖，之后可在运行页日志区实时查看或随时停止。以后同类一键修复将不再弹窗。", "This runs \(target.command) in “\(target.project.displayName)” and downloads its dependencies. Watch the log or stop the installation on the Run tab. Future one-click installs won’t ask again."))
+                Text(FizzL10n.text("FizzDeck 会在「\(target.project.displayName)」中运行 `\(target.command)`，联网下载依赖。你可以在运行页查看日志或停止安装。以后安装同类依赖时不再询问。", "FizzDeck will run \(target.command) in \"\(target.project.displayName)\" and download dependencies. Use the Run tab to view logs or stop the install. FizzDeck won’t ask again for this type of install."))
             }
         }
         .alert(
@@ -322,7 +322,7 @@ struct DoctorWorkspaceView: View {
                 }
 
                 if cleanableProjects.isEmpty {
-                    Text(FizzL10n.text("没有命中依赖、缓存或构建产物的可腾空间目录。", "No dependency folders, caches or build output to clean up."))
+                    Text(FizzL10n.text("没有可清理的依赖、缓存或构建产物。", "No dependencies, caches or build output to clean up."))
                         .font(FizzTypography.body)
                         .foregroundStyle(.secondary)
                 } else {

@@ -168,7 +168,7 @@ struct HoverPeekCard: View {
                     .focused($control, equals: .resume)
                     .disabled(model.resumeSession == nil || resuming)
                     .help(resumeHint).accessibilityHint(resumeHint)
-                FizzActionButton(title: FizzL10n.text("复制接力卡", "Copy handoff"), height: .compact, keyboardNavigation: true, action: copyHandoff)
+                FizzActionButton(title: FizzL10n.text("复制接力卡", "Copy handoff card"), height: .compact, keyboardNavigation: true, action: copyHandoff)
                 .focused($control, equals: .copy)
             }
         }

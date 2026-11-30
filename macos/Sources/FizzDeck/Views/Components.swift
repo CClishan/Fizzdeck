@@ -26,6 +26,7 @@ struct FizzActionButton: View {
                     .lineLimit(1)
             }
             .frame(height: height.glassLabelHeight)
+            .modifier(FizzGlassLabelInk())
         }
         .buttonBorderShape(.capsule)
         .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
@@ -47,6 +48,7 @@ struct FizzIconButton: View {
         Button(role: role, action: action) {
             FizzIcon(height == .standard ? .md : .sm, symbol: symbol)
                 .frame(width: height.glassLabelHeight, height: height.glassLabelHeight)
+                .modifier(FizzGlassLabelInk())
         }
         .buttonBorderShape(.circle)
         .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
@@ -104,6 +106,16 @@ private struct FizzGlassButtonAppearance: ViewModifier {
         } else {
             content.buttonStyle(.glass)
         }
+    }
+}
+
+private struct FizzGlassLabelInk: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        // Glass composition can supply light-mode label ink when rendered without a live backing layer.
+        if colorScheme == .dark { content.foregroundStyle(FizzTheme.controlInk) }
+        else { content }
     }
 }
 
@@ -513,23 +525,31 @@ private struct FizzScrollPastTopModifier: ViewModifier {
     }
 }
 
+struct FizzSectionDivider: View {
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        Rectangle()
+            .fill(FizzTheme.hairline)
+            .frame(width: axis == .vertical ? FizzTheme.hairlineWidth : nil,
+                   height: axis == .horizontal ? FizzTheme.hairlineWidth : nil)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct FizzScrollTopHairline: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let visible: Bool
 
     var body: some View {
-        Rectangle()
-            .fill(FizzTheme.hairline)
-            .frame(maxWidth: .infinity)
-            .frame(height: 1)
+        FizzSectionDivider()
             .opacity(visible ? 1 : 0)
             .animation(
                 FizzMotion.resolved(reduceMotion, FizzMotion.quick),
                 value: visible
             )
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
@@ -540,6 +560,29 @@ extension View {
 
     @ViewBuilder func fizzKeyboardAction(_ enabled: Bool = true, action: @escaping () -> Void) -> some View {
         if enabled { modifier(FizzKeyboardAction(action: action)) } else { self }
+    }
+
+    func fizzQuietFocus(radius: CGFloat = FizzRadius.control) -> some View {
+        modifier(FizzQuietFocus(radius: radius))
+    }
+}
+
+private struct FizzQuietFocus: ViewModifier {
+    @FocusState private var focused: Bool
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .focusEffectDisabled()
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: radius)
+                        .strokeBorder(FizzTheme.focusStroke, lineWidth: FizzTheme.hairlineWidth)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
     }
 }
 
@@ -633,7 +676,7 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
                     let selected = selection == item
                     Button { select(item) } label: {
                         label(item, selected)
-                            .foregroundStyle(selected ? Color.primary : Color.secondary)
+                            .foregroundStyle(FizzTheme.controlInk.opacity(selected ? 1 : 0.64))
                             .padding(.horizontal, horizontalPadding)
                             .frame(height: height.rawValue - 2 * inset)
                             .contentShape(Capsule())
@@ -680,9 +723,10 @@ struct KeyValueRow: View {
             Text(key)
                 .foregroundStyle(.secondary)
             Spacer(minLength: 16)
+            let valueFont: Font = mono ? FizzTypography.codeFont(10) : FizzTypography.font(12)
             Text(value)
                 .foregroundStyle(tint)
-                .font(FizzTypography.font(mono ? 10 : 12))
+                .font(valueFont)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }

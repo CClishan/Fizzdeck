@@ -6,6 +6,7 @@ struct RunTabView: View {
 
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     let project: RepoProject
+    @Binding var inspector: ProjectInspectorSelection?
 
     @State private var devLogExists = false
     @State private var testLogExists = false
@@ -41,17 +42,26 @@ struct RunTabView: View {
                     doctorIssuesPanel(report)
                 }
 
-                if project.run != nil || project.test != nil {
-                    ServicesPanel(project: project, hasTrialPanel: true)
-                } else {
-                    Panel(title: FizzL10n.text("运行服务", "Run services"), symbol: "play.circle") {
-                        Text(FizzL10n.text("暂未识别到可自动启动的开发或测试命令", "No development or test command found to run automatically."))
-                            .font(FizzTypography.body)
-                            .foregroundStyle(.secondary)
+                ProjectBentoGrid(
+                    allowsTwoColumns: actions.portConflict(for: project.path) == nil
+                        && ProjectTrialService.shared.runs[project.path] == nil
+                ) {
+                    if project.run != nil || project.test != nil {
+                        ServicesPanel(
+                            project: project,
+                            hasTrialPanel: true,
+                            onInspectService: { inspector = .service($0) }
+                        )
+                    } else {
+                        Panel(title: FizzL10n.text("运行服务", "Run services"), symbol: "play.circle") {
+                            Text(FizzL10n.text("暂未识别到可自动启动的开发或测试命令", "No development or test command found to run automatically."))
+                                .font(FizzTypography.body)
+                                .foregroundStyle(.secondary)
+                        }
                     }
-                }
 
-                ProjectTrialPanel(project: project)
+                    ProjectTrialPanel(project: project)
+                }
 
                 if logsVisible {
                     ProjectLogsPanel(
@@ -97,7 +107,7 @@ struct RunTabView: View {
             }
         } message: {
             if let command = pendingInstallCommand {
-                Text(FizzL10n.text("将运行 `\(command)` 并联网下载项目依赖，下方会实时显示安装过程并可随时停止。之后同类一键安装不再弹窗。", "This runs \(command) to download the project’s dependencies. Watch the log below or stop the install at any time. Future one-click installs won’t ask again."))
+                Text(FizzL10n.text("FizzDeck 会运行 `\(command)`，联网下载依赖。你可以在下方查看日志或停止安装。以后安装同类依赖时不再询问。", "FizzDeck will run \(command) to download dependencies. Use the log below to follow the install or stop it. FizzDeck won’t ask again for this type of install."))
             }
         }
         .alert(

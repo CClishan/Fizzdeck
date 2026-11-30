@@ -45,11 +45,13 @@ struct LibraryView: View {
         )
     }
 
-    private var partitioned: (active: [RepoProject], idle: [RepoProject]) {
-        guard localQuery.commitDayKey == nil else {
-            return (visibleProjects, [])
-        }
-        return DashboardMetrics.partitionByActivity(visibleProjects)
+    private var hasFilters: Bool {
+        localQuery.hasActiveFilters || !store.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func partition(_ projects: [RepoProject]) -> (active: [RepoProject], idle: [RepoProject]) {
+        // A search hit should be visible even when its project has been idle for over a month.
+        hasFilters ? (projects, []) : DashboardMetrics.partitionByActivity(projects)
     }
 
     private var selectedProjects: [RepoProject] {
@@ -68,17 +70,13 @@ struct LibraryView: View {
         HomeDashboardModel.availableFrameworks(in: baseProjects)
     }
 
-    private var runningCount: Int {
-        visibleProjects.filter { $0.port == .running }.count
-    }
-
-    private var headerDetail: String {
+    private func headerDetail(for projects: [RepoProject]) -> String {
         HomeDashboardModel.headerDetail(
-            visibleCount: visibleProjects.count,
-            matchingCount: baseProjects.count,
-            hasFacets: localQuery.hasActiveFilters,
+            visibleCount: projects.count,
+            matchingCount: store.projects.count,
+            hasFacets: hasFilters,
             filter: .all,
-            runningCount: runningCount,
+            runningCount: projects.filter { $0.port == .running }.count,
             isScanning: store.phase == .scanning,
             pendingSizeCount: store.pendingSizeCount,
             relativeScannedAt: store.scannedAt.map { Format.relative($0) }
@@ -90,6 +88,8 @@ struct LibraryView: View {
     }
 
     var body: some View {
+        let projects = visibleProjects
+        let total = store.projects.count
         Group {
             if store.projects.isEmpty {
                 emptyState
@@ -99,10 +99,13 @@ struct LibraryView: View {
                     let contentWidth = max(260, outerWidth - FizzSpacing.page * 2)
 
                     ScrollView(.vertical) {
-                        VStack(alignment: .leading, spacing: FizzSpacing.section) {
+                        VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                             HomeHeaderView(
-                                title: FizzL10n.text("项目库", "Library"),
-                                detail: headerDetail,
+                                width: contentWidth,
+                                resultCount: hasFilters
+                                    ? FizzL10n.text("\(projects.count) / \(total) 个项目", "\(projects.count) of \(total) projects")
+                                    : FizzL10n.text("\(total) 个项目", SessionSummaryText.englishCount(total, "project")),
+                                detail: headerDetail(for: projects),
                                 mode: mode,
                                 showsCoverPreview: showCoverPreview,
                                 sort: sort,
@@ -121,10 +124,19 @@ struct LibraryView: View {
                                 onSetColor: setColorFilter,
                                 onSetTool: setToolFilter,
                                 onSetFramework: setFrameworkFilter,
-                                extraActiveFilterCount: extraFilterCount,
+                                hasActiveFilters: hasFilters,
+                                commitDayTitle: localQuery.commitDayKey.map(formattedCommitDay),
+                                onClearCommitDay: { localQuery.commitDayKey = nil },
                                 onClearFacets: clearFilters,
-                                onToggleCoverPreview: toggleCoverPreview
-                            ) { selectionIsland }
+                                onToggleCoverPreview: toggleCoverPreview,
+                                onAdd: store.presentFirstRunScan
+                            ) {
+                                selectionIsland(for: projects)
+                            } searchField: {
+                                projectSearchField.frame(width: min(190, contentWidth))
+                            } quickFilters: {
+                                quickFilters
+                            }
 
                             if selectionMode, let message = batchFeedback?.message {
                                 Label(message, systemImage: "info.circle")
@@ -133,19 +145,10 @@ struct LibraryView: View {
                                     .fixedSize(horizontal: false, vertical: true)
                             }
 
-                            filterToolbar
-
-                            if let dayKey = localQuery.commitDayKey {
-                                commitDayBanner(dayKey)
-                                    .transition(
-                                        .opacity.combined(with: .move(edge: .top))
-                                    )
-                            }
-
-                            if visibleProjects.isEmpty {
+                            if projects.isEmpty {
                                 emptyResults
                             } else {
-                                projectBrowser
+                                projectBrowser(projects)
                             }
                         }
                         .frame(width: contentWidth, alignment: .leading)
@@ -182,7 +185,7 @@ struct LibraryView: View {
         .onChange(of: query) {
             syncFromQuery()
         }
-        .onChange(of: visibleProjects.map(\.path)) { _, paths in
+        .onChange(of: projects.map(\.path)) { _, paths in
             selectedPaths.formIntersection(Set(paths))
             if let focusedProjectPath, !paths.contains(focusedProjectPath) {
                 self.focusedProjectPath = nil
@@ -197,8 +200,8 @@ struct LibraryView: View {
         )
     }
 
-    private var selectionIsland: some View {
-        let visible = selectionMode ? visibleProjects : []
+    private func selectionIsland(for projects: [RepoProject]) -> some View {
+        let visible = selectionMode ? projects : []
         let selected = selectedPaths.isEmpty ? [] : visible.filter { selectedPaths.contains($0.path) }
         return LibrarySelectionIsland(
             selecting: selectionMode, motion: .init(reduceMotion: reduceMotion), selectedCount: selected.count,
@@ -213,14 +216,16 @@ struct LibraryView: View {
     }
 
     // Only the results own grid shortcuts; a header button or text field must handle its own keys.
-    private var projectBrowser: some View {
-        let split = partitioned
-        return VStack(alignment: .leading, spacing: FizzSpacing.section) {
-            HomeProjectBrowser(
-                projects: split.active, mode: mode, selectionMode: selectionMode,
-                selectedPaths: $selectedPaths, showsCoverPreview: showCoverPreview,
-                focusedProjectPath: focusedProjectPath, onToggleSelection: toggleSelection
-            )
+    private func projectBrowser(_ projects: [RepoProject]) -> some View {
+        let split = partition(projects)
+        return VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+            if !split.active.isEmpty {
+                HomeProjectBrowser(
+                    projects: split.active, mode: mode, selectionMode: selectionMode,
+                    selectedPaths: $selectedPaths, showsCoverPreview: showCoverPreview,
+                    focusedProjectPath: focusedProjectPath, onToggleSelection: toggleSelection
+                )
+            }
             if !split.idle.isEmpty { idleSection(split.idle) }
         }
         .focusable(mode == .cards, interactions: .edit)
@@ -257,20 +262,12 @@ struct LibraryView: View {
         }
     }
 
-    private var filterToolbar: some View {
-        FlowLayout(spacing: FizzSpacing.row) {
-            projectSearchField.frame(width: min(browserWidth, 310))
-            quickFilters
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var projectSearchField: some View {
         HStack(spacing: 6) {
             FizzIcon(.sm, symbol: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(FizzL10n.text("搜索项目、分支、路径或技术栈（⌘F）", "Search Library (⌘F)"), text: $localQuery.searchText)
+            TextField(FizzL10n.text("搜索项目（⌘F）", "Search projects (⌘F)"), text: $localQuery.searchText)
                 .textFieldStyle(.plain)
                 .font(FizzTypography.body)
                 .focused($searchFocused)
@@ -296,7 +293,7 @@ struct LibraryView: View {
         .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.control)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
                 .allowsHitTesting(false)
         }
     }
@@ -319,39 +316,6 @@ struct LibraryView: View {
         }
     }
 
-    private func commitDayBanner(_ dayKey: String) -> some View {
-        HStack(spacing: 9) {
-            FizzIcon(.md, symbol: "calendar.badge.clock")
-                .foregroundStyle(Color.secondary)
-                .accessibilityHidden(true)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(FizzL10n.text("提交日期筛选", "Commit date"))
-                    .font(FizzTypography.micro)
-                    .foregroundStyle(.secondary)
-                Text(formattedCommitDay(dayKey))
-                    .font(FizzTypography.cardTitle)
-            }
-
-            TagChip(text: FizzL10n.text("\(visibleProjects.count) 个项目", SessionSummaryText.englishCount(visibleProjects.count, "project")), compact: true)
-
-            Spacer(minLength: 8)
-
-            FizzActionButton(title: FizzL10n.text("清除", "Clear"), symbol: "xmark", height: .compact) {
-                withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
-                    localQuery.commitDayKey = nil
-                }
-            }
-            .help(FizzL10n.text("清除提交日期筛选", "Clear commit date filter"))
-            .accessibilityLabel(FizzL10n.text("清除提交日期筛选", "Clear commit date filter"))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .glassEffect(.regular, in: Capsule())
-        .fizzAdaptiveShadow(.subtle)
-        .accessibilityElement(children: .contain)
-    }
-
     private func formattedCommitDay(_ dayKey: String) -> String {
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
@@ -359,15 +323,18 @@ struct LibraryView: View {
         guard let date = parser.date(from: dayKey) else { return dayKey }
         let display = DateFormatter()
         display.locale = FizzL10n.locale
-        display.setLocalizedDateFormatFromTemplate("yMMMMdEEEE")
+        display.setLocalizedDateFormatFromTemplate("yMMMd")
         return display.string(from: date)
     }
 
     private func quickChip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
+            HStack(spacing: 4) {
+                if active { FizzIcon(.xs, symbol: "checkmark").accessibilityHidden(true) }
+                Text(title)
+            }
                 .font(FizzTypography.caption(active ? .semibold : .medium))
-                .foregroundStyle(active ? .white : .secondary)
+                .foregroundStyle(active ? Color.primary : Color.secondary)
                 .padding(.horizontal, 10)
                 .frame(height: FizzControlHeight.compact.rawValue)
                 .background(
@@ -463,7 +430,6 @@ struct LibraryView: View {
             if localQuery.hasActiveFilters || !store.query.isEmpty {
                 FizzActionButton(title: FizzL10n.text("清除筛选", "Clear filters"), height: .compact) {
                     clearFilters()
-                    store.query = ""
                 }
             }
         }
@@ -489,24 +455,12 @@ struct LibraryView: View {
                     FizzActionButton(title: FizzL10n.text("手动添加文件夹", "Add a folder…")) {
                         Task { await store.addRoot() }
                     }
-                    FizzActionButton(title: FizzL10n.text("智能扫描本机项目", "Scan for projects"), prominence: .primary) {
+                    FizzActionButton(title: FizzL10n.text("扫描本机项目", "Scan for projects"), prominence: .primary) {
                         store.presentFirstRunScan()
                     }
                 }
             }
         }
-    }
-
-    private var extraFilterCount: Int {
-        var count = 0
-        if localQuery.starredOnly { count += 1 }
-        if localQuery.dirtyOnly { count += 1 }
-        if localQuery.runningOnly { count += 1 }
-        if localQuery.hasSessionsOnly { count += 1 }
-        if localQuery.unpushedOnly { count += 1 }
-        if localQuery.commitDayKey != nil { count += 1 }
-        if !localQuery.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { count += 1 }
-        return count
     }
 
     private func frameworkCount(_ framework: String) -> Int {
@@ -516,7 +470,7 @@ struct LibraryView: View {
     }
 
     private var keyboardNavigableProjects: [RepoProject] {
-        let split = partitioned
+        let split = partition(visibleProjects)
         return showIdleProjects ? split.active + split.idle : split.active
     }
 
@@ -612,6 +566,7 @@ struct LibraryView: View {
     private func clearFilters() {
         withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.standard)) {
             localQuery.clearFilters()
+            store.query = ""
             batchFeedback = nil
         }
     }

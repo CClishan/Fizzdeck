@@ -57,43 +57,21 @@ struct ContentView: View {
                     }
                     .help(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
                     .accessibilityLabel(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
-                }
-
-                if let project = store.selectedProject {
-                    Button {
-                        store.openDashboard()
-                    } label: {
-                        FizzIcon(.md, symbol: "chevron.left")
-                    }
-                    .help(FizzL10n.text("返回工作台", "Back to Workbench"))
-                    .accessibilityLabel(FizzL10n.text("返回工作台", "Back to Workbench"))
-
-                    Button {
-                        Task {
-                            await store.rescanProjects([project])
-                            announceProjectRescan(project)
+                    if let project = store.selectedProject {
+                        Button {
+                            store.openDashboard()
+                        } label: {
+                            FizzIcon(.md, symbol: "chevron.left")
                         }
-                    } label: {
-                        FizzIcon(.md, symbol: "arrow.clockwise")
-                            .symbolEffect(
-                                .rotate,
-                                options: .repeating,
-                                isActive: store.phase == .scanning && !reduceMotion
-                            )
-                    }
-                    .help(FizzL10n.text("重新扫描 \(project.displayName)", "Rescan \(project.displayName)"))
-                    .accessibilityLabel(FizzL10n.text("重新扫描项目", "Rescan projects"))
-                    .disabled(store.phase == .scanning)
-                } else {
-                    Button {
-                        Task {
-                            await store.scan()
-                            announceWorkspaceRescan()
-                        }
-                    } label: {
-                        Label {
-                            Text(FizzL10n.text("重新扫描", "Rescan"))
-                        } icon: {
+                        .help(FizzL10n.text("返回工作台", "Back to Workbench"))
+                        .accessibilityLabel(FizzL10n.text("返回工作台", "Back to Workbench"))
+
+                        Button {
+                            Task {
+                                await store.rescanProjects([project])
+                                announceProjectRescan(project)
+                            }
+                        } label: {
                             FizzIcon(.md, symbol: "arrow.clockwise")
                                 .symbolEffect(
                                     .rotate,
@@ -101,31 +79,54 @@ struct ContentView: View {
                                     isActive: store.phase == .scanning && !reduceMotion
                                 )
                         }
-                    }
-                    .help(FizzL10n.text("重新扫描受管目录", "Rescan managed folders"))
-                    .disabled(store.phase == .scanning)
-
-                    Button {
-                        Task { await store.addRoot() }
-                    } label: {
-                        Label {
-                            Text(FizzL10n.text("文件夹", "Folders"))
-                        } icon: {
-                            FizzIcon(.md, symbol: "folder")
+                        .help(FizzL10n.text("重新扫描 \(project.displayName)", "Rescan \(project.displayName)"))
+                        .accessibilityLabel(FizzL10n.text("重新扫描项目", "Rescan projects"))
+                        .disabled(store.phase == .scanning)
+                    } else {
+                        Button {
+                            Task {
+                                await store.scan()
+                                announceWorkspaceRescan()
+                            }
+                        } label: {
+                            Label {
+                                Text(FizzL10n.text("重新扫描", "Rescan"))
+                            } icon: {
+                                FizzIcon(.md, symbol: "arrow.clockwise")
+                                    .symbolEffect(
+                                        .rotate,
+                                        options: .repeating,
+                                        isActive: store.phase == .scanning && !reduceMotion
+                                    )
+                            }
                         }
+                        .help(FizzL10n.text("重新扫描已添加的文件夹", "Rescan added folders"))
+                        .disabled(store.phase == .scanning)
+
+                        Button {
+                            Task { await store.addRoot() }
+                        } label: {
+                            Label {
+                                Text(FizzL10n.text("文件夹", "Folders"))
+                            } icon: {
+                                FizzIcon(.md, symbol: "folder")
+                            }
+                        }
+                        .help(FizzL10n.text("查看已加入文件夹，或扫描新目录", "View added folders or scan a new one"))
                     }
-                    .help(FizzL10n.text("查看已加入文件夹，或扫描新目录", "View added folders or scan a new one"))
                 }
             }
 
             ToolbarItem(placement: .primaryAction) {
-                Button {
-                    store.toggleCommandPalette()
-                } label: {
-                    FizzIcon(.md, symbol: "magnifyingglass")
+                if !store.isFirstRunPresented {
+                    Button {
+                        store.toggleCommandPalette()
+                    } label: {
+                        FizzIcon(.md, symbol: "magnifyingglass")
+                    }
+                    .help(FizzL10n.text("搜索项目、分支、远程或动作（⌘K）", "Search projects, branches, remotes, or actions (⌘K)"))
+                    .accessibilityLabel(FizzL10n.text("搜索", "Search"))
                 }
-                .help(FizzL10n.text("搜索项目、分支、远程或动作（⌘K）", "Search projects, branches, remotes, or actions (⌘K)"))
-                .accessibilityLabel(FizzL10n.text("搜索", "Search"))
             }
         }
         .overlay {

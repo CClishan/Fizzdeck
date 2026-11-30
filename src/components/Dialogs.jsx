@@ -49,7 +49,7 @@ function RootRow({ path, active, disabled, onOpen, onRemove }) {
       <button
         type="button"
         className="fizz-root-remove"
-        title="不再看管这个文件夹"
+        title="停止扫描此文件夹"
         disabled={disabled}
         onClick={onRemove}
       >
@@ -76,9 +76,9 @@ function CandidateRow({ candidate, checked, disabled, onToggle }) {
         <span className="candidate-title">
           <strong>{candidate.name}</strong>
           <span className={`fizz-chip compact ${candidate.hasGit ? 'tone-blue' : 'tone-secondary'}`}>
-            {candidate.hasGit ? 'git' : '无 git'}
+            {candidate.hasGit ? 'Git' : '无 Git'}
           </span>
-          {candidate.dirtyCount ? <span className="fizz-chip compact tone-orange">{candidate.dirtyCount} 改动</span> : null}
+          {candidate.dirtyCount ? <span className="fizz-chip compact tone-orange">{candidate.dirtyCount} 个改动</span> : null}
         </span>
         <span className="candidate-path">{shortPath(candidate.path)}</span>
         {commitSubject(candidate.lastCommit) ? (
@@ -86,7 +86,7 @@ function CandidateRow({ candidate, checked, disabled, onToggle }) {
         ) : null}
       </span>
       <span className="candidate-state">
-        {added ? '已在看板' : candidate.lastCommit ? relativeTime(commitDate(candidate.lastCommit)) : '加入项目'}
+        {added ? '已添加' : candidate.lastCommit ? relativeTime(commitDate(candidate.lastCommit)) : '可添加'}
       </span>
     </button>
   );
@@ -117,7 +117,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
   const scan = async (value = pathValue, nextDepth = depth) => {
     const target = String(value || '').trim();
     if (!target) {
-      toast?.('先选择或输入一个文件夹', true);
+      toast?.('请选择文件夹或输入路径', true);
       return;
     }
     setLoading(true);
@@ -167,7 +167,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
         paths.includes(candidate.path) ? { ...candidate, added: true } : candidate
       )));
       setSelected(new Set());
-      toast?.(`已加入 ${added} 个项目`);
+      toast?.(`已添加 ${added} 个项目`);
       await onChanged?.();
     } catch (error) {
       toast?.(error.message, true);
@@ -192,7 +192,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
         setCandidates([]);
         setSelected(new Set());
       }
-      toast?.(`已移除 ${baseName(path)}（文件保留）`);
+      toast?.(`已停止扫描 ${baseName(path)}，文件保留`);
       await onChanged?.();
     } catch (error) {
       toast?.(error.message, true);
@@ -234,7 +234,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
               )) : (
                 <div className="fizz-add-side-empty">
                   <Folder size={20} />
-                  <span>还没有加入文件夹</span>
+                  <span>暂无扫描文件夹</span>
                 </div>
               )}
             </div>
@@ -267,7 +267,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
                   setDepth(next);
                   if (folder) scan(folder, next);
                 }}
-                title="扫描层级"
+                title="扫描深度"
               >
                 {[1, 2, 3, 4].map((value) => <option key={value} value={value}>{value} 层</option>)}
               </select>
@@ -287,13 +287,13 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
                   </div>
                   <span className="fizz-spacer" />
                   <span className="fizz-panel-sub">
-                    {loading ? '正在查找项目…' : `发现 ${candidates.length} 个`}
+                    {loading ? '正在扫描…' : `发现 ${candidates.length} 个项目`}
                   </span>
                 </div>
 
                 <div className="fizz-candidate-list">
                   {loading ? (
-                    <div className="fizz-add-loading"><Spinner size={18} /><span>正在查找项目…</span></div>
+                    <div className="fizz-add-loading"><Spinner size={18} /><span>正在扫描…</span></div>
                   ) : candidates.length ? candidates.map((candidate) => (
                     <CandidateRow
                       key={candidate.path}
@@ -306,7 +306,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
                     <div className="fizz-add-empty">
                       <Folder size={24} />
                       <strong>没有发现项目</strong>
-                      <p>没有匹配到 .git、package.json 等项目特征。可以只把这个文件夹加入看板。</p>
+                      <p>未找到 .git、package.json 等项目标识。</p>
                       <button
                         type="button"
                         className="fizz-btn primary"
@@ -322,8 +322,8 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
             ) : (
               <div className="fizz-add-empty is-intro">
                 <FolderPlus size={27} />
-                <strong>选择一个文件夹开始扫描</strong>
-                <p>从左侧选择已加入的文件夹，或输入路径、使用系统文件夹选择器。</p>
+                <strong>选择要扫描的文件夹</strong>
+                <p>从左侧选择文件夹，或直接输入路径。</p>
                 <button type="button" className="fizz-btn primary" onClick={choose}>
                   <FolderOpen size={11} />选择文件夹…
                 </button>
@@ -359,7 +359,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
               onClick={addSelected}
             >
               {adding ? <Spinner size={11} /> : <Plus size={11} />}
-              {adding ? '加入中' : `加入 ${selectedCount} 个项目`}
+              {adding ? '正在添加…' : `添加 ${selectedCount} 个项目`}
             </button>
           </div>
         ) : null}
@@ -369,15 +369,15 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
 }
 
 const APPEARANCES = [
-  { value: 'system', title: '跟随系统', detail: '随 macOS 自动切换', icon: Monitor },
-  { value: 'light', title: '浅色', detail: '明亮干净的白色工作区', icon: Sun },
-  { value: 'dark', title: '暗色', detail: '低饱和炭黑界面', icon: Moon },
+  { value: 'system', title: '跟随系统', detail: '随系统外观切换', icon: Monitor },
+  { value: 'light', title: '浅色', detail: '固定使用浅色', icon: Sun },
+  { value: 'dark', title: '暗色', detail: '固定使用暗色', icon: Moon },
 ];
 
 export function SettingsModal({ appearance, onAppearance, state, projects, onClose }) {
   closeOnEscape(true, onClose);
   const shortcuts = [
-    ['快速打开', '⌘K'],
+    ['搜索项目和操作', '⌘K'],
     ['工作台', '⌘1'],
     ['项目库', '⌘2'],
     ['可清理', '⌘3'],
@@ -403,7 +403,7 @@ export function SettingsModal({ appearance, onAppearance, state, projects, onClo
             <div className="fizz-setting-card">
               <div className="fizz-setting-copy">
                 <strong>界面主题</strong>
-                <span>默认跟随系统，也可以固定浅色或低饱和暗色。</span>
+                <span>默认跟随系统，可固定使用浅色或暗色。</span>
               </div>
               <div className="fizz-appearance-grid">
                 {APPEARANCES.map((item) => {
@@ -559,7 +559,7 @@ export function CommandPalette({
       result.push({
         id: 'action.star',
         group: '快捷操作',
-        title: selectedProject.starred ? '取消当前项目星标' : '收藏当前项目',
+        title: selectedProject.starred ? '取消当前项目的星标' : '为当前项目加星标',
         subtitle: selectedProject.displayName,
         icon: Star,
         tone: 'gold',
@@ -573,7 +573,7 @@ export function CommandPalette({
         id: 'nav.workbench',
         group: '导航',
         title: '工作台',
-        subtitle: '今天的提交、会话和待处理',
+        subtitle: '近 7 天的提交和会话，以及待处理项',
         icon: House,
         tone: 'accent',
         shortcut: '⌘1',
@@ -606,7 +606,7 @@ export function CommandPalette({
         id: 'command.add',
         group: '命令',
         title: '添加项目',
-        subtitle: '扫描新的父文件夹',
+        subtitle: '扫描文件夹，查找项目',
         icon: Plus,
         tone: 'green',
         keywords: '新增 导入 文件夹 添加',
@@ -727,7 +727,7 @@ export function CommandPalette({
                 activate(visible[selection]);
               }
             }}
-            placeholder="搜索项目、分支或动作"
+            placeholder="搜索项目、分支或操作"
           />
           {query ? (
             <button type="button" className="fizz-palette-clear" onClick={() => setQuery('')} title="清除">
@@ -767,7 +767,7 @@ export function CommandPalette({
             <div className="fizz-palette-empty">
               <Search size={22} />
               <strong>没有匹配项</strong>
-              <span>换一个项目名、分支、路径或动作。</span>
+              <span>试试项目名、分支、路径或操作。</span>
             </div>
           )}
         </div>

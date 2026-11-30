@@ -87,37 +87,41 @@ enum RepositoryScanner {
     static func scanFast(
         paths: [String],
         meta: [String: ProjectMeta],
-        evidenceIndex: ToolEvidenceIndex? = nil
+        evidenceIndex: ToolEvidenceIndex? = nil,
+        includeLocalSessions: Bool = true
     ) async -> [RepoProject] {
         let uniquePaths = uniqueNormalized(paths)
         guard !uniquePaths.isEmpty else { return [] }
 
         let resolvedIndex = await Task.detached(priority: .userInitiated) {
-            evidenceIndex ?? ToolEvidenceIndex.build()
+            includeLocalSessions ? (evidenceIndex ?? ToolEvidenceIndex.build()) : .empty
         }.value
 
         return await Task.detached(priority: .userInitiated) {
             uniquePaths.map { path in
-                scanFastProject(
+                var project = scanFastProject(
                     URL(fileURLWithPath: path),
                     meta: meta,
                     evidenceIndex: resolvedIndex
                 )
+                if !includeLocalSessions { project.sessionLoadState = .ready }
+                return project
             }
         }.value
     }
 
     static func enrichGitAndSessions(
         projects: [RepoProject],
-        meta: [String: ProjectMeta]
+        meta: [String: ProjectMeta],
+        includeLocalSessions: Bool = true
     ) async -> [RepoProject] {
         guard !projects.isEmpty else { return [] }
-        let sessionIndex = await Task.detached(priority: .utility) {
-            SessionIndex.build()
+        let summaries = await Task.detached(priority: .utility) {
+            includeLocalSessions ? SessionIndex.summaries(for: projects.map(\.path), in: SessionIndex.build()) : [:]
         }.value
 
         var enriched = await runBounded(projects, maxConcurrent: 6) { project in
-            await enrichSingleGitAndSession(project, meta: meta, sessionIndex: sessionIndex)
+            await enrichSingleGitAndSession(project, meta: meta, sessions: summaries[project.path] ?? .empty)
         }
         enriched = await applyPortStates(enriched)
         enriched.sort { ($0.recent ?? .distantPast) > ($1.recent ?? .distantPast) }
@@ -227,7 +231,7 @@ enum RepositoryScanner {
     private static func enrichSingleGitAndSession(
         _ project: RepoProject,
         meta: [String: ProjectMeta],
-        sessionIndex: [SessionRecord]
+        sessions: SessionSummary
     ) async -> RepoProject {
         let directory = URL(fileURLWithPath: project.path)
         async let gitTask = GitService.summary(directory)
@@ -235,7 +239,6 @@ enum RepositoryScanner {
 
         let git = await gitTask
         let weekly = await weeklyTask
-        let sessions = SessionIndex.summary(for: directory, in: sessionIndex)
         let saved = meta[project.path] ?? ProjectMeta()
 
         var tools = project.detectedTools

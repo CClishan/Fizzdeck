@@ -61,7 +61,7 @@ export function Sidebar({
             <button type="button" className="fizz-rail-btn" title="展开侧栏" onClick={onToggleCollapsed}>
               <PanelLeftOpen size={15} />
             </button>
-            <button type="button" className="fizz-rail-btn" title="搜索项目和动作（⌘K）" onClick={onPalette}>
+            <button type="button" className="fizz-rail-btn" title="搜索项目和操作（⌘K）" onClick={onPalette}>
               <Search size={15} />
             </button>
             <div className="fizz-rail-scroll">
@@ -139,7 +139,7 @@ export function Sidebar({
             <House size={14} />
             <span>工作台</span>
             <span className={`fizz-nav-detail${runningProjects.length ? ' is-green' : ''}`}>
-              {runningProjects.length ? `${runningProjects.length} 运行中` : ''}
+              {runningProjects.length ? `${runningProjects.length} 个运行中` : ''}
             </span>
           </button>
           <button type="button" className={`fizz-nav-row${view === 'library' ? ' is-active' : ''}`} onClick={() => onView('library')}>
@@ -206,7 +206,7 @@ export function Sidebar({
                   </button>
                   <span>{group}</span>
                   <span className="fizz-spacer" />
-                  <button type="button" onClick={onAdd} title="添加项目目录"><Plus size={12} /></button>
+                  <button type="button" onClick={onAdd} title="添加项目"><Plus size={12} /></button>
                 </div>
                 {closed ? null : items.map((project) => (
                   <SidebarProjectRow

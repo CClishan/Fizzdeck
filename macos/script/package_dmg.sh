@@ -4,8 +4,8 @@ set -euo pipefail
 APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.5}"
-BUILD_NUM="${BUILD_NUM:-28}"
+VERSION="${VERSION:-0.9.9}"
+BUILD_NUM="${BUILD_NUM:-33}"
 CONFIG="release"
 SKIP_FINDER_LAYOUT=0
 OUTPUT_DMG=""
@@ -64,8 +64,8 @@ usage: package_dmg.sh [options]
 
 Options:
   --output <path>          Custom DMG output path
-  --version <ver>          App version (default: 0.9.5, env: VERSION)
-  --build-num <num>        Bundle build number (default: 28, env: BUILD_NUM)
+  --version <ver>          App version (default: 0.9.9, env: VERSION)
+  --build-num <num>        Bundle build number (default: 33, env: BUILD_NUM)
   --sign-identity <id>     Developer ID Application identity
                            (or set DEVELOPER_ID_APP)
   --notarize               Submit the signed DMG with notarytool and staple it

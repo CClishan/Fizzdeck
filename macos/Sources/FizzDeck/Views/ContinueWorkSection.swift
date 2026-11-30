@@ -15,16 +15,32 @@ struct ContinueWorkSection: View {
                     }
                 }
             } else {
-                Text(FizzL10n.text("暂无可继续的对话", "No conversations to resume"))
-                    .font(FizzTypography.body)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, FizzSpacing.row)
-            }
-        } accessory: {
-            if !items.isEmpty {
-                Text(FizzL10n.text("\(items.count) 项", SessionSummaryText.englishCount(items.count, "item")))
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
+                let projects = HomeSort.recent.sort(store.projects).prefix(3)
+                ForEach(projects) { project in
+                    HStack(spacing: FizzSpacing.row) {
+                        ProjectAccentDot(path: project.path)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: project.displayName)
+                                .font(FizzTypography.cardTitle)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .help(project.displayName)
+                            if let recent = project.recent {
+                                Text(Format.relative(recent))
+                                    .font(FizzTypography.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        FizzActionButton(title: FizzL10n.text("打开进度", "Open Progress"), height: .compact,
+                                         prominence: project.path == projects.first?.path ? .primary : .secondary,
+                                         keyboardNavigation: true) {
+                            store.openProject(project, tab: .progress)
+                        }
+                        .fixedSize()
+                        .accessibilityLabel(FizzL10n.text("打开 \(project.displayName) 的进度", "Open Progress for \(project.displayName)"))
+                    }
+                }
             }
         }
     }
@@ -41,6 +57,10 @@ private struct ContinueWorkRow: View {
     let onOpen: () -> Void
 
     private var summary: String {
+        if featured, copyMode == .plain, let cached = SummaryEngine.shared.sessionSummaries[item.session.stableID],
+           cached.isAIGenerated, cached.fingerprint == SummaryCacheStore.sessionFingerprint(for: item.session) {
+            return cached.headline
+        }
         let cleaned = SessionSummaryText.clean(item.summary)
         return cleaned.isEmpty ? FizzL10n.text("\(item.toolTitle) 会话", "\(item.toolTitle) session") : cleaned
     }
@@ -59,24 +79,12 @@ private struct ContinueWorkRow: View {
         if featured {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 projectLink
-                if copyMode == .plain, let summary = SummaryEngine.shared.sessionSummaries[item.session.stableID],
-                   summary.isAIGenerated, summary.fingerprint == SummaryCacheStore.sessionFingerprint(for: item.session) {
-                    Text("✦ \(summary.headline)")
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
-                }
-                Text(metadataLine)
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 FlowLayout(spacing: FizzSpacing.row) {
-                    HandoffCopyButton(project: item.project, compact: true)
                     SessionContinueButton(project: item.project, style: .prominent)
+                    HandoffCopyButton(project: item.project, compact: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .fizzSubcard()
             .task(id: copyMode == .plain ? item.session : nil) {
                 guard copyMode == .plain else { return }
                 _ = SummaryEngine.shared.cachedOrRuleBasedSessionSummary(
@@ -108,12 +116,16 @@ private struct ContinueWorkRow: View {
                                 .foregroundStyle(.secondary)
                                 .accessibilityLabel(FizzL10n.text("报错结束", "Failed"))
                         }
-                        if featured { HomeToolBadge(tool: item.session.tool, compact: true) }
+                        if featured { HomeToolBadge(tool: item.session.tool, compact: true).fixedSize() }
                     }
                     Text(summary)
                         .font(featured ? FizzTypography.body : FizzTypography.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(featured ? 2 : 1)
+                    Text(featured ? metadataLine : Format.relative(item.modified))
+                        .font(FizzTypography.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

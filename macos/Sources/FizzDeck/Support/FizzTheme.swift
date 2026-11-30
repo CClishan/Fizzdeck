@@ -94,6 +94,15 @@ enum FizzIconSize: CGFloat, CaseIterable {
             case .bold: .bold
             }
         }
+
+        fileprivate var fontWeight: Font.Weight {
+            switch self {
+            case .regular: .regular
+            case .medium: .medium
+            case .semibold: .semibold
+            case .bold: .bold
+            }
+        }
     }
 
     private static let descriptors: [Weight: CTFontDescriptor] = {
@@ -137,12 +146,18 @@ enum FizzIconSize: CGFloat, CaseIterable {
 
     static func registerBundledFonts() { _ = descriptors }
 
+    /// Interface copy follows the system face; Chinese resolves to PingFang on macOS.
     static func font(_ size: CGFloat, weight: Weight = .regular) -> Font {
+        .system(size: size, weight: weight.fontWeight, design: .default)
+    }
+
+    /// Code, paths, commands, and data readouts keep a fixed Latin advance.
+    static func codeFont(_ size: CGFloat, weight: Weight = .regular) -> Font {
         Font(CTFontCreateWithFontDescriptor(descriptors[weight]!, size, nil))
     }
 
     static let pageTitle = font(22, weight: .semibold)
-    static let heroFigure = font(30, weight: .semibold)
+    static let heroFigure = codeFont(30, weight: .semibold)
     static let heroTracking: CGFloat = -0.9
     static let eyebrow = font(10, weight: .medium)
     static var eyebrowTracking: CGFloat { FizzL10n.isEnglish ? 0.8 : 0 }
@@ -163,8 +178,8 @@ enum FizzIconSize: CGFloat, CaseIterable {
     static func body(_ weight: Weight) -> Font { font(12.5, weight: weight) }
     static func caption(_ weight: Weight) -> Font { font(11, weight: weight) }
     static func micro(_ weight: Weight) -> Font { font(10, weight: weight) }
-    static func mono(_ weight: Weight) -> Font { font(11.5, weight: weight) }
-    static func monoSmall(_ weight: Weight) -> Font { font(10.5, weight: weight) }
+    static func mono(_ weight: Weight) -> Font { codeFont(11.5, weight: weight) }
+    static func monoSmall(_ weight: Weight) -> Font { codeFont(10.5, weight: weight) }
 }
 
 enum FizzControlHeight: CGFloat, CaseIterable {
@@ -172,36 +187,8 @@ enum FizzControlHeight: CGFloat, CaseIterable {
     case compact = 24
 }
 
-enum FizzElevation {
-    case subtle
-    case raised
-    case floating
-
-    struct Metrics: Equatable {
-        let opacity: Double
-        let radius: CGFloat
-        let y: CGFloat
-    }
-
-    func metrics(for colorScheme: ColorScheme) -> Metrics {
-        switch (self, colorScheme) {
-        case (.subtle, .dark):
-            Metrics(opacity: 0.16, radius: 3, y: 1)
-        case (.subtle, _):
-            Metrics(opacity: 0.04, radius: 6, y: 2)
-        case (.raised, .dark):
-            Metrics(opacity: 0.20, radius: 6, y: 2)
-        case (.raised, _):
-            Metrics(opacity: 0.08, radius: 12, y: 4)
-        case (.floating, .dark):
-            Metrics(opacity: 0.24, radius: 16, y: 6)
-        case (.floating, _):
-            Metrics(opacity: 0.16, radius: 30, y: 14)
-        }
-    }
-}
-
 enum FizzTheme {
+    static let hairlineWidth: CGFloat = 0.5
     private static let accentLight = fizzHexColor(0x6941E8)
     private static let accentDark = fizzHexColor(0x9F82FF)
     static let accent = fizzAdaptiveColor(light: accentLight, dark: accentDark)
@@ -213,14 +200,16 @@ enum FizzTheme {
     static let statusSuccess = fizzAdaptiveColor(light: 0x159662, dark: 0x38D399)
     static let page = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x111316)
     static let sidebar = fizzAdaptiveColor(light: 0xF8F9FB, dark: 0x16191F)
+    static let controlInk = fizzAdaptiveColor(light: NSColor.black, dark: NSColor.white)
     static let hairline = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.08),
-        dark: NSColor.white.withAlphaComponent(0.09)
+        light: NSColor.black.withAlphaComponent(0.07),
+        dark: NSColor.white.withAlphaComponent(0.07)
     )
     static let stroke = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.085),
-        dark: NSColor.white.withAlphaComponent(0.09)
+        light: NSColor.black.withAlphaComponent(0.10),
+        dark: NSColor.white.withAlphaComponent(0.10)
     )
+    static let focusStroke = Color.primary.opacity(0.46)
     static let selectedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.06),
         dark: NSColor.white.withAlphaComponent(0.10)
@@ -314,8 +303,18 @@ enum FizzAsset {
 }
 
 struct FizzBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
-        FizzTheme.page.ignoresSafeArea().allowsHitTesting(false)
+        FizzTheme.page
+            .overlay {
+                if colorScheme == .light {
+                    LinearGradient(colors: [.clear, FizzTheme.recessedFill],
+                                   startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
     }
 }
 
@@ -362,28 +361,15 @@ extension View {
         fill: Color = FizzTheme.cardFill
     ) -> some View {
         background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
-            }
+            .fizzOutline(radius: radius)
     }
 
-    func fizzAdaptiveShadow(_ level: FizzElevation = .subtle) -> some View {
-        modifier(FizzAdaptiveShadowModifier(level: level))
-    }
-}
-
-private struct FizzAdaptiveShadowModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
-    let level: FizzElevation
-
-    func body(content: Content) -> some View {
-        let metrics = level.metrics(for: colorScheme)
-        content.shadow(
-            color: .black.opacity(metrics.opacity),
-            radius: metrics.radius,
-            y: metrics.y
-        )
+    func fizzOutline(radius: CGFloat = FizzRadius.panel) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }

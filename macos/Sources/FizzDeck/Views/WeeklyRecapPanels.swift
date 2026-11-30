@@ -1,120 +1,4 @@
-import Charts
 import SwiftUI
-
-struct WeeklyRecapTrendPanel: View {
-    let analysis: WeeklyRecapAnalysis
-    @Binding var metric: WeeklyRecapMetric
-    @Binding var hiddenProjects: Set<String>
-
-    var body: some View {
-        Panel(title: FizzL10n.text("项目趋势", "Project trends"), symbol: "chart.bar.xaxis") {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                chart
-                    .frame(height: 157)
-                HStack(spacing: FizzSpacing.row) {
-                    legend
-                    if analysis.daysPerBucket > 1 {
-                        Text(FizzL10n.text("\(analysis.daysPerBucket) 天/柱", "\(analysis.daysPerBucket) days per bar"))
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize()
-                    }
-                }
-            }
-        } accessory: {
-            FizzSegmentedCapsule(items: WeeklyRecapMetric.chartMetrics, selection: $metric, height: .compact, keyboardNavigation: true) { item, _ in
-                Text(item.title).font(FizzTypography.caption)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(FizzL10n.text("趋势指标", "Trend metric"))
-            .accessibilityValue(metric.title)
-        }
-    }
-
-    private var legend: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: FizzSpacing.row) {
-                ForEach(analysis.projects) { project in
-                    let visible = !hiddenProjects.contains(project.id)
-                    let toggle = {
-                        if visible { hiddenProjects.insert(project.id) } else { hiddenProjects.remove(project.id) }
-                    }
-                    Button(action: toggle) {
-                        Label {
-                            Text(verbatim: project.name).lineLimit(1)
-                        } icon: {
-                            ProjectAccentDot(path: project.id).opacity(visible ? 1 : 0.45)
-                        }
-                        .foregroundStyle(visible ? Color.primary : Color.secondary)
-                        .strikethrough(!visible)
-                        .padding(.horizontal, FizzSpacing.row)
-                        .frame(height: FizzControlHeight.compact.rawValue)
-                        .frame(maxWidth: 152)
-                        .background(visible ? FizzTheme.elevatedFill : FizzTheme.recessedFill, in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .fizzKeyboardAction(action: toggle)
-                    .font(FizzTypography.caption)
-                    .help(project.name)
-                    .accessibilityValue(visible ? FizzL10n.text("已显示", "Shown") : FizzL10n.text("已隐藏", "Hidden"))
-                    .accessibilityAddTraits(visible ? .isSelected : [])
-                }
-            }
-            .padding(2)
-        }
-        .scrollIndicators(.hidden)
-        .focusSection()
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(FizzL10n.text("筛选趋势图的项目", "Filter projects in chart"))
-    }
-
-    @ViewBuilder private var chart: some View {
-        let visible = analysis.projects.filter { !hiddenProjects.contains($0.id) }
-        let starts = analysis.bucketStarts
-        if visible.contains(where: { $0.buckets.values.contains { $0.value(metric) != nil } }) {
-            let locale = FizzL10n.locale
-            let categories = starts.map { $0.formatted(.dateTime.year().month().day().locale(locale)) }
-            let step = max(1, (starts.count + 4) / 5)
-            let ticks = stride(from: 0, to: starts.count, by: step).map { categories[$0] }
-            Chart {
-                ForEach(visible) { project in
-                    ForEach(project.buckets.keys.sorted(), id: \.self) { index in
-                        if let value = project.buckets[index]?.value(metric) {
-                            BarMark(x: .value(FizzL10n.text("日期", "Date"), categories[index]), y: .value(metric.title, value), width: .ratio(0.72))
-                                .foregroundStyle(ProjectAccentColor.color(for: project.id))
-                                .accessibilityLabel("\(project.name) · \(categories[index])")
-                                .accessibilityValue(metric.label(value))
-                        }
-                    }
-                }
-            }
-            .chartXScale(domain: categories)
-            .chartXAxis {
-                AxisMarks(values: ticks) { tick in
-                    if let key = tick.as(String.self), let index = categories.firstIndex(of: key) {
-                        AxisValueLabel { Text(verbatim: Format.monthDay(starts[index], locale: locale)) }
-                    }
-                }
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { tick in
-                    AxisGridLine()
-                    if let value = tick.as(Double.self) {
-                        AxisValueLabel { Text(metric.axisLabel(value)) }
-                    }
-                }
-            }
-            .accessibilityLabel(FizzL10n.text("按项目堆叠的\(metric.title)趋势", "\(metric.title) by project"))
-        } else {
-            Text(visible.isEmpty ? FizzL10n.text("没有选中的项目", "No projects selected") : FizzL10n.text("所选项目没有\(metric.title)记录", "No data for the selected projects"))
-                .font(FizzTypography.body)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
-        }
-    }
-}
 
 struct WeeklyRecapRhythmPanel: View {
     let analysis: WeeklyRecapAnalysis
@@ -182,7 +66,8 @@ struct WeeklyRecapRhythmPanel: View {
     private func number(_ label: String, value: Int) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(FizzTypography.caption).foregroundStyle(.secondary)
-            Text(value.formatted(.number.locale(FizzL10n.locale))).font(FizzTypography.sectionTitle)
+            Text(value.formatted(.number.locale(FizzL10n.locale)))
+                .font(FizzTypography.codeFont(14, weight: .semibold))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
@@ -202,65 +87,66 @@ struct WeeklyRecapRhythmPanel: View {
 
 struct WeeklyRecapDetails: View {
     let analysis: WeeklyRecapAnalysis
-    let sideBySide: Bool
+    @Binding var selectedProject: String?
 
     var body: some View {
-        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
-                                : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
-        layout {
-            Panel(title: FizzL10n.text("会话明细", "Session details"), symbol: "bubble.left.and.text.bubble.right") {
-                Table(analysis.sessions) {
-                    TableColumn(FizzL10n.text("对话", "Session")) { row in
-                        HStack(spacing: FizzSpacing.row) {
-                            ProjectAccentDot(path: row.projectPath)
-                            Text(verbatim: row.record.primaryIntent ?? row.projectName)
-                                .font(FizzTypography.body)
-                                .lineLimit(1)
-                        }
-                        .help(row.projectName)
-                    }
-                    TableColumn(FizzL10n.text("工具", "Tool")) { row in
-                        Text(HomeDashboardModel.toolTitle(row.record.tool))
-                            .lineLimit(1)
-                    }
-                    .width(min: 64, ideal: 68)
-                    TableColumn(FizzL10n.text("AI 干活时长", "Agent time")) { row in
-                        number(WeeklyRecapMetric.agentTime.label(row.record.agentTimeSeconds.map(Double.init)))
-                    }
-                    .width(94)
-                    TableColumn(FizzL10n.text("轮数", "Turns")) { row in
-                        number(row.record.turnCount?.formatted(.number.locale(FizzL10n.locale)) ?? "—")
-                    }
-                    .width(45)
-                    TableColumn(FizzL10n.text("测试", "Tests")) { row in testCell(row.record.testResult) }
-                        .width(62)
+        let rows = selectedProject.map { path in analysis.sessions.filter { $0.projectPath == path } } ?? analysis.sessions
+        Panel(title: FizzL10n.text("会话明细", "Session details"), symbol: "bubble.left.and.text.bubble.right") {
+            Table(rows) {
+                TableColumn(FizzL10n.text("对话", "Session")) { row in
+                    Text(verbatim: row.record.primaryIntent ?? row.projectName)
+                        .font(FizzTypography.body).lineLimit(1)
+                        .help(row.record.primaryIntent ?? row.projectName)
                 }
-                .accessibilityLabel(FizzL10n.text("会话明细", "Session details"))
-                .frame(height: CGFloat(min(260, max(77, 28 + min(12, analysis.sessions.count) * 25))))
-            }
-            .frame(maxWidth: .infinity)
-            Panel(title: FizzL10n.text("按工具", "By tool"), symbol: "cpu") {
-                Grid(alignment: .leading, horizontalSpacing: FizzSpacing.row, verticalSpacing: 8) {
-                    GridRow {
-                        Text(FizzL10n.text("工具", "Tool"))
-                        Text(FizzL10n.text("未计价", "Unpriced")).gridColumnAlignment(.trailing)
-                        Text(FizzL10n.text("报错率", "Error rate")).gridColumnAlignment(.trailing)
+                TableColumn(FizzL10n.text("项目", "Project")) { row in
+                    HStack(spacing: 6) {
+                        ProjectAccentDot(path: row.projectPath)
+                        Text(verbatim: row.projectName).font(FizzTypography.caption).lineLimit(1).truncationMode(.middle)
                     }
-                    .foregroundStyle(.secondary)
-                    ForEach(analysis.tools) { tool in
-                        GridRow {
-                            Text(HomeDashboardModel.toolTitle(tool.id)).lineLimit(1)
-                            Text(tool.totals.cost.unpriced.formatted(.number.locale(FizzL10n.locale)))
-                                .help(tool.totals.detail(.cost))
-                            Text(tool.totals.errorRate, format: .percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
-                                .help(FizzL10n.text("\(tool.totals.errors) / \(tool.totals.sessions) 次对话以报错结束", "\(tool.totals.errors) of \(SessionSummaryText.englishCount(tool.totals.sessions, "session")) ended with an error"))
-                        }
-                        .accessibilityElement(children: .combine)
+                    .help(row.projectName)
+                }
+                .width(min: 80, ideal: 150, max: 190)
+                TableColumn(FizzL10n.text("工具", "Tool")) { row in
+                    Text(HomeDashboardModel.toolTitle(row.record.tool))
+                        .lineLimit(1)
+                }
+                .width(min: 64, ideal: 68)
+                TableColumn(FizzL10n.text("AI 工作时长", "Agent time")) { row in
+                    number(WeeklyRecapMetric.agentTime.label(row.record.agentTimeSeconds.map(Double.init)))
+                }
+                .width(94)
+                TableColumn(FizzL10n.text("轮数", "Turns")) { row in
+                    number(row.record.turnCount?.formatted(.number.locale(FizzL10n.locale)) ?? "—")
+                }
+                .width(45)
+                TableColumn(FizzL10n.text("测试", "Tests")) { row in testCell(row.record.testResult) }
+                    .width(62)
+            }
+            .accessibilityLabel(FizzL10n.text("会话明细", "Session details"))
+            .frame(height: CGFloat(min(260, max(77, 28 + min(12, rows.count) * 25))))
+        } accessory: {
+            Text(FizzL10n.text("\(rows.count) 次", SessionSummaryText.englishCount(rows.count, "session")))
+                .font(FizzTypography.caption).foregroundStyle(.secondary)
+            if let project = analysis.projects.first(where: { $0.id == selectedProject }) {
+                Button { selectedProject = nil } label: {
+                    HStack(spacing: 5) {
+                        ProjectAccentDot(path: project.id)
+                        Text(verbatim: project.name).lineLimit(1).truncationMode(.middle)
+                        FizzIcon(.xs, symbol: "xmark")
+                    }
+                    .font(FizzTypography.caption).padding(.horizontal, 7).frame(height: 23)
+                    .background(FizzTheme.selectedFill, in: Capsule()).contentShape(Capsule())
+                }
+                .buttonStyle(.plain).fizzKeyboardAction { selectedProject = nil }
+                .help(FizzL10n.text("显示所有项目的会话", "Show sessions from all projects"))
+                .accessibilityLabel(FizzL10n.text("清除项目筛选：\(project.name)", "Clear project filter: \(project.name)"))
+            } else {
+                FizzMenuButton(title: FizzL10n.text("全部项目", "All projects"), symbol: "line.3.horizontal.decrease", height: .compact) {
+                    ForEach(analysis.projects) { project in
+                        Button(project.name) { selectedProject = project.id }
                     }
                 }
-                .font(FizzTypography.caption)
             }
-            .frame(width: sideBySide ? 290 : nil)
         }
     }
 
@@ -281,17 +167,31 @@ struct WeeklyRecapDetails: View {
     }
 }
 
-private extension WeeklyRecapMetric {
-    func axisLabel(_ value: Double) -> String {
-        switch self {
-        case .agentTime:
-            if value < 60 { return "\(value.formatted(.number.precision(.fractionLength(0))))s" }
-            if value < 3_600 { return "\((value / 60).formatted(.number.precision(.fractionLength(0...1))))m" }
-            return "\((value / 3_600).formatted(.number.precision(.fractionLength(0...1))))h"
-        case .cost:
-            return "$\(value.formatted(.number.precision(.fractionLength(0...3))))"
-        case .sessions, .tokens:
-            return Format.compactCount(value, locale: FizzL10n.locale)
+
+struct WeeklyRecapToolsPanel: View {
+    let analysis: WeeklyRecapAnalysis
+
+    var body: some View {
+        Panel(title: FizzL10n.text("按工具", "By tool"), symbol: "cpu") {
+            Grid(alignment: .leading, horizontalSpacing: FizzSpacing.row, verticalSpacing: 8) {
+                GridRow {
+                    Text(FizzL10n.text("工具", "Tool"))
+                    Text(FizzL10n.text("未计价", "Unpriced")).gridColumnAlignment(.trailing)
+                    Text(FizzL10n.text("报错率", "Error rate")).gridColumnAlignment(.trailing)
+                }
+                .foregroundStyle(.secondary)
+                ForEach(analysis.tools) { tool in
+                    GridRow {
+                        Text(HomeDashboardModel.toolTitle(tool.id)).lineLimit(1)
+                        Text(tool.totals.cost.unpriced.formatted(.number.locale(FizzL10n.locale)))
+                            .help(tool.totals.detail(.cost))
+                        Text(tool.totals.errorRate, format: .percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
+                            .help(FizzL10n.text("\(tool.totals.errors) / \(tool.totals.sessions) 次对话以报错结束", "\(tool.totals.errors) of \(SessionSummaryText.englishCount(tool.totals.sessions, "session")) ended with an error"))
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(FizzTypography.caption)
         }
     }
 }

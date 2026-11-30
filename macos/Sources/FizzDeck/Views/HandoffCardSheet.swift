@@ -13,7 +13,7 @@ struct HandoffCopyButton: View {
 
     var body: some View {
         FizzActionButton(
-            title: copied ? FizzL10n.text("已复制", "Copied") : FizzL10n.text("复制接力卡", "Copy Handoff"),
+            title: copied ? FizzL10n.text("已复制", "Copied") : FizzL10n.text("复制接力卡", "Copy handoff card"),
             symbol: copied ? "checkmark" : "doc.on.clipboard",
             height: compact ? .compact : .standard
         ) {
@@ -23,8 +23,8 @@ struct HandoffCopyButton: View {
                 copyNow()
             }
         }
-        .help(FizzL10n.text("复制项目进度给任意 AI 接着做（按住 ⌥ 点击可预览）", "Copy project context for another AI. Option-click to preview."))
-        .accessibilityLabel(FizzL10n.text("复制接力卡", "Copy Handoff"))
+        .help(FizzL10n.text("复制项目进度。按住 ⌥ 点击可预览。", "Copies project progress. Hold Option and click to preview."))
+        .accessibilityLabel(FizzL10n.text("复制接力卡", "Copy handoff card"))
         .sheet(isPresented: $showingPreview) {
             HandoffCardSheet(project: project, initialLimit: sessionLimit)
         }
@@ -43,7 +43,7 @@ struct HandoffCopyButton: View {
             : FizzL10n.text("\(result.characterCount) 字 · 含 \(result.includedSessionCount) 次对话", "\(SessionSummaryText.englishCount(result.characterCount, "character")) · \(SessionSummaryText.englishCount(result.includedSessionCount, "session"))")
 
         ToastCenter.shared.show(
-            FizzL10n.text("接力卡已复制", "Handoff copied"),
+            FizzL10n.text("接力卡已复制", "Handoff card copied"),
             symbol: "doc.on.clipboard.fill",
             tint: Color.secondary,
             subtitle: subtitle,
@@ -72,7 +72,7 @@ struct HandoffCardSheet: View {
         var title: String {
             switch self {
             case .rule: FizzL10n.text("规则版", "Local")
-            case .ai: FizzL10n.text("✦ AI 版", "✦ AI")
+            case .ai: FizzL10n.text("AI 版", "AI")
             }
         }
     }
@@ -145,7 +145,7 @@ struct HandoffCardSheet: View {
         let markdown = polished ?? rule.markdown
 
         VStack(spacing: 0) {
-            FizzSheetHeader(title: FizzL10n.text("接力卡预览", "Handoff Preview"), subtitle: SecretRedactor.redact(project.displayName).text) { dismiss() }
+            FizzSheetHeader(title: FizzL10n.text("接力卡预览", "Handoff card preview"), subtitle: SecretRedactor.redact(project.displayName).text) { dismiss() }
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
@@ -243,7 +243,7 @@ struct HandoffCardSheet: View {
     private func copy(_ markdown: String, then open: () -> Void = {}) {
         let text = SecretRedactor.redact(markdown).text
         SystemActions.copy(text, feedback: nil)
-        ToastCenter.shared.show(FizzL10n.text("接力卡已复制", "Handoff copied"), symbol: "doc.on.clipboard.fill", tint: FizzTheme.statusSuccess,
+        ToastCenter.shared.show(FizzL10n.text("接力卡已复制", "Handoff card copied"), symbol: "doc.on.clipboard.fill", tint: FizzTheme.statusSuccess,
                                 subtitle: FizzL10n.text("\(text.count) 字", "\(SessionSummaryText.englishCount(text.count, "character"))"))
         open()
         dismiss()
@@ -320,7 +320,7 @@ struct HandoffCardSheet: View {
         .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.inset))
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.inset)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
         }
     }
 

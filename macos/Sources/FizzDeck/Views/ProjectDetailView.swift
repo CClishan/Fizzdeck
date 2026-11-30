@@ -12,6 +12,8 @@ struct ProjectDetailView: View {
     @State private var noteDraft = ""
     @State private var showingCleanupSheet = false
     @State private var showingHandoffSheet = false
+    @State private var inspector: ProjectInspectorSelection?
+    @State private var gitRefreshToken = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,11 +24,17 @@ struct ProjectDetailView: View {
             Group {
                 switch tab {
                 case .progress:
-                    ProgressTabView(project: project)
+                    ProgressTabView(project: project, inspector: $inspector)
                 case .run:
-                    RunTabView(project: project)
+                    RunTabView(project: project, inspector: $inspector)
                 case .version:
-                    GitTabView(project: project, detail: detail, loading: loadingDetail) {
+                    GitTabView(
+                        project: project,
+                        detail: detail,
+                        loading: loadingDetail,
+                        inspector: $inspector,
+                        refreshToken: gitRefreshToken
+                    ) {
                         await store.refreshGit(for: project.path)
                         await reloadDetail()
                     }
@@ -42,7 +50,8 @@ struct ProjectDetailView: View {
                         },
                         onShowCleanup: {
                             showingCleanupSheet = true
-                        }
+                        },
+                        inspector: $inspector
                     )
                 }
             }
@@ -54,6 +63,7 @@ struct ProjectDetailView: View {
             }
         }
         .task(id: project.path) {
+            inspector = nil
             store.startWatchingGit(for: project.path)
             noteDraft = project.note
             let target = project.path
@@ -80,6 +90,9 @@ struct ProjectDetailView: View {
         .onChange(of: store.requestedCleanupSheet) {
             applyRequestedCleanupSheet()
         }
+        .onChange(of: tab) {
+            inspector = nil
+        }
         .onPreferenceChange(FizzScrollPastTopKey.self) { value in
             scrolledPastTop = value
         }
@@ -98,6 +111,24 @@ struct ProjectDetailView: View {
             .frame(minWidth: 680, minHeight: 460)
         }
         .focusedSceneValue(\.fizzProjectTab, $tab)
+        .inspector(isPresented: inspectorIsPresented) {
+            if let inspector {
+                ProjectInspectorPanel(
+                    project: project,
+                    detail: detail,
+                    selection: inspector,
+                    onClose: { self.inspector = nil },
+                    onGitChanged: refreshAfterInspectorGitChange
+                )
+                .inspectorColumnWidth(
+                    min: ProjectInspectorLayoutPolicy.minColumnWidth,
+                    ideal: ProjectInspectorLayoutPolicy.idealColumnWidth,
+                    max: ProjectInspectorLayoutPolicy.maxColumnWidth
+                )
+            }
+        }
+        // Keep the native inspector below the toolbar, including when it is closed.
+        .padding(.top, FizzSpacing.row)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 FizzSegmentedCapsule(items: ProjectTab.allCases, selection: $tab, height: .compact) { item, _ in
@@ -109,6 +140,17 @@ struct ProjectDetailView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+    }
+
+    private var inspectorIsPresented: Binding<Bool> {
+        Binding(
+            get: { inspector != nil },
+            set: { presented in
+                if !presented {
+                    inspector = nil
+                }
+            }
+        )
     }
 
     private func applyRequestedCleanupSheet() {
@@ -134,6 +176,12 @@ struct ProjectDetailView: View {
         guard !Task.isCancelled, target == project.path else { return }
         detail = value
     }
+
+    private func refreshAfterInspectorGitChange() async {
+        await store.refreshGit(for: project.path)
+        await reloadDetail()
+        gitRefreshToken &+= 1
+    }
 }
 
 extension FocusedValues {
@@ -145,58 +193,26 @@ private struct ProjectHero: View {
     let onShowHandoff: () -> Void
 
     var body: some View {
-        HStack(alignment: .center, spacing: FizzSpacing.grid) {
-            ProjectBadgeIcon(project: project, size: 42, framed: true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    Text(project.displayName)
-                        .font(FizzTypography.pageTitle)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-
-                    if project.port == .running {
-                        RunningPulseDot()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text(verbatim: PathTools.displayPath(project.path))
-                    .font(FizzTypography.mono)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(project.path)
-
-                FlowLayout(spacing: 6) {
-                    TagChip(text: project.groupTitle)
-                        .frame(maxWidth: 200)
-                        .help(project.groupTitle)
-                    if let branch = project.branch {
-                        TagChip(text: branch, tint: Color.secondary)
-                            .frame(maxWidth: 200)
-                            .help(branch)
-                    }
-                    if project.dirtyCount > 0 {
-                        TagChip(text: FizzL10n.text("\(project.dirtyCount) 个改动", "\(project.dirtyCount) \(project.dirtyCount == 1 ? "change" : "changes")"), tint: FizzTheme.statusWarning)
-                    }
-                    if let tool = project.sessions.lastTool {
-                        TagChip(
-                            text: DetectedTool(rawValue: tool)?.title ?? tool.capitalized,
-                            tint: Color.secondary
-                        )
-                    }
-                    if let test = project.test {
-                        TagChip(text: test.label)
-                    }
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: FizzSpacing.grid) {
+                ProjectBadgeIcon(project: project, size: 42, framed: true)
+                heroIdentity
+                ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
 
-            ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
-                .fixedSize(horizontal: true, vertical: false)
-                .layoutPriority(1)
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                HStack(alignment: .top, spacing: FizzSpacing.grid) {
+                    ProjectBadgeIcon(project: project, size: 42, framed: true)
+                    heroIdentity
+                }
+                ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 54)
+            }
         }
         .padding(FizzSpacing.panel)
         .fizzCard(radius: FizzRadius.panel)
@@ -207,7 +223,54 @@ private struct ProjectHero: View {
                 .padding(.top, 4)
         }
         .padding(.horizontal, FizzSpacing.page)
-        .padding(.top, FizzSpacing.row)
+    }
+
+    private var heroIdentity: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 7) {
+                Text(project.displayName)
+                    .font(FizzTypography.pageTitle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if project.port == .running {
+                    RunningPulseDot()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text(verbatim: PathTools.displayPath(project.path))
+                .font(FizzTypography.mono)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(project.path)
+
+            FlowLayout(spacing: 6) {
+                TagChip(text: project.groupTitle)
+                    .frame(maxWidth: 200)
+                    .help(project.groupTitle)
+                if let branch = project.branch {
+                    TagChip(text: branch, tint: Color.secondary)
+                        .frame(maxWidth: 200)
+                        .help(branch)
+                }
+                if project.dirtyCount > 0 {
+                    TagChip(text: FizzL10n.text("\(project.dirtyCount) 个改动", "\(project.dirtyCount) \(project.dirtyCount == 1 ? "change" : "changes")"), tint: FizzTheme.statusWarning)
+                }
+                if let tool = project.sessions.lastTool {
+                    TagChip(
+                        text: DetectedTool(rawValue: tool)?.title ?? tool.capitalized,
+                        tint: Color.secondary
+                    )
+                }
+                if let test = project.test {
+                    TagChip(text: test.label)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -323,7 +386,7 @@ private struct ProjectHeroActions: View {
                 ? FizzL10n.text("\(result.characterCount) 字 · 已打码 \(result.redactedCount) 处密钥", "\(result.characterCount) characters · Secrets redacted: \(result.redactedCount)")
                 : FizzL10n.text("\(result.characterCount) 字 · 含 \(result.includedSessionCount) 次对话", "\(result.characterCount) characters · Sessions: \(result.includedSessionCount)")
             ToastCenter.shared.show(
-                FizzL10n.text("接力卡已复制", "Copied handoff card"),
+                FizzL10n.text("接力卡已复制", "Handoff card copied"),
                 symbol: "doc.on.clipboard.fill",
                 tint: Color.secondary,
                 subtitle: subtitle,

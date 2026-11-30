@@ -198,10 +198,10 @@ struct MenuBarMenu: View {
             } else {
                 Text(FizzL10n.text("暂无可恢复会话", "No session to resume"))
             }
-            Button(FizzL10n.text("复制接力卡", "Copy Handoff card")) {
+            Button(FizzL10n.text("复制接力卡", "Copy handoff card")) {
                 MenuBarHandoff.shared.copy(project, copyMode: copyMode, actions: actions)
             }
-            Menu(FizzL10n.text("其他接力卡", "Other Handoff cards")) {
+            Menu(FizzL10n.text("其他接力卡", "Other handoff cards")) {
                 ForEach([HandoffCardScenario.fixError, .notes], id: \.self) { scenario in
                     Button(scenario.title) {
                         MenuBarHandoff.shared.copy(project, scenario: scenario, copyMode: copyMode, actions: actions)

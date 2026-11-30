@@ -248,7 +248,7 @@ struct LibraryTableView: View {
         .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
         }
         .contextMenu(forSelectionType: String.self) { selection in
             if let path = selection.first,

@@ -271,7 +271,7 @@ extension WeeklyRecap {
         lines.append("")
         let time = WeeklyRecapMetric.agentTime.label(totals.value(.agentTime))
         let tokens = WeeklyRecapMetric.tokens.label(totals.value(.tokens))
-        lines.append(FizzL10n.text("估算费用：**\(cost.description)** · AI 干活时长：**\(time)** · Tokens：**\(tokens)**",
+        lines.append(FizzL10n.text("估算费用：**\(cost.description)** · AI 工作时长：**\(time)** · Tokens：**\(tokens)**",
                                   "Estimated cost: **\(cost.description)** · Agent time: **\(time)** · Tokens: **\(tokens)**"))
         lines.append("")
         lines.append(FizzL10n.text("> 由 FizzDeck 在本机汇总，密钥已脱敏。", "> Compiled on this Mac by FizzDeck. Secrets are redacted."))

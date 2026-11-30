@@ -74,13 +74,11 @@ final class RasterTests: XCTestCase {
                                  count: 4, level: 4, isFuture: false, projects: projects)
         for language: FizzLanguage in [.chinese, .english] {
             FizzL10n.$languageOverride.withValue(language) {
-                for mode: CopyMode in [.plain, .pro] {
-                    let label = day.rasterLabel(mode: mode, full: true)
-                    XCTAssertTrue(label.contains("2001"))
-                    XCTAssertTrue(label.contains(mode == .plain ? FizzL10n.text("4 次活动", "Activities: 4") : FizzL10n.text("4 次提交", "Commits: 4")))
-                    for project in projects { XCTAssertTrue(label.contains("\(project.name) 1")) }
-                    XCTAssertFalse(day.rasterLabel(mode: mode).contains("Four"))
-                }
+                let label = day.rasterLabel(full: true)
+                XCTAssertTrue(label.contains("2001"))
+                XCTAssertTrue(label.contains(FizzL10n.text("4 次提交", "Commits: 4")))
+                for project in projects { XCTAssertTrue(label.contains("\(project.name) 1")) }
+                XCTAssertFalse(day.rasterLabel().contains("Four"))
             }
         }
     }

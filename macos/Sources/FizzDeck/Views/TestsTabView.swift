@@ -18,7 +18,7 @@ struct TestsTabView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(project.test?.command ?? FizzL10n.text("未识别测试命令", "No test command found"))
-                                    .font(FizzTypography.font(12))
+                                    .font(FizzTypography.codeFont(12))
                                     .textSelection(.enabled)
                                 if let test = project.test {
                                     Text(FizzL10n.text("来自 \(test.label)", "From \(test.label)"))
@@ -39,7 +39,7 @@ struct TestsTabView: View {
                                 .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous))
                                 .overlay {
                                     RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                                        .strokeBorder(.separator.opacity(0.4), lineWidth: 1)
+                                        .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
                                 }
                             } else {
                                 ContentUnavailableView {

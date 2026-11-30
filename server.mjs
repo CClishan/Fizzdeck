@@ -1094,7 +1094,7 @@ function runCommand(dir) {
 
 async function launch(dir) {
   const run = await runCommand(dir);
-  if (!run) return { ok: false, message: '该项目未识别到可运行命令' };
+  if (!run) return { ok: false, message: '未找到启动命令' };
   const [cmd, ...args] = run.command.split(' ');
   const logDir = path.join(STATE_DIR, 'logs');
   fs.mkdirSync(logDir, { recursive: true });
@@ -1114,14 +1114,17 @@ function reveal(dir) {
 
 async function stop(dir) {
   const run = await runCommand(dir);
-  if (!run || !run.port) return { ok: false, message: '该项目无端口' };
+  if (!run || !run.port) return { ok: false, message: '未找到开发服务端口' };
   const pids = await exec('lsof', ['-ti', `tcp:${run.port}`, '-sTCP:LISTEN'], dir);
-  if (!pids) return { ok: false, message: `端口 ${run.port} 没有监听进程` };
+  if (!pids) return { ok: false, message: `未找到监听端口 ${run.port} 的进程` };
   const killed = [];
   for (const pid of pids.split('\n').filter(Boolean)) {
     try { process.kill(Number(pid), 'SIGTERM'); killed.push(pid); } catch {}
   }
-  return { ok: killed.length > 0, message: `已停止端口 ${run.port}（PID ${killed.join(', ')}）` };
+  return {
+    ok: killed.length > 0,
+    message: killed.length ? `已停止端口 ${run.port}（PID ${killed.join(', ')}）` : `无法停止端口 ${run.port} 上的进程`,
+  };
 }
 
 
@@ -1131,8 +1134,8 @@ const TEST_RUNS = new Map();
 function runTests(dir) {
   return new Promise((resolve) => {
     const t = detectTestScript(dir);
-    if (!t) return resolve({ ok: false, message: '该项目没有可识别的测试命令' });
-    if (TEST_RUNS.get(dir)?.status === 'running') return resolve({ ok: false, message: '测试已在运行中' });
+    if (!t) return resolve({ ok: false, message: '未找到测试命令' });
+    if (TEST_RUNS.get(dir)?.status === 'running') return resolve({ ok: false, message: '测试正在运行' });
     const startedAt = Date.now();
     const [cmd, ...args] = t.command.split(' ');
     const logDir = path.join(STATE_DIR, 'logs');
@@ -1175,7 +1178,7 @@ const PROTECTED = new Set(['', '/', path.dirname(HOME), HOME, '/Volumes', '/Syst
 async function removeProject(dir, mode, confirmName) {
   const p = path.resolve(dir);
   if (PROTECTED.has(p) || p.split(path.sep).length <= 3) return { ok: false, message: '拒绝删除过高层级目录' };
-  if (!getRoots().includes(p)) return { ok: false, message: '不在受管项目内' };
+  if (!getRoots().includes(p)) return { ok: false, message: '项目不在看板中' };
   if (mode === 'unmanage') {
     setRoots(getRoots().filter((r) => r !== p));
     return { ok: true, message: '已从看板移除（文件保留）' };
@@ -1300,29 +1303,29 @@ async function weeklyCommits(dir) {
 }
 
 async function projectDetail(dir) {
-  if (!getRoots().includes(dir)) return { ok: false, message: '不在受管项目内' };
+  if (!getRoots().includes(dir)) return { ok: false, message: '项目不在看板中' };
   const [git, commits] = await Promise.all([gitExtra(dir), recentCommits(dir)]);
   return { ok: true, git, commits, docs: listDocs(dir) };
 }
 
 // ---------- 切换分支 ----------
 async function checkout(dir, branch) {
-  if (!getRoots().includes(dir)) return { ok: false, message: '不在受管项目内' };
-  if (!/^[A-Za-z0-9._\/-]{1,120}$/.test(branch)) return { ok: false, message: '分支名非法' };
+  if (!getRoots().includes(dir)) return { ok: false, message: '项目不在看板中' };
+  if (!/^[A-Za-z0-9._\/-]{1,120}$/.test(branch)) return { ok: false, message: '不支持此分支名格式' };
   const st = await exec('git', ['status', '--porcelain', '-uall'], dir);
   if (st && st.split('\n').filter(Boolean).length > 0) {
-    return { ok: false, message: `有 ${st.split('\n').filter(Boolean).length} 个未提交改动，先处理再切分支` };
+    return { ok: false, message: `还有 ${st.split('\n').filter(Boolean).length} 个文件未提交，请先处理再切换分支` };
   }
   const out = await exec('git', ['checkout', branch], dir);
-  if (out === null) return { ok: false, message: `切换失败：${branch}` };
+  if (out === null) return { ok: false, message: `无法切换到分支 ${branch}` };
   cache = null;
   return { ok: true, message: `已切换到 ${branch}` };
 }
 
 async function fetchRemote(dir) {
-  if (!getRoots().includes(dir)) return { ok: false, message: '不在受管项目内' };
+  if (!getRoots().includes(dir)) return { ok: false, message: '项目不在看板中' };
   const out = await new Promise((resolve) => {
-    execFile('git', ['fetch', '--all', '--prune', '--quiet'], { cwd: dir, timeout: 60000 }, (err, _s, stderr) => resolve(err ? (stderr || 'fetch 失败') : 'ok'));
+    execFile('git', ['fetch', '--all', '--prune', '--quiet'], { cwd: dir, timeout: 60000 }, (err, _s, stderr) => resolve(err ? (stderr || '获取远端更新失败') : 'ok'));
   });
   if (out !== 'ok') return { ok: false, message: String(out).slice(0, 200) };
   cache = null;
@@ -1367,7 +1370,7 @@ async function liveSessionIds() {
 async function resumeSession(dir, id) {
   const tool = sessionsFor(dir, sessionIndex.length ? sessionIndex : buildSessionIndex());
   const session = tool.recentSessions.find((item) => item.id === id);
-  if (!session) return { ok: false, message: '会话不属于这个项目' };
+  if (!session) return { ok: false, message: '未在此项目中找到该会话' };
   if (!session.resumeCommand) return { ok: false, message: '这个会话不支持命令行恢复', fallbackCommand: `cd ${shellQuote(dir)}` };
   const command = `cd ${shellQuote(dir)} && ${session.resumeCommand}`;
   const escaped = command.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -1385,7 +1388,7 @@ const toolTitleFor = (tool) => TOOL_TITLES[tool] || tool;
 
 async function endSession(dir, id) {
   const tool = sessionsFor(dir, sessionIndex.length ? sessionIndex : buildSessionIndex());
-  if (!tool.recentSessions.some((item) => item.id === id)) return { ok: false, message: '会话不属于这个项目' };
+  if (!tool.recentSessions.some((item) => item.id === id)) return { ok: false, message: '未在此项目中找到该会话' };
   const out = await exec('ps', ['-axo', 'pid=,args='], HOME);
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(escaped, 'i');
@@ -1395,7 +1398,7 @@ async function endSession(dir, id) {
     const match = line.match(/^\s*(\d+)\s/);
     if (match) pids.push(Number(match[1]));
   }
-  if (!pids.length) return { ok: false, message: '没有找到带这个会话 ID 的命令行进程' };
+  if (!pids.length) return { ok: false, message: '未找到此会话的命令行进程' };
   const killed = [];
   for (const pid of pids) {
     try { process.kill(pid, 'SIGTERM'); killed.push(pid); } catch {}
@@ -1426,7 +1429,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/folders' && req.method === 'POST') {
       const { dir, depth } = await readBody(req);
       const base = dir || HOME;
-      if (!base || !fs.existsSync(base)) return send(res, 400, { ok: false, message: '目录不存在' });
+      if (!base || !fs.existsSync(base)) return send(res, 400, { ok: false, message: '文件夹不存在' });
       const out = [];
       scanFolder(path.resolve(base), 0, out, Math.min(Number(depth) || 2, 4));
       const managed = new Set(getRoots());
@@ -1437,7 +1440,7 @@ const server = http.createServer(async (req, res) => {
       let list = getRoots();
       if (add) {
         const p = path.resolve(String(add));
-        if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 400, { ok: false, message: '不是有效目录' });
+        if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return send(res, 400, { ok: false, message: '请选择存在的文件夹' });
         list = [...list, p];
       }
       if (remove) list = list.filter((r) => r !== path.resolve(String(remove)));
@@ -1447,12 +1450,12 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/test' && req.method === 'POST') {
       const { path: p } = await readBody(req);
-      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       return send(res, 200, await runTests(p));
     }
     if (url.pathname === '/api/test-run') {
       const p = url.searchParams.get('path');
-      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       return send(res, 200, { ok: true, ...readTestRun(p) });
     }
     if (url.pathname === '/api/remove' && req.method === 'POST') {
@@ -1462,12 +1465,12 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/project') {
       const p = url.searchParams.get('path');
-      if (!p) return send(res, 400, { ok: false, message: '缺少 path' });
+      if (!p) return send(res, 400, { ok: false, message: '缺少项目路径' });
       return send(res, 200, await projectDetail(p));
     }
     if (url.pathname === '/api/sessions') {
       const p = url.searchParams.get('path');
-      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       const tool = sessionsFor(p, sessionIndex.length ? sessionIndex : buildSessionIndex());
       const running = await liveSessionIds();
       return send(res, 200, {
@@ -1478,11 +1481,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/session' && req.method === 'POST') {
       const { path: p, action, id } = await readBody(req);
-      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       if (!id) return send(res, 400, { ok: false, message: '缺少会话 ID' });
       if (action === 'resume') return send(res, 200, await resumeSession(p, id));
       if (action === 'end') return send(res, 200, await endSession(p, id));
-      return send(res, 400, { ok: false, message: '未知会话动作' });
+      return send(res, 400, { ok: false, message: '不支持的会话操作' });
     }
     if (url.pathname === '/api/artwork') {
       const p = url.searchParams.get('path');
@@ -1502,7 +1505,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/logs') {
       const p = url.searchParams.get('path');
-      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       const base = path.basename(p);
       const dir = path.join(STATE_DIR, 'logs');
       const read = (file) => {
@@ -1519,28 +1522,28 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/doc') {
       const p = url.searchParams.get('path');
       const f = url.searchParams.get('file');
-      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !getRoots().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       return send(res, 200, readDoc(p, f));
     }
     if (url.pathname === '/api/git' && req.method === 'POST') {
       const { path: p, action, branch } = await readBody(req);
       if (action === 'checkout') return send(res, 200, await checkout(p, branch));
       if (action === 'fetch') return send(res, 200, await fetchRemote(p));
-      return send(res, 400, { ok: false, message: '未知动作' });
+      return send(res, 400, { ok: false, message: '不支持的操作' });
     }
     if (url.pathname === '/api/orphans') return send(res, 200, await orphans());
     if (url.pathname === '/api/action' && req.method === 'POST') {
       const { path: p, action } = await readBody(req);
-      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!p || !ALLOWED_ROOTS().includes(p)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       if (!fs.existsSync(p)) return send(res, 400, { ok: false, message: '路径不存在' });
       if (action === 'launch') return send(res, 200, await launch(p));
       if (action === 'reveal') return send(res, 200, await reveal(p));
       if (action === 'stop') return send(res, 200, await stop(p));
-      return send(res, 400, { ok: false, message: '未知动作' });
+      return send(res, 400, { ok: false, message: '不支持的操作' });
     }
     if ((url.pathname === '/api/star' || url.pathname === '/api/meta') && req.method === 'POST') {
       const body = await readBody(req);
-      if (!body.path || !ALLOWED_ROOTS().includes(body.path)) return send(res, 400, { ok: false, message: '不在受管项目内' });
+      if (!body.path || !ALLOWED_ROOTS().includes(body.path)) return send(res, 400, { ok: false, message: '项目不在看板中' });
       const meta = readJSON(STATE_FILE, {});
       const entry = { ...(meta[body.path] || {}) };
       if (url.pathname === '/api/star') entry.starred = !!body.starred;

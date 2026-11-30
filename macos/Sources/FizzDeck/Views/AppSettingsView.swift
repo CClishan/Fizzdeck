@@ -10,11 +10,6 @@ struct AppSettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FizzSheetHeader(title: FizzL10n.text("设置", "Settings")) { dismissWindow() }
-                .padding(.horizontal, FizzSpacing.page)
-                .padding(.vertical, FizzSpacing.grid)
-            Divider()
-
             settingsBody
 
             Divider()
@@ -26,7 +21,7 @@ struct AppSettingsView: View {
         }
         .frame(width: 720, height: 500)
         .navigationTitle(FizzL10n.text("设置", "Settings"))
-        .background(FizzTheme.page)
+        .background(FizzBackground())
         .preferredColorScheme(appearance.colorScheme)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: page)
     }
@@ -146,7 +141,6 @@ private struct GeneralSettingsPage: View {
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @State private var loginState = LoginItemService.state
     @State private var loginError: String?
-    @State private var notificationPermission: NotificationPermission = .unknown
     @State private var fullDiskAccess = SystemPermissionService.hasFullDiskAccess
 
     var body: some View {
@@ -239,16 +233,9 @@ private struct GeneralSettingsPage: View {
                 }
 
                 SettingsCard {
-                    SettingsPermissionRow(
-                        symbol: "bell",
-                        title: FizzL10n.text("通知", "Notifications"),
-                        detail: FizzL10n.text("显示待处理提醒和失败结果。", "Show reminders and let you know when something fails."),
-                        status: notificationStatusText,
-                        statusColor: notificationStatusColor,
-                        actionTitle: notificationActionTitle
-                    ) {
-                        handleNotificationAction()
-                    }
+                    LocalSessionsPermissionRow()
+                    Divider().padding(.leading, 34)
+                    ProjectNotificationPermissionRow()
 
                     Divider()
                         .padding(.leading, 34)
@@ -318,31 +305,6 @@ private struct GeneralSettingsPage: View {
         }
     }
 
-    private var notificationStatusText: String {
-        switch notificationPermission {
-        case .allowed: FizzL10n.text("已允许", "Allowed")
-        case .denied: FizzL10n.text("已拒绝", "Denied")
-        case .notDetermined: FizzL10n.text("未设置", "Not set")
-        case .unknown: FizzL10n.text("未知", "Unknown")
-        }
-    }
-
-    private var notificationStatusColor: Color {
-        switch notificationPermission {
-        case .allowed: FizzTheme.statusSuccess
-        case .denied: FizzTheme.statusWarning
-        case .notDetermined, .unknown: .secondary
-        }
-    }
-
-    private var notificationActionTitle: String? {
-        switch notificationPermission {
-        case .allowed: nil
-        case .notDetermined: FizzL10n.text("允许", "Allow")
-        case .denied, .unknown: FizzL10n.text("打开设置", "Open Settings")
-        }
-    }
-
     private var fullDiskAccessStatus: String {
         switch fullDiskAccess {
         case true: FizzL10n.text("已授权", "Granted")
@@ -359,20 +321,9 @@ private struct GeneralSettingsPage: View {
         }
     }
 
-    private func handleNotificationAction() {
-        if notificationPermission == .notDetermined {
-            Task {
-                notificationPermission = await SystemPermissionService.requestNotifications()
-            }
-        } else {
-            SystemPermissionService.openNotificationSettings()
-        }
-    }
-
     @MainActor
     private func refreshPermissions() async {
         loginState = LoginItemService.state
-        notificationPermission = await SystemPermissionService.notificationPermission()
         fullDiskAccess = SystemPermissionService.hasFullDiskAccess
     }
 }
@@ -746,14 +697,80 @@ private struct SettingsPermissionRow: View {
 
             Spacer(minLength: FizzSpacing.grid)
 
-            Text(status)
-                .font(FizzTypography.caption)
-                .fizzStatus(statusColor)
+            if !status.isEmpty {
+                Text(status).font(FizzTypography.caption).fizzStatus(statusColor)
+            }
 
             if let actionTitle {
                 FizzActionButton(title: actionTitle, height: .compact, action: action)
             }
         }
+    }
+}
+
+struct LocalSessionsPermissionRow: View {
+    @Environment(RepositoryStore.self) private var store
+
+    var body: some View {
+        SettingsPermissionRow(
+            symbol: "bubble.left.and.bubble.right",
+            title: FizzL10n.text("关联本机 AI 对话", "Link local AI conversations"),
+            detail: FizzL10n.text("读取本机工具记录，找回项目最近的对话。", "Read local tool records to find your projects’ recent conversations."),
+            status: store.localSessionsLinked ? FizzL10n.text("已关联", "Linked") : "",
+            statusColor: FizzTheme.statusSuccess,
+            actionTitle: store.localSessionsLinked ? nil : FizzL10n.text("关联", "Link"),
+            action: store.linkLocalSessions
+        )
+    }
+}
+
+struct ProjectNotificationPermissionRow: View {
+    @State private var permission: NotificationPermission = .unknown
+    @State private var requesting = false
+
+    private var status: String {
+        switch permission {
+        case .allowed: FizzL10n.text("已允许", "Allowed")
+        case .denied: FizzL10n.text("已拒绝", "Denied")
+        case .unknown, .notDetermined: ""
+        }
+    }
+
+    private var actionTitle: String? {
+        switch permission {
+        case .allowed, .unknown: nil
+        case .notDetermined: FizzL10n.text("允许", "Allow")
+        case .denied: FizzL10n.text("系统设置", "System Settings")
+        }
+    }
+
+    var body: some View {
+        SettingsPermissionRow(
+            symbol: "bell", title: FizzL10n.text("项目通知", "Project notifications"),
+            detail: FizzL10n.text("测试失败等项目动态可显示为系统通知。", "Show system notifications for events such as failed tests."),
+            status: status, statusColor: permission == .allowed ? FizzTheme.statusSuccess : FizzTheme.statusWarning,
+            actionTitle: actionTitle
+        ) {
+            if permission == .denied {
+                SystemPermissionService.openNotificationSettings()
+            } else if permission == .notDetermined, !requesting {
+                requesting = true
+                Task {
+                    permission = await SystemPermissionService.requestNotifications()
+                    requesting = false
+                }
+            }
+        }
+        .disabled(requesting)
+        .task { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refresh() }
+        }
+    }
+
+    private func refresh() async {
+        guard !requesting else { return }
+        permission = await SystemPermissionService.notificationPermission()
     }
 }
 
@@ -946,9 +963,9 @@ private struct AIAndMarksSettingsPage: View {
             HStack(spacing: FizzSpacing.grid) {
                 SettingsIcon(symbol: "sparkles")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(FizzL10n.text("启用 AI 智能总结（实验性 · 默认关闭）", "AI summaries (experimental)"))
+                    Text(FizzL10n.text("AI 总结", "AI summaries"))
                         .font(FizzTypography.body(.medium))
-                    Text(FizzL10n.text("用更通俗的语言概括每次对话成果与项目进度；未开启或调用失败时自动使用本地规则摘要。", "Summarize sessions and project progress in plain language. Local summaries are used when AI is off or unavailable."))
+                    Text(FizzL10n.text("实验功能，默认关闭。开启后用 AI 总结对话和项目进度。关闭或失败时使用本地摘要。", "Experimental and off by default. FizzDeck uses AI to summarize sessions and project progress. If AI is off or fails, FizzDeck uses a local summary."))
                         .font(FizzTypography.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -965,7 +982,7 @@ private struct AIAndMarksSettingsPage: View {
                 ))
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .accessibilityLabel(FizzL10n.text("启用 AI 智能总结", "Enable AI summaries"))
+                .accessibilityLabel(FizzL10n.text("AI 总结", "AI summaries"))
             }
 
             Divider()
@@ -974,14 +991,14 @@ private struct AIAndMarksSettingsPage: View {
             HStack(spacing: FizzSpacing.grid) {
                 SettingsIcon(symbol: "eye.slash")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(FizzL10n.text("仅发送最小脱敏字段，绝不上传源码与完整对话", "Only redacted details are sent"))
+                    Text(FizzL10n.text("发送给模型的信息", "Data sent to the model"))
                         .font(FizzTypography.body(.medium))
-                    Text(FizzL10n.text("只包含项目名、文件名、变动计数与脱敏后的一句话意图。", "Includes project and file names, change counts, and a short redacted task description. No source code or full chats."))
+                    Text(FizzL10n.text("只发送项目名、文件名、变更计数和脱敏后的任务说明。不会发送源码或完整对话。", "FizzDeck sends only project and file names, change counts, and a short redacted task description. It sends no source code or full chats."))
                         .font(FizzTypography.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: FizzSpacing.grid)
-                FizzActionButton(title: FizzL10n.text("查看发送示例", "View Example"), height: .compact) {
+                FizzActionButton(title: FizzL10n.text("查看发送示例", "View example"), height: .compact) {
                     showingPromptPreview = true
                 }
             }
@@ -993,7 +1010,7 @@ private struct AIAndMarksSettingsPage: View {
             SettingsPickerRow(
                 symbol: "cpu",
                 title: FizzL10n.text("总结引擎", "Summary provider"),
-                detail: FizzL10n.text("优先推荐使用本机已登录的 Agent CLI，无需额外填写密钥。", "Use a CLI you’re already signed in to. No API key is needed.")
+                detail: FizzL10n.text("可使用已登录的本机 CLI，不用另填 API 密钥。", "Use a CLI you’ve signed in to without entering an API key.")
             ) {
                 Picker("", selection: $providerKind) {
                     ForEach(SummaryProviderKind.allCases) { item in
@@ -1014,7 +1031,7 @@ private struct AIAndMarksSettingsPage: View {
                 SettingsPickerRow(
                     symbol: "terminal",
                     title: FizzL10n.text("CLI 工具", "CLI tool"),
-                    detail: FizzL10n.text("所有汇总都在 ~/.repodeck/llm-workdir 中隔离运行，不会污染项目对话记录。", "Summaries run in ~/.repodeck/llm-workdir, outside your project’s session history.")
+                    detail: FizzL10n.text("CLI 在 ~/.repodeck/llm-workdir 中生成摘要，不会写入项目的对话记录。", "The CLI writes summaries in ~/.repodeck/llm-workdir, outside your project's conversation history.")
                 ) {
                     Picker("", selection: $agentCLI) {
                         ForEach(AgentCLIKind.allCases) { item in
@@ -1158,20 +1175,20 @@ private struct SummaryConsentSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FizzSheetHeader(title: FizzL10n.text("开启 AI 智能总结前确认", "Enable AI summaries?"), onClose: cancel)
+            FizzSheetHeader(title: FizzL10n.text("开启 AI 总结？", "Enable AI summaries?"), onClose: cancel)
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
             Divider()
 
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                Text(FizzL10n.text("开启后，FizzDeck 会调用你选择的模型把对话和改动翻译成更易懂的大白话：", "FizzDeck will use your chosen model to summarize sessions and changes."))
+                Text(FizzL10n.text("FizzDeck 会用你选择的模型总结对话和改动。", "FizzDeck will use your chosen model to summarize sessions and changes."))
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     Label(FizzL10n.text("仅发送项目名、文件名、变更计数和脱敏后的起始意图", "Sends project and file names, change counts, and a redacted task description."), systemImage: "checkmark.circle")
                     Label(FizzL10n.text("绝不发送完整代码、环境变量或完整聊天记录", "Never sends full source code, environment variables, or chat histories."), systemImage: "checkmark.circle")
-                    Label(FizzL10n.text("自动过滤常见密钥与令牌；调用失败会静默回退到本地规则摘要", "Filters common keys and tokens. Uses a local summary if the request fails."), systemImage: "checkmark.circle")
+                    Label(FizzL10n.text("会过滤常见密钥和令牌。请求失败时使用本地摘要。", "FizzDeck filters common keys and tokens. If the request fails, it uses a local summary."), systemImage: "checkmark.circle")
                 }
             }
             .font(FizzTypography.body)
@@ -1184,7 +1201,7 @@ private struct SummaryConsentSheet: View {
                 FizzActionButton(title: FizzL10n.text("暂不开启", "Not Now"), role: .cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
 
-                FizzActionButton(title: FizzL10n.text("我已知晓并开启", "Enable AI Summaries"), prominence: .primary) {
+                FizzActionButton(title: FizzL10n.text("开启 AI 总结", "Enable AI summaries"), prominence: .primary) {
                     onAccept()
                     dismiss()
                 }

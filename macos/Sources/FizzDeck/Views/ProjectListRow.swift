@@ -34,7 +34,7 @@ struct ProjectListRow: View {
             if selected {
                 RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
                     .fill(FizzTheme.selectedFill)
-                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
             }
         }
         .fizzProgressiveRow(highlight: !selected)

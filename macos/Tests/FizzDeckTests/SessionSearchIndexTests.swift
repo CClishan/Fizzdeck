@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import XCTest
 @testable import FizzDeck
 
@@ -146,6 +147,117 @@ final class SessionSearchIndexTests: ChineseInterfaceTestCase {
             query: "拖拽"
         )
         XCTAssertEqual(memHits.map(\.sessionID), ["s-drag"])
+    }
+
+    func testScopeFindsMatchesBelowTheFirstSixtyInBothIndexPathsAndMemory() async throws {
+        let (dir, dbURL) = try makeTempDB(name: "scoped")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = dir.appendingPathComponent("project/./").path
+        let now = Date()
+        func session(_ id: String, age: Double, intent: String, tool: String = "codex", error: Bool = true) -> SessionRecord {
+            SessionRecord(tool: tool, id: id, cwd: path, startedAt: nil, modified: now.addingTimeInterval(-age),
+                          firstUser: intent, endedWithError: error)
+        }
+        let newer = (0..<70).map {
+            session("recent-\($0)", age: Double($0), intent: "登录 scopeword scopeword scopeword scopeword scopeword")
+        }
+        let newestEligible = session("eligible-new", age: 90, intent: "登录 scopeword with some unrelated text")
+        let strongestEligible = session("eligible-old", age: 91, intent: "登录 scopeword scopeword")
+        let otherTool = session("eligible-new", age: 0, intent: "登录 scopeword scopeword", tool: "claude")
+        let withoutError = session("clean", age: 0, intent: "登录 scopeword scopeword", error: false)
+        let projects = [
+            makeProject(path: path, name: "Scoped", sessions: newer + [newestEligible, strongestEligible, otherTool, withoutError]),
+            makeProject(path: dir.appendingPathComponent("other").path, name: "Other", sessions: [strongestEligible]),
+        ]
+        let prefix = PathTools.normalize(path) + "::"
+        let recentKey = prefix + newestEligible.stableID
+        let strongestKey = prefix + strongestEligible.stableID
+        var allowedIDs = Set((0..<1_100).map { prefix + "codex:absent-\($0)" })
+        allowedIDs.formUnion([recentKey, strongestKey, prefix + otherTool.stableID, prefix + withoutError.stableID])
+
+        let index = SessionSearchIndex(databaseURL: dbURL)
+        let committed = await index.rebuild(from: projects)
+        XCTAssertTrue(committed)
+
+        for (query, expected) in [("scopeword", [strongestKey, recentKey]), ("登录", [recentKey, strongestKey])] {
+            let unscoped = await index.search(query: query, toolFilter: "codex", errorOnly: true, limit: 60)
+            XCTAssertEqual(unscoped.count, 60, query)
+            XCTAssertTrue(allowedIDs.isDisjoint(with: unscoped.map(\.id)), query)
+
+            let scoped = await index.search(query: query, toolFilter: "codex", errorOnly: true, limit: 60, allowedIDs: allowedIDs)
+            XCTAssertEqual(scoped.map(\.id), expected, query)
+            let limited = await index.search(query: query, toolFilter: "codex", errorOnly: true, limit: 1, allowedIDs: allowedIDs)
+            XCTAssertEqual(limited.map(\.id), Array(expected.prefix(1)), query)
+
+            let memory = SessionSearchIndex.inMemorySearch(projects: projects, query: query, toolFilter: "codex",
+                                                           errorOnly: true, limit: 1, allowedIDs: allowedIDs)
+            XCTAssertEqual(memory.map(\.id), [recentKey], query)
+        }
+
+        let emptyScope = await index.search(query: "scopeword", allowedIDs: [])
+        XCTAssertTrue(emptyScope.isEmpty)
+        XCTAssertTrue(SessionSearchIndex.inMemorySearch(projects: projects, query: "scopeword", allowedIDs: []).isEmpty)
+    }
+
+    func testCancelledSearchesReturnNoHitsAndCancelledRebuildKeepsCommittedIndex() async throws {
+        let (dir, dbURL) = try makeTempDB(name: "cancelled")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let session = SessionRecord(tool: "codex", id: "committed", cwd: dir.path, startedAt: nil, modified: Date(),
+                                    firstUser: "preserve previous index")
+        let projects = [makeProject(path: dir.path, name: "Project", sessions: [session])]
+        let index = SessionSearchIndex(databaseURL: dbURL)
+        let initialCommit = await index.rebuild(from: projects)
+        XCTAssertTrue(initialCommit)
+
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let rebuilt = await index.rebuild(from: [])
+            let indexed = await index.search(query: "preserve")
+            let memory = SessionSearchIndex.inMemorySearch(projects: projects, query: "preserve")
+            return (rebuilt, indexed, memory)
+        }
+        let (rebuilt, indexed, memory) = await cancelled.value
+        XCTAssertFalse(rebuilt)
+        XCTAssertTrue(indexed.isEmpty)
+        XCTAssertTrue(memory.isEmpty)
+
+        let unchanged = await index.search(query: "preserve")
+        XCTAssertEqual(unchanged.map(\.sessionID), [session.id])
+    }
+
+    @MainActor
+    func testStoreSearchesCurrentSnapshotWhileReplacingAReadyIndex() async throws {
+        let (dir, dbURL) = try makeTempDB(name: "store-refresh")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = RepositoryStore(marksFile: dir.appendingPathComponent("marks.json"),
+                                    sessionSearchIndex: SessionSearchIndex(databaseURL: dbURL))
+        let key = PathTools.normalize(dir.path) + "::codex:same-id"
+
+        func replaceSnapshot(_ title: String) -> XCTestExpectation {
+            let record = SessionRecord(tool: "codex", id: "same-id", cwd: dir.path, startedAt: nil, modified: Date(), firstUser: title)
+            store.projects = [makeProject(path: dir.path, name: "Project", sessions: [record])]
+            store.scheduleSessionSearchRebuild()
+            XCTAssertFalse(store.hasIndexedSessionSearch)
+            let ready = expectation(description: "Index committed: \(title)")
+            withObservationTracking { _ = store.hasIndexedSessionSearch } onChange: { ready.fulfill() }
+            return ready
+        }
+
+        let first = replaceSnapshot("original text")
+        let firstState = await XCTWaiter.fulfillment(of: [first], timeout: 5)
+        XCTAssertEqual(firstState, .completed)
+        XCTAssertTrue(store.hasIndexedSessionSearch)
+
+        let next = replaceSnapshot("replacement text")
+        let cold = await store.searchSessions(query: "replacement", limit: 60, allowedIDs: [key])
+        XCTAssertEqual(cold.map(\.id), [key])
+        let nextState = await XCTWaiter.fulfillment(of: [next], timeout: 5)
+        XCTAssertEqual(nextState, .completed)
+        XCTAssertTrue(store.hasIndexedSessionSearch)
+        let warm = await store.searchSessions(query: "replacement", limit: 60, allowedIDs: [key])
+        XCTAssertEqual(warm, cold)
+        let stale = await store.searchSessions(query: "original", allowedIDs: [key])
+        XCTAssertTrue(stale.isEmpty)
     }
 
     func testFindsSessionsByTouchedFilePathWithBoundaryMatchingAndMemoryFallback() async throws {

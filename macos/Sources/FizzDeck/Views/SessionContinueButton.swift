@@ -173,7 +173,7 @@ struct SessionContinueButton: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
         }
     }
 

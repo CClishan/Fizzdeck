@@ -65,6 +65,8 @@ final class RepositoryStore {
     var query = ""
     var phase: Phase = .idle
     var isFirstRunPresented = false
+    private(set) var isInitialDiscovery = false
+    private(set) var localSessionsLinked = true
     var isEnriching = false
     var pendingSizeCount = 0
     var scannedAt: Date?
@@ -116,18 +118,22 @@ final class RepositoryStore {
     private var isRefreshingSessions = false
     private var refreshSessionsAfterScan = false
     private var scheduledSessionRefresh: Task<Void, Never>?
+    private let sessionSearchIndex: SessionSearchIndex
     private var sessionSearchRebuildTask: Task<Void, Never>?
+    @ObservationIgnored private var sessionSearchGeneration: UInt = 0
     private(set) var hasIndexedSessionSearch = false
     private var didPrepare = false
     private var previousActiveAISessionIDs: Set<String> = []
     private var hasSeededActiveAISessions = false
     private var lastSessionFinishToastByProject: [String: Date] = [:]
 
-    init(preferences: UserDefaults = .standard, marksFile: URL = AppPaths.marksFile, quietFetchAttempts: QuietGitFetch.AttemptWindow = .shared,
+    init(preferences: UserDefaults = .standard, marksFile: URL = AppPaths.marksFile,
+         sessionSearchIndex: SessionSearchIndex = .shared, quietFetchAttempts: QuietGitFetch.AttemptWindow = .shared,
          quietFetchNow: @escaping () -> Date = Date.init,
          checkRemote: @escaping @Sendable (URL) async -> QuietGitFetch.Result? = { await QuietGitFetch.check(in: $0) }) {
         self.preferences = preferences
         self.marksFile = marksFile
+        self.sessionSearchIndex = sessionSearchIndex
         self.marks = MarkStore.load(from: marksFile)
         self.quietFetchAttempts = quietFetchAttempts
         self.quietFetchNow = quietFetchNow
@@ -174,18 +180,23 @@ final class RepositoryStore {
         projects.filter { $0.port == .running }.count
     }
 
+    var isLoadingLocalSessions: Bool {
+        localSessionsLinked && (isRefreshingSessions || projects.contains { $0.sessionLoadState == .loading })
+    }
+
     func prepare() async {
         guard !didPrepare else { return }
         didPrepare = true
-        metadata = MetaStore.load()
-        roots = RootStore.load()
-
-        if OnboardingStore.isNeeded {
+        isInitialDiscovery = OnboardingStore.isNeeded
+        localSessionsLinked = OnboardingStore.localSessionsLinked(preferences: preferences, firstRun: isInitialDiscovery)
+        if isInitialDiscovery {
+            preferences.set(localSessionsLinked, forKey: OnboardingStore.localSessionsKey)
             isFirstRunPresented = true
             phase = .ready
-            startWorkspaceWatcher()
             return
         }
+        metadata = MetaStore.load()
+        roots = RootStore.load()
 
         let cached = ScanCacheStore.load(for: roots, meta: metadata)
         if !cached.isEmpty {
@@ -199,36 +210,36 @@ final class RepositoryStore {
     }
 
     func presentFirstRunScan() {
+        guard !isFirstRunPresented else { return }
         isCommandPalettePresented = false
         isFolderManagerPresented = false
         isFirstRunPresented = true
     }
 
-    func completeFirstRun(selectedPaths: [String], skipped: Bool) async {
-        let existing = Set(RootStore.load())
-        var nextRoots = RootStore.load()
-        for rawPath in selectedPaths {
-            let path = PathTools.normalize(rawPath)
-            guard FileTools.isDirectory(URL(fileURLWithPath: path)),
-                  !existing.contains(path),
-                  !nextRoots.contains(path)
-            else { continue }
-            nextRoots.append(path)
+    func finishDiscovery() {
+        if isInitialDiscovery {
+            preferences.set(true, forKey: CopyModePreferences.onboardingSeenKey)
+            openDashboard()
         }
-
-        try? RootStore.save(nextRoots)
-        try? OnboardingStore.markCompleted(skipped: skipped)
-        roots = nextRoots
+        isInitialDiscovery = false
         isFirstRunPresented = false
+    }
 
-        if !nextRoots.isEmpty {
-            await scan()
-            startWorkspaceWatcher()
-            await requestNotificationsIfNeeded()
-        } else {
-            projects = []
-            phase = .ready
-        }
+    func skipDiscovery() throws {
+        if isInitialDiscovery { try OnboardingStore.markCompleted(skipped: true) }
+        finishDiscovery()
+    }
+
+    func linkLocalSessions() {
+        guard !localSessionsLinked else { return }
+        preferences.set(true, forKey: OnboardingStore.localSessionsKey)
+        localSessionsLinked = true
+        workspaceWatcher?.stop()
+        workspaceWatcher = nil
+        guard !projects.isEmpty else { return }
+        for index in projects.indices { projects[index].sessionLoadState = .loading }
+        startWorkspaceWatcher()
+        Task { await refreshSessions() }
     }
 
     func scan() async {
@@ -243,6 +254,7 @@ final class RepositoryStore {
         self.roots = roots
         guard !roots.isEmpty else {
             projects = []
+            if hasIndexedSessionSearch || sessionSearchRebuildTask != nil { scheduleSessionSearchRebuild() }
             scannedAt = Date()
             syncFocusedChecks()
             scanDuration = 0
@@ -254,9 +266,10 @@ final class RepositoryStore {
         phase = .scanning
         let started = Date()
         let metadata = metadata
+        let includeLocalSessions = localSessionsLinked
 
         // Stage 1: instant local manifest scan (or preserve cached metrics while refreshing)
-        let fast = await RepositoryScanner.scanFast(paths: roots, meta: metadata)
+        let fast = await RepositoryScanner.scanFast(paths: roots, meta: metadata, includeLocalSessions: includeLocalSessions)
         let existingByPath = Dictionary(
             projects.map { ($0.path, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -290,20 +303,9 @@ final class RepositoryStore {
         isEnriching = true
 
         // Stage 2: Git + incremental SessionIndex + ports (single batch update)
-        let enriched = await RepositoryScanner.enrichGitAndSessions(projects: projects, meta: metadata)
-        let preservedSizes = Dictionary(
-            projects.map { ($0.path, ($0.size, $0.cleanup, $0.sizeLoadState)) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        projects = enriched.map { item in
-            var item = item
-            if let old = preservedSizes[item.path], old.2 == .ready {
-                item.size = old.0
-                item.cleanup = old.1
-                item.sizeLoadState = .ready
-            }
-            return item
-        }
+        let enriched = await RepositoryScanner.enrichGitAndSessions(projects: projects, meta: metadata, includeLocalSessions: includeLocalSessions)
+        mergeEnrichment(enriched, includesSessions: includeLocalSessions)
+        projects.sort { ($0.recent ?? .distantPast) > ($1.recent ?? .distantPast) }
         scannedAt = Date()
         scanDuration = Date().timeIntervalSince(started)
         pruneRemotes(for: projects)
@@ -325,8 +327,9 @@ final class RepositoryStore {
         reloadMarks()
 
         let started = Date()
-        let fast = await RepositoryScanner.scanFast(paths: paths, meta: metadata)
-        let enriched = await RepositoryScanner.enrichGitAndSessions(projects: fast, meta: metadata)
+        let includeLocalSessions = localSessionsLinked
+        let fast = await RepositoryScanner.scanFast(paths: paths, meta: metadata, includeLocalSessions: includeLocalSessions)
+        let enriched = await RepositoryScanner.enrichGitAndSessions(projects: fast, meta: metadata, includeLocalSessions: includeLocalSessions)
         let replacements = Dictionary(
             enriched.map { ($0.path, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -336,6 +339,11 @@ final class RepositoryStore {
             next.sizeLoadState = .loading
             next.size = existing.size
             next.cleanup = existing.cleanup
+            if !includeLocalSessions, localSessionsLinked {
+                next.sessions = existing.sessions
+                next.sessionLoadState = existing.sessionLoadState
+                next.detectedTools = existing.detectedTools
+            }
             return next
         }
         scanDuration = Date().timeIntervalSince(started)
@@ -357,63 +365,68 @@ final class RepositoryStore {
         isFolderManagerPresented = true
     }
 
-    func chooseFolderForScan() -> URL? {
+    func chooseFoldersForScan(allowMultiple: Bool = false) -> [URL] {
         let panel = NSOpenPanel()
         panel.title = FizzL10n.text("添加项目文件夹", "Add Project Folders")
-        panel.message = FizzL10n.text("选择父文件夹后，自动查找其中的项目。", "Choose a parent folder to find its projects.")
-        panel.prompt = FizzL10n.text("扫描", "Scan")
+        panel.message = FizzL10n.text("选择要查找项目的位置。", "Choose where to look for projects.")
+        panel.prompt = FizzL10n.text("选择", "Choose")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = allowMultiple
         panel.canCreateDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        return URL(fileURLWithPath: PathTools.normalize(url.path), isDirectory: true)
+        guard panel.runModal() == .OK else { return [] }
+        return panel.urls
     }
 
     @discardableResult
-    func addProjects(paths: [String]) async -> Int {
-        var roots = RootStore.load()
-        var existing = Set(roots)
-        var addedPaths: [String] = []
-
-        for rawPath in paths {
-            let path = PathTools.normalize(rawPath)
-            guard FileTools.isDirectory(URL(fileURLWithPath: path)),
-                  existing.insert(path).inserted
-            else { continue }
-            roots.append(path)
-            addedPaths.append(path)
+    func addProjects(paths: [String]) async throws -> [String] {
+        let addedPaths = try RootStore.adding(paths)
+        guard !addedPaths.isEmpty else { return [] }
+        roots = RootStore.load()
+        let includeLocalSessions = localSessionsLinked
+        let fast = await RepositoryScanner.scanFast(paths: addedPaths, meta: metadata, includeLocalSessions: false)
+        let existing = Set(projects.map(\.path))
+        let added = fast.filter { !existing.contains($0.path) }.map { project in
+            var project = project
+            if includeLocalSessions { project.sessionLoadState = .loading }
+            return project
         }
+        projects.append(contentsOf: added)
+        phase = .ready
+        isEnriching = true
+        startWorkspaceWatcher()
 
-        if !addedPaths.isEmpty {
-            let hadProjectsBefore = !projects.isEmpty
-            try? RootStore.save(roots)
-            try? OnboardingStore.markCompleted(skipped: false)
-            self.roots = roots
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let enriched = await RepositoryScanner.enrichGitAndSessions(projects: added, meta: metadata, includeLocalSessions: includeLocalSessions)
+            mergeEnrichment(enriched, includesSessions: includeLocalSessions)
+            scannedAt = Date()
+            syncFocusedChecks()
+            ScanCacheStore.save(projects)
+            startSizeEnrichment(for: projects.filter { $0.sizeLoadState != .ready }.map(\.path))
+            startCommitActivityRefresh(for: projects)
+            scheduleSessionSearchRebuild()
+        }
+        return addedPaths
+    }
 
-            let fast = await RepositoryScanner.scanFast(paths: addedPaths, meta: metadata)
-            projects.append(contentsOf: fast)
-            phase = .ready
-            isEnriching = true
-
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                let enriched = await RepositoryScanner.enrichGitAndSessions(projects: fast, meta: metadata)
-                let map = Dictionary(
-                    enriched.map { ($0.path, $0) },
-                    uniquingKeysWith: { first, _ in first }
-                )
-                projects = projects.map { map[$0.path] ?? $0 }
-                scannedAt = Date()
-                syncFocusedChecks()
-                ScanCacheStore.save(projects)
-                startSizeEnrichment(for: addedPaths)
-                if !hadProjectsBefore {
-                    await requestNotificationsIfNeeded()
-                }
+    private func mergeEnrichment(_ enriched: [RepoProject], includesSessions: Bool) {
+        let updates = Dictionary(uniqueKeysWithValues: enriched.map { ($0.path, $0) })
+        projects = projects.map { current in
+            guard var update = updates[current.path] else { return current }
+            if current.sizeLoadState == .ready {
+                update.size = current.size
+                update.cleanup = current.cleanup
+                update.sizeLoadState = .ready
             }
+            if !includesSessions {
+                update.sessions = current.sessions
+                update.sessionLoadState = current.sessionLoadState
+                if localSessionsLinked { update.detectedTools = current.detectedTools }
+                update.recent = [update.recent, current.sessions.lastSessionAt].compactMap { $0 }.max()
+            }
+            return update
         }
-        return addedPaths.count
     }
 
     func dismissFolderManager() {
@@ -426,6 +439,7 @@ final class RepositoryStore {
         try? RootStore.save(roots)
         self.roots = roots
         projects.removeAll { $0.path == project.path }
+        scheduleSessionSearchRebuild()
         forgetDoctorReport(project.path)
         syncFocusedChecks()
         ScanCacheStore.save(projects)
@@ -494,13 +508,6 @@ final class RepositoryStore {
         }
     }
 
-    private func requestNotificationsIfNeeded() async {
-        let status = await SystemPermissionService.notificationPermission()
-        if status == .notDetermined {
-            _ = await SystemPermissionService.requestNotifications()
-        }
-    }
-
     func removeProject(
         _ project: RepoProject,
         mode: ProjectRemovalMode,
@@ -527,6 +534,7 @@ final class RepositoryStore {
         try? MetaStore.save(metadata)
 
         projects.removeAll { $0.path == project.path }
+        scheduleSessionSearchRebuild()
         forgetDoctorReport(project.path)
         syncFocusedChecks()
         remotes.removeValue(forKey: project.path)
@@ -929,7 +937,7 @@ final class RepositoryStore {
     }
 
     func refreshSessions() async {
-        guard !projects.isEmpty else { return }
+        guard localSessionsLinked, !projects.isEmpty else { return }
         if phase == .scanning || isRefreshingSessions {
             refreshSessionsAfterScan = true
             scheduleDeferredSessionRefresh()
@@ -938,17 +946,20 @@ final class RepositoryStore {
         isRefreshingSessions = true
         defer { isRefreshingSessions = false }
 
-        let index = await Task.detached(priority: .utility) {
-            SessionIndex.build()
+        let paths = projects.map(\.path)
+        let summaries = await Task.detached(priority: .utility) {
+            SessionIndex.summaries(for: paths, in: SessionIndex.build())
         }.value
         guard !Task.isCancelled else { return }
+        guard phase != .scanning, Set(paths) == Set(projects.map(\.path)) else {
+            refreshSessionsAfterScan = true
+            scheduleDeferredSessionRefresh()
+            return
+        }
 
         var updated = projects
         for position in updated.indices {
-            let sessions = SessionIndex.summary(
-                for: URL(fileURLWithPath: updated[position].path),
-                in: index
-            )
+            let sessions = summaries[updated[position].path] ?? .empty
             var tools = updated[position].detectedTools
             for rawTool in sessions.detected {
                 if let detected = DetectedTool(rawValue: rawTool), !tools.contains(detected) {
@@ -969,15 +980,17 @@ final class RepositoryStore {
     }
 
     func scheduleSessionSearchRebuild() {
+        guard localSessionsLinked else { return }
+        sessionSearchGeneration &+= 1
+        hasIndexedSessionSearch = false
         let snapshot = projects
         let headlines = SummaryEngine.shared.sessionSummaries.mapValues(\.headline)
         sessionSearchRebuildTask?.cancel()
-        sessionSearchRebuildTask = Task(priority: .utility) { @MainActor [weak self] in
-            await Task.detached(priority: .utility) {
-                await SessionSearchIndex.shared.rebuild(from: snapshot, aiHeadlines: headlines)
-            }.value
+        sessionSearchRebuildTask = Task(priority: .utility) { @MainActor [weak self, sessionSearchIndex] in
+            let ready = await sessionSearchIndex.rebuild(from: snapshot, aiHeadlines: headlines)
             guard !Task.isCancelled else { return }
-            self?.hasIndexedSessionSearch = true
+            self?.sessionSearchRebuildTask = nil
+            self?.hasIndexedSessionSearch = ready
         }
     }
 
@@ -985,28 +998,42 @@ final class RepositoryStore {
         query: String,
         toolFilter: String? = nil,
         errorOnly: Bool = false,
-        limit: Int = 40
+        limit: Int = 40,
+        allowedIDs: Set<String>? = nil
     ) async -> [SessionSearchResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-        if hasIndexedSessionSearch {
-            return await SessionSearchIndex.shared.search(
+        guard localSessionsLinked, !trimmed.isEmpty, allowedIDs?.isEmpty != true, !Task.isCancelled else { return [] }
+        while hasIndexedSessionSearch {
+            let generation = sessionSearchGeneration
+            let results = await sessionSearchIndex.search(
                 query: trimmed,
                 toolFilter: toolFilter,
                 errorOnly: errorOnly,
-                limit: limit
+                limit: limit,
+                allowedIDs: allowedIDs
             )
+            guard !Task.isCancelled else { return [] }
+            if generation == sessionSearchGeneration { return results }
         }
-        scheduleSessionSearchRebuild()
-        let headlines = SummaryEngine.shared.sessionSummaries.mapValues(\.headline)
-        return SessionSearchIndex.inMemorySearch(
-            projects: projects,
-            query: trimmed,
-            aiHeadlines: headlines,
-            toolFilter: toolFilter,
-            errorOnly: errorOnly,
-            limit: limit
-        )
+        if sessionSearchRebuildTask == nil { scheduleSessionSearchRebuild() }
+        let snapshot = projects
+        let summaries = SummaryEngine.shared.sessionSummaries
+        return await withTaskGroup(of: [SessionSearchResult].self) { group in
+            group.addTask {
+                guard !Task.isCancelled else { return [] }
+                return SessionSearchIndex.inMemorySearch(
+                    projects: snapshot,
+                    query: trimmed,
+                    aiHeadlines: summaries.mapValues(\.headline),
+                    toolFilter: toolFilter,
+                    errorOnly: errorOnly,
+                    limit: limit,
+                    allowedIDs: allowedIDs
+                )
+            }
+            let results = await group.next() ?? []
+            return Task.isCancelled ? [] : results
+        }
     }
 
     func relatedSessions(
@@ -1015,7 +1042,7 @@ final class RepositoryStore {
         limit: Int = 30
     ) async -> [SessionSearchResult] {
         if hasIndexedSessionSearch {
-            let indexed = await SessionSearchIndex.shared.sessions(
+            let indexed = await sessionSearchIndex.sessions(
                 touchingFile: file,
                 projectPath: project.path,
                 limit: limit
@@ -1025,7 +1052,7 @@ final class RepositoryStore {
             }
         }
 
-        scheduleSessionSearchRebuild()
+        if sessionSearchRebuildTask == nil { scheduleSessionSearchRebuild() }
         let headlines = SummaryEngine.shared.sessionSummaries.mapValues(\.headline)
         return SessionSearchIndex.inMemorySessions(
             touchingFile: file,
@@ -1231,6 +1258,7 @@ final class RepositoryStore {
     }
 
     func refreshActiveAISessions() async {
+        guard localSessionsLinked else { return }
         let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
         var recentSessions: [SessionRecord] = []
         var contextBySessionID: [String: (project: RepoProject, session: SessionRecord)] = [:]
@@ -1370,8 +1398,11 @@ final class RepositoryStore {
     }
 
     private func startWorkspaceWatcher() {
-        guard workspaceWatcher == nil else { return }
-        let watcher = WorkspaceWatcher(onActivation: { [weak self] in self?.syncFocusedChecks() }) { [weak self] change in
+        guard workspaceWatcher == nil, !projects.isEmpty else { return }
+        let watcher = WorkspaceWatcher(
+            sessionRoots: localSessionsLinked ? WorkspaceWatchPaths.sessionRoots : [],
+            onActivation: { [weak self] in self?.syncFocusedChecks() }
+        ) { [weak self] change in
             guard let self else { return }
             switch change {
             case .manifest(let path):

@@ -7,6 +7,7 @@ struct RecapWorkspaceView: View {
         let range: WeeklyRecapRange
         let scannedAt: Date?
         let sessionRevision: UInt
+        let linked: Bool
     }
 
     @Environment(\.openSettings) private var openSettings
@@ -17,6 +18,7 @@ struct RecapWorkspaceView: View {
     @State private var snapshot: (recap: WeeklyRecap, byTool: [CostSegment], byProject: [CostSegment])?
     @State private var chartMetric: WeeklyRecapMetric = .agentTime
     @State private var hiddenProjects = Set<String>()
+    @State private var selectedProject: String?
     @State private var share: WeeklyRecapShareData?
     @State private var showConsent = false
     @State private var consentFor: SummaryProviderKind?
@@ -30,13 +32,24 @@ struct RecapWorkspaceView: View {
             let width = max(0, viewport.size.width - 2 * FizzSpacing.page)
             let wide = width >= 880
             ScrollView {
-                VStack(alignment: .leading, spacing: FizzSpacing.section) {
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     FizzPageHeader(title: FizzL10n.text("跨 Agent 复盘", "Agent Recap"), subtitle: periodSubtitle) {
-                        if wide { periodPicker }
-                        shareActions
+                        if store.localSessionsLinked {
+                            if wide { periodPicker }
+                            shareActions
+                        }
                     }
-                    if !wide { periodPicker }
-                    if let recap {
+                    if !wide && store.localSessionsLinked { periodPicker }
+                    if !store.localSessionsLinked {
+                        ContentUnavailableView {
+                            Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), systemImage: "bubble.left.and.bubble.right")
+                        } description: {
+                            Text(FizzL10n.text("关联后，可按项目查看对话、用量和费用。", "Link local tool records to see conversations, usage, and costs by project."))
+                        } actions: {
+                            FizzActionButton(title: FizzL10n.text("关联本机对话", "Link local conversations"), prominence: .primary, action: store.linkLocalSessions)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 280)
+                    } else if let recap, !recap.analysis.sessions.isEmpty || !store.isLoadingLocalSessions {
                         dashboard(recap, wide: wide)
                     } else {
                         ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
@@ -58,7 +71,11 @@ struct RecapWorkspaceView: View {
         .onChange(of: aiEnabled && summaryConsent) { if !aiEnabled || !summaryConsent { resetPolish() } }
         .onChange(of: providerKind) { resetPolish() }
         .onChange(of: FizzL10n.isEnglish) { resetPolish() }
-        .task(id: Refresh(range: range, scannedAt: store.scannedAt, sessionRevision: store.sessionIndexRevision)) {
+        .onChange(of: selectedProject) { _, selection in
+            if let selection { hiddenProjects.remove(selection) }
+        }
+        .task(id: Refresh(range: range, scannedAt: store.scannedAt, sessionRevision: store.sessionIndexRevision, linked: store.localSessionsLinked)) {
+            guard store.localSessionsLinked else { snapshot = nil; return }
             let selected = range
             let task = Task.detached(priority: .userInitiated) { [projects = store.projects] in
                 let recap = WeeklyRecapService.build(projects: projects, range: selected)
@@ -71,6 +88,10 @@ struct RecapWorkspaceView: View {
             let result = await task.value
             if !Task.isCancelled, range == selected {
                 if snapshot != nil { resetPolish() }
+                let ids = Set(result.0.analysis.projects.map(\.id))
+                hiddenProjects.formIntersection(ids)
+                if let selectedProject, !ids.contains(selectedProject) { self.selectedProject = nil }
+                if snapshot == nil, result.0.analysis.totals.value(chartMetric) == nil { chartMetric = .sessions }
                 snapshot = result
             }
         }
@@ -92,6 +113,7 @@ struct RecapWorkspaceView: View {
                 guard range != selected else { return }
                 resetPolish()
                 snapshot = nil
+                selectedProject = nil
                 range = selected
             }
         ), keyboardNavigation: true) { item, _ in
@@ -122,18 +144,7 @@ struct RecapWorkspaceView: View {
 
     @ViewBuilder private func dashboard(_ recap: WeeklyRecap, wide: Bool) -> some View {
         let analysis = recap.analysis
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: FizzSpacing.grid), count: wide ? 4 : 2),
-                  spacing: FizzSpacing.grid) {
-            ForEach(WeeklyRecapMetric.allCases, id: \.self) { metric in
-                FizzHeroMetricCard(
-                    title: metric.title,
-                    value: metric.label(analysis.totals.value(metric)),
-                    subtitle: analysis.totals.detail(metric),
-                    change: analysis.trend(metric).change,
-                    samples: analysis.samples(metric)
-                )
-            }
-        }
+        RecapMetricBand(analysis: analysis, range: range, wide: wide)
 
         if analysis.sessions.isEmpty {
             Panel(title: FizzL10n.text("这个周期没有对话", "No sessions in this period"), symbol: "bubble.left.and.bubble.right") {
@@ -142,15 +153,14 @@ struct RecapWorkspaceView: View {
                     .foregroundStyle(.secondary)
             }
         } else {
+            WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects, selectedProject: $selectedProject)
+            WeeklyRecapDetails(analysis: analysis, selectedProject: $selectedProject)
             let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
                               : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
             layout {
-                WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects)
-                    .frame(maxWidth: .infinity)
                 WeeklyRecapRhythmPanel(analysis: analysis)
-                    .frame(width: wide ? 290 : nil)
+                WeeklyRecapToolsPanel(analysis: analysis)
             }
-            WeeklyRecapDetails(analysis: analysis, sideBySide: wide)
         }
         if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
         if recap.hasActivity { polishControls }

@@ -52,6 +52,7 @@ struct TextWithHint: Equatable, Sendable {
 
 enum FizzCopy {
     static var conversationsNavTitle: String { FizzL10n.text("对话", "Conversations") }
+    static var openInspectorHint: String { FizzL10n.text("打开右侧详情", "Opens details on the right") }
     static var runningServicesTag: String { FizzL10n.text("服务", "Services") }
     static let runningAITag = "AI"
 
@@ -143,14 +144,14 @@ enum FizzCopy {
 
     static func portOccupied(_ mode: CopyMode) -> TextWithHint {
         TextWithHint(
-            text: mode == .plain ? FizzL10n.text("有别的程序占了这个位置，项目开不起来", "Another app is using this port") : FizzL10n.text("端口被占用", "Port in use"),
+            text: mode == .plain ? FizzL10n.text("其他程序占用了这个端口", "Another app is using this port") : FizzL10n.text("端口被占用", "Port in use"),
             proHint: mode == .plain ? FizzL10n.text("专业术语：端口被占用", "Port conflict") : nil
         )
     }
 
     static func missingDependencies(_ mode: CopyMode) -> TextWithHint {
         TextWithHint(
-            text: mode == .plain ? FizzL10n.text("项目需要的零件还没装", "Install the project’s dependencies") : FizzL10n.text("node_modules 未安装", "Missing node_modules"),
+            text: mode == .plain ? FizzL10n.text("项目依赖未安装", "Project dependencies are missing") : FizzL10n.text("node_modules 未安装", "Missing node_modules"),
             proHint: mode == .plain ? FizzL10n.text("专业术语：缺少依赖（node_modules 未安装）", "Missing dependencies (node_modules)") : nil
         )
     }
@@ -202,7 +203,7 @@ enum FizzCopy {
     }
 
     static func allClearTitle(_ mode: CopyMode) -> String {
-        mode == .plain ? FizzL10n.text("都挺好的。要接着做哪个？", "All clear. What’s next?") : FizzL10n.text("一切就绪", "All clear")
+        FizzL10n.text("没有待处理的项目", "No projects need attention")
     }
 
     static func weeklyOutputLabel(_ mode: CopyMode) -> String {

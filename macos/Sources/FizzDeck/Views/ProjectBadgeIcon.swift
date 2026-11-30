@@ -139,7 +139,7 @@ struct ProjectBadgeIcon: View {
                     .fill(FizzTheme.elevatedFill)
 
                 RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
-                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
             }
 
             glyph

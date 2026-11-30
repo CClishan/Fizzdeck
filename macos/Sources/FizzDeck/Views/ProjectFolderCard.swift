@@ -13,10 +13,13 @@ struct ProjectFolderCard: View {
     @State private var hovering = false
     @State private var pressed = false
 
+    private let radius: CGFloat = 20
+    private let inset: CGFloat = 10
+
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.row) {
             if showsCoverPreview {
-                LibraryCoverPreview(project: project)
+                LibraryCoverPreview(project: project, radius: radius - inset)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
 
@@ -90,31 +93,24 @@ struct ProjectFolderCard: View {
             }
             .lineLimit(1)
         }
-        .padding(FizzSpacing.card)
+        .padding(inset)
         .frame(
             maxWidth: .infinity,
             minHeight: showsCoverPreview ? 188 : 122,
             maxHeight: .infinity,
             alignment: .topLeading
         )
-        .background(selected ? FizzTheme.selectedFill : FizzTheme.cardFill,
-                    in: RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous))
+        .background(selected ? FizzTheme.selectedFill : hovering ? FizzTheme.elevatedFill : FizzTheme.cardFill,
+                    in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
-                .strokeBorder(
-                    focused
-                        ? FizzTheme.accent
-                        : selected
-                            ? Color.primary.opacity(0.35)
-                            : FizzTheme.stroke,
-                    lineWidth: (focused || selected) ? 1.5 : 1
-                )
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(focused ? FizzTheme.focusStroke : FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                .allowsHitTesting(false)
         }
-        .fizzAdaptiveShadow(hovering ? .raised : .subtle)
         .scaleEffect(pressed ? 0.988 : 1)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: pressed)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: showsCoverPreview)
-        .contentShape(RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onTapGesture {
             if selecting {
                 toggleSelection()
@@ -180,9 +176,10 @@ struct ProjectFolderCard: View {
 
 private struct LibraryCoverPreview: View {
     let project: RepoProject
+    let radius: CGFloat
 
     var body: some View {
-        let outline = RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
+        let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
         Rectangle()
             .fill(FizzTheme.recessedFill)
             .frame(height: 64)
@@ -194,7 +191,7 @@ private struct LibraryCoverPreview: View {
                 }
             }
             .clipShape(outline)
-            .overlay { outline.strokeBorder(FizzTheme.stroke, lineWidth: 1) }
+            .fizzOutline(radius: radius)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -248,10 +245,7 @@ private struct LibraryCoverMiniThumbnail: View {
         .frame(width: 46, height: 28)
         .background(FizzTheme.recessedFill)
         .clipShape(RoundedRectangle(cornerRadius: FizzRadius.micro, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: FizzRadius.micro, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
-        }
+        .fizzOutline(radius: FizzRadius.micro)
     }
 }
 

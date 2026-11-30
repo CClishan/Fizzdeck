@@ -42,6 +42,7 @@ struct SessionSearchDocument: Sendable, Equatable {
     init(
         project: RepoProject,
         session: SessionRecord,
+        docKey: String? = nil,
         aiSummaryHeadline: String? = nil
     ) {
         let intentRaw = session.primaryIntent ?? ""
@@ -55,7 +56,7 @@ struct SessionSearchDocument: Sendable, Equatable {
 
         let toolTitle = HomeDashboardModel.toolTitle(session.tool)
 
-        self.docKey = "\(PathTools.normalize(project.path))::\(session.stableID)"
+        self.docKey = docKey ?? (Self.keyPrefix(for: project) + session.stableID)
         self.projectPath = project.path
         self.projectName = project.displayName
         self.sessionID = session.id
@@ -81,6 +82,10 @@ struct SessionSearchDocument: Sendable, Equatable {
         .lowercased()
         self.modifiedTimestamp = session.modified.timeIntervalSince1970
         self.endedWithError = session.endedWithError
+    }
+
+    fileprivate static func keyPrefix(for project: RepoProject) -> String {
+        PathTools.normalize(project.path) + "::"
     }
 }
 
@@ -113,31 +118,37 @@ actor SessionSearchIndex {
         self.databaseURL = databaseURL
     }
 
+    @discardableResult
     func rebuild(
         from projects: [RepoProject],
         aiHeadlines: [String: String] = [:]
-    ) {
+    ) -> Bool {
         var documents: [SessionSearchDocument] = []
         for project in projects {
-            for session in project.sessions.recentSessions where session.kind == .conversation {
+            guard !Task.isCancelled else { return false }
+            let keyPrefix = SessionSearchDocument.keyPrefix(for: project)
+            for session in project.sessions.recentSessions {
+                guard !Task.isCancelled else { return false }
+                guard session.kind == .conversation else { continue }
                 documents.append(
                     SessionSearchDocument(
                         project: project,
                         session: session,
+                        docKey: keyPrefix + session.stableID,
                         aiSummaryHeadline: aiHeadlines[session.stableID]
                     )
                 )
             }
         }
-        rebuild(documents: documents)
+        return rebuild(documents: documents)
     }
 
-    func rebuild(documents: [SessionSearchDocument]) {
-        guard let db = openDatabase() else { return }
+    @discardableResult
+    func rebuild(documents: [SessionSearchDocument]) -> Bool {
+        guard !Task.isCancelled, let db = openDatabase() else { return false }
         defer { sqlite3_close(db) }
 
-        guard ensureSchema(db: db) else { return }
-        guard exec(db, "BEGIN IMMEDIATE;") else { return }
+        guard ensureSchema(db: db), exec(db, "BEGIN IMMEDIATE;") else { return false }
 
         var committed = false
         defer {
@@ -146,10 +157,8 @@ actor SessionSearchIndex {
             }
         }
 
-        guard exec(db, "DELETE FROM sessions_meta;") else { return }
-        if ftsAvailable {
-            _ = exec(db, "DELETE FROM sessions_fts;")
-        }
+        guard exec(db, "DELETE FROM sessions_meta;") else { return false }
+        if ftsAvailable, !exec(db, "DELETE FROM sessions_fts;") { return false }
 
         let insertMetaSQL = """
         INSERT OR REPLACE INTO sessions_meta (
@@ -160,9 +169,7 @@ actor SessionSearchIndex {
         """
         var metaStmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, insertMetaSQL, -1, &metaStmt, nil) == SQLITE_OK,
-              let metaStmt else {
-            return
-        }
+              let metaStmt else { return false }
         defer { sqlite3_finalize(metaStmt) }
 
         var ftsStmt: OpaquePointer?
@@ -172,15 +179,14 @@ actor SessionSearchIndex {
                 doc_key, project_name, primary_intent, last_user, ai_summary, last_error, touched_files
             ) VALUES (?, ?, ?, ?, ?, ?, ?);
             """
-            if sqlite3_prepare_v2(db, insertFTSSQL, -1, &ftsStmt, nil) != SQLITE_OK {
-                ftsStmt = nil
-            }
+            guard sqlite3_prepare_v2(db, insertFTSSQL, -1, &ftsStmt, nil) == SQLITE_OK else { return false }
         }
         defer {
             if let ftsStmt { sqlite3_finalize(ftsStmt) }
         }
 
         for doc in documents {
+            guard !Task.isCancelled else { return false }
             sqlite3_reset(metaStmt)
             sqlite3_clear_bindings(metaStmt)
             bindText(metaStmt, index: 1, value: doc.docKey)
@@ -197,7 +203,7 @@ actor SessionSearchIndex {
             bindText(metaStmt, index: 12, value: doc.searchBody)
             sqlite3_bind_double(metaStmt, 13, doc.modifiedTimestamp)
             sqlite3_bind_int(metaStmt, 14, doc.endedWithError ? 1 : 0)
-            guard sqlite3_step(metaStmt) == SQLITE_DONE else { return }
+            guard sqlite3_step(metaStmt) == SQLITE_DONE else { return false }
 
             if let ftsStmt {
                 sqlite3_reset(ftsStmt)
@@ -209,27 +215,30 @@ actor SessionSearchIndex {
                 bindText(ftsStmt, index: 5, value: doc.aiSummary)
                 bindText(ftsStmt, index: 6, value: doc.lastError)
                 bindText(ftsStmt, index: 7, value: doc.touchedFilesText)
-                _ = sqlite3_step(ftsStmt)
+                guard sqlite3_step(ftsStmt) == SQLITE_DONE else { return false }
             }
         }
 
-        if exec(db, "COMMIT;") {
-            committed = true
-        }
+        guard !Task.isCancelled else { return false }
+        committed = exec(db, "COMMIT;")
+        return committed
     }
 
     func search(
         query: String,
         toolFilter: String? = nil,
         errorOnly: Bool = false,
-        limit: Int = 40
+        limit: Int = 40,
+        allowedIDs: Set<String>? = nil
     ) -> [SessionSearchResult] {
         let terms = Self.tokenizeQuery(query)
-        guard !terms.isEmpty else { return [] }
+        guard !terms.isEmpty, allowedIDs?.isEmpty != true, !Task.isCancelled else { return [] }
 
         guard let db = openDatabase() else { return [] }
         defer { sqlite3_close(db) }
         guard ensureSchema(db: db) else { return [] }
+        sqlite3_progress_handler(db, 1_000, { _ in Task.isCancelled ? 1 : 0 }, nil)
+        if let allowedIDs, !prepareSearchScope(allowedIDs, db: db) { return [] }
 
         let canUseTrigram = ftsAvailable && terms.allSatisfy { $0.count >= 3 }
         if canUseTrigram {
@@ -238,20 +247,40 @@ actor SessionSearchIndex {
                 terms: terms,
                 toolFilter: toolFilter,
                 errorOnly: errorOnly,
+                scoped: allowedIDs != nil,
                 limit: limit
             )
+            guard !Task.isCancelled else { return [] }
             if !ftsResults.isEmpty {
                 return ftsResults
             }
         }
 
-        return queryLike(
+        let results = queryLike(
             db: db,
             terms: terms,
             toolFilter: toolFilter,
             errorOnly: errorOnly,
+            scoped: allowedIDs != nil,
             limit: limit
         )
+        return Task.isCancelled ? [] : results
+    }
+
+    // The connection owns the temporary keys. Both queries can filter before ranking and LIMIT.
+    private func prepareSearchScope(_ ids: Set<String>, db: OpaquePointer) -> Bool {
+        guard exec(db, "BEGIN; CREATE TEMP TABLE search_scope (doc_key TEXT PRIMARY KEY) WITHOUT ROWID;") else { return false }
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "INSERT INTO search_scope VALUES (?);", -1, &stmt, nil) == SQLITE_OK,
+              let stmt else { return false }
+        defer { sqlite3_finalize(stmt) }
+        for id in ids {
+            guard !Task.isCancelled else { return false }
+            sqlite3_reset(stmt)
+            bindText(stmt, index: 1, value: id)
+            guard sqlite3_step(stmt) == SQLITE_DONE else { return false }
+        }
+        return exec(db, "COMMIT;")
     }
 
     func sessions(
@@ -305,23 +334,31 @@ actor SessionSearchIndex {
         aiHeadlines: [String: String] = [:],
         toolFilter: String? = nil,
         errorOnly: Bool = false,
-        limit: Int = 40
+        limit: Int = 40,
+        allowedIDs: Set<String>? = nil
     ) -> [SessionSearchResult] {
         let terms = tokenizeQuery(query).map { $0.lowercased() }
-        guard !terms.isEmpty else { return [] }
+        guard !terms.isEmpty, allowedIDs?.isEmpty != true, !Task.isCancelled else { return [] }
 
         var matches: [SessionSearchResult] = []
         for project in projects {
-            for session in project.sessions.recentSessions where session.kind == .conversation {
+            guard !Task.isCancelled else { return [] }
+            let keyPrefix = SessionSearchDocument.keyPrefix(for: project)
+            for session in project.sessions.recentSessions {
+                guard !Task.isCancelled else { return [] }
+                guard session.kind == .conversation else { continue }
                 if let toolFilter, !toolFilter.isEmpty, session.tool != toolFilter {
                     continue
                 }
                 if errorOnly, !session.endedWithError {
                     continue
                 }
+                let key = keyPrefix + session.stableID
+                if let allowedIDs, !allowedIDs.contains(key) { continue }
                 let doc = SessionSearchDocument(
                     project: project,
                     session: session,
+                    docKey: key,
                     aiSummaryHeadline: aiHeadlines[session.stableID]
                 )
                 guard terms.allSatisfy({ doc.searchBody.contains($0) }) else {
@@ -355,10 +392,9 @@ actor SessionSearchIndex {
             }
         }
 
-        return matches
-            .sorted { $0.modified > $1.modified }
-            .prefix(max(1, limit))
-            .map { $0 }
+        guard !Task.isCancelled else { return [] }
+        matches.sort { $0.modified > $1.modified }
+        return Task.isCancelled ? [] : Array(matches.prefix(max(1, limit)))
     }
 
     static func inMemorySessions(
@@ -471,6 +507,7 @@ actor SessionSearchIndex {
         terms: [String],
         toolFilter: String?,
         errorOnly: Bool,
+        scoped: Bool,
         limit: Int
     ) -> [SessionSearchResult] {
         let matchExpression = terms
@@ -478,6 +515,7 @@ actor SessionSearchIndex {
             .joined(separator: " ")
 
         var filters = ["sessions_fts MATCH ?"]
+        if scoped { filters.append("sessions_fts.doc_key IN (SELECT doc_key FROM temp.search_scope)") }
         if let toolFilter, !toolFilter.isEmpty {
             filters.append("m.tool = ?")
         }
@@ -511,7 +549,7 @@ actor SessionSearchIndex {
             bindText(stmt, index: bindIndex, value: toolFilter)
             bindIndex += 1
         }
-        sqlite3_bind_int(stmt, bindIndex, Int32(max(1, limit)))
+        sqlite3_bind_int64(stmt, bindIndex, Int64(max(1, limit)))
 
         return collectResults(stmt: stmt, queryTerms: terms)
     }
@@ -521,9 +559,11 @@ actor SessionSearchIndex {
         terms: [String],
         toolFilter: String?,
         errorOnly: Bool,
+        scoped: Bool,
         limit: Int
     ) -> [SessionSearchResult] {
         var clauses: [String] = []
+        if scoped { clauses.append("doc_key IN (SELECT doc_key FROM temp.search_scope)") }
         var patterns: [String] = []
         for term in terms {
             clauses.append("search_body LIKE ? ESCAPE '\\'")
@@ -563,7 +603,7 @@ actor SessionSearchIndex {
             bindText(stmt, index: bindIndex, value: toolFilter)
             bindIndex += 1
         }
-        sqlite3_bind_int(stmt, bindIndex, Int32(max(1, limit)))
+        sqlite3_bind_int64(stmt, bindIndex, Int64(max(1, limit)))
 
         return collectResults(stmt: stmt, queryTerms: terms)
     }

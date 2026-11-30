@@ -269,6 +269,15 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertEqual(analysis.totals.averageCost, 0.12)
         XCTAssertNil(analysis.trend(.cost).change)
         XCTAssertEqual(analysis.tools.map { $0.totals.errorRate }, [0.5, 0])
+        XCTAssertEqual(
+            analysis.contributions(.agentTime, excluding: []).map { $0.value },
+            [80, 40]
+        )
+        XCTAssertEqual(
+            analysis.contributions(.agentTime, excluding: [alpha]).map { $0.id },
+            [beta]
+        )
+        XCTAssertEqual(analysis.stacks(.agentTime, excluding: [alpha])[5].map(\.id), [beta])
         XCTAssertEqual(analysis.activeDays, 2)
         XCTAssertEqual(analysis.streak, 2)
         XCTAssertEqual(analysis.busiestDay?.date, day(-1))

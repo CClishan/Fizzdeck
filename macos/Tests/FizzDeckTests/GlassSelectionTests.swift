@@ -27,9 +27,11 @@ final class GlassSelectionTests: XCTestCase {
         XCTAssertEqual(FizzSegmentKeyboard.target(for: .rightArrow, modifiers: [], focused: .all,
             items: WeeklyRecapRange.allCases, direction: .leftToRight), .week)
         XCTAssertEqual(FizzSegmentKeyboard.target(for: .rightArrow, modifiers: [], focused: .agentTime,
-            items: WeeklyRecapMetric.chartMetrics, direction: .rightToLeft), .tokens)
-        XCTAssertNil(FizzSegmentKeyboard.target(for: .space, modifiers: [], focused: .sessions,
-            items: WeeklyRecapMetric.chartMetrics, direction: .leftToRight))
+            items: WeeklyRecapMetric.chartMetrics, direction: .rightToLeft), .sessions)
+        XCTAssertEqual(FizzSegmentKeyboard.target(for: .space, modifiers: [], focused: .sessions,
+            items: WeeklyRecapMetric.chartMetrics, direction: .leftToRight), .sessions)
+        XCTAssertNil(FizzSegmentKeyboard.target(for: .space, modifiers: [], focused: WeeklyRecapMetric.sessions,
+            items: [.cost, .tokens], direction: .leftToRight))
         XCTAssertNil(FizzSegmentKeyboard.target(for: .rightArrow, modifiers: [], focused: 0, items: [], direction: .leftToRight))
         XCTAssertEqual(FizzSegmentKeyboard.target(for: .leftArrow, modifiers: [], focused: 0, items: [0], direction: .leftToRight), 0)
         let all: String?? = FizzSegmentKeyboard.target(for: .leftArrow, modifiers: [], focused: "changes",

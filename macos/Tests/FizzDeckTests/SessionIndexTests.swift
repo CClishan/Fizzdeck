@@ -2,6 +2,23 @@ import XCTest
 @testable import FizzDeck
 
 final class SessionIndexTests: ChineseInterfaceTestCase {
+    func testBatchSummariesMatchAliasesWithoutCountingChildDirectoriesOrDuplicateMatches() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let real = dir.appendingPathComponent("studio"), alias = dir.appendingPathComponent("link")
+        let child = real.appendingPathComponent("subproject")
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
+        let now = Date()
+        let rows = [(real, "b"), (alias, "a"), (child, "c")].map { path, id in
+            SessionRecord(tool: "codex", id: id, cwd: path.path, startedAt: nil, modified: now)
+        }
+        let summaries = SessionIndex.summaries(for: [real.path, alias.path, child.path], in: rows)
+        XCTAssertEqual(summaries[real.path]?.recentSessions.map(\.id), ["a", "b"])
+        XCTAssertEqual(summaries[alias.path], summaries[real.path])
+        XCTAssertEqual(summaries[child.path]?.recentSessions.map(\.id), ["c"])
+    }
+
     func testSummarySortsAndGroupsSessions() {
         let target = URL(fileURLWithPath: "/tmp/fizzdeck-session")
         let start = Date(timeIntervalSince1970: 1_000)

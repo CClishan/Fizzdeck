@@ -4,7 +4,6 @@ struct WeeklyTimelineCard: View {
     let columns: [TimelineDayColumn]
     var copyMode: CopyMode = .plain
     let onOpenProject: (String) -> Void
-    let onOpenHeatmap: () -> Void
 
     private var hasActivity: Bool {
         columns.contains { !$0.blocks.isEmpty }
@@ -34,8 +33,6 @@ struct WeeklyTimelineCard: View {
                 legend(.session, label: copyMode == .plain ? FizzL10n.text("对话", "Conversations") : FizzL10n.text("会话", "Sessions"))
                 legend(.commit, label: copyMode == .plain ? FizzL10n.text("版本", "Versions") : FizzL10n.text("提交", "Commits"))
             }
-            FizzIconButton(title: copyMode == .plain ? FizzCopy.heatmapTitle(.plain) : FizzL10n.text("提交热力图", "Commit heatmap"),
-                           symbol: "square.grid.3x3", height: .compact, action: onOpenHeatmap)
         }
     }
 

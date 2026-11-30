@@ -159,14 +159,14 @@ private struct ToastCardView: View {
                         Text(action.title)
                             .lineLimit(1)
                     }
-                    .font(FizzTypography.monoSmall(.medium))
+                    .font(FizzTypography.caption(.medium))
                     .foregroundStyle(.primary)
                     .padding(.horizontal, 8)
                     .frame(height: 24)
                     .background(FizzTheme.elevatedFill, in: Capsule())
                     .overlay {
                         Capsule()
-                            .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                            .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
                     }
                 }
                 .buttonStyle(.plain)
@@ -196,9 +196,8 @@ private struct ToastCardView: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
         }
-        .fizzAdaptiveShadow(.floating)
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: expanded)
         .accessibilityElement(children: .combine)
@@ -220,11 +219,11 @@ private struct ToastCardView: View {
                     TagChip(text: "−\(removed)", tint: FizzTheme.statusDanger, compact: true)
                 }
             }
-            .font(FizzTypography.monoSmall(.medium))
+            .font(FizzTypography.caption(.medium))
             .lineLimit(1)
         } else if let subtitle = message.subtitle {
             Text(subtitle)
-                .font(FizzTypography.monoSmall)
+                .font(FizzTypography.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)

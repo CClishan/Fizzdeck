@@ -220,7 +220,7 @@ struct OverviewTabView: View {
     private var activityPanel: some View {
         Panel(title: FizzL10n.text("最近活动", "Recent activity"), symbol: "clock.arrow.circlepath") {
             VStack(spacing: 0) {
-                ForEach(Array(activityEntries.enumerated()), id: \.element.id) { index, entry in
+                ForEach(activityEntries) { entry in
                     HStack(alignment: .top, spacing: 10) {
                         FizzIcon(.sm, symbol: entry.symbol)
                             .foregroundStyle(entry.tint)
@@ -245,9 +245,6 @@ struct OverviewTabView: View {
                     }
                     .padding(.vertical, 8)
 
-                    if index < activityEntries.count - 1 {
-                        Divider()
-                    }
                 }
             }
         }
@@ -362,15 +359,11 @@ struct OverviewTabView: View {
     }
 
     private var verticalHairline: some View {
-        Rectangle()
-            .fill(FizzTheme.hairline)
-            .frame(width: 1)
+        FizzSectionDivider(axis: .vertical)
     }
 
     private var horizontalHairline: some View {
-        Rectangle()
-            .fill(FizzTheme.hairline)
-            .frame(height: 1)
+        FizzSectionDivider()
     }
 
     private var projectIntro: some View {
@@ -600,7 +593,7 @@ private struct ArtworkThumbnail: View {
                             FizzIcon(.lg, symbol: "photo.badge.plus")
                                 .foregroundStyle(.secondary)
                             Text(FizzL10n.text("上传项目截图", "Upload project screenshot"))
-                                .font(FizzTypography.monoSmall(.medium))
+                                .font(FizzTypography.caption(.medium))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -612,7 +605,7 @@ private struct ArtworkThumbnail: View {
                                 FizzIcon(.md, symbol: "photo.badge.plus")
                                     .foregroundStyle(Color.secondary)
                                 Text(FizzL10n.text("松开以替换封面", "Drop to replace the cover"))
-                                    .font(FizzTypography.monoSmall(.semibold))
+                                    .font(FizzTypography.caption(.semibold))
                                     .foregroundStyle(.primary)
                             }
                         }
@@ -625,11 +618,11 @@ private struct ArtworkThumbnail: View {
                         RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
                             .strokeBorder(
                                 isDropTargeted ? FizzTheme.accent : FizzTheme.stroke,
-                                style: StrokeStyle(lineWidth: isDropTargeted ? 1.5 : 1, dash: [4, 3])
+                                style: StrokeStyle(lineWidth: isDropTargeted ? 1.5 : FizzTheme.hairlineWidth, dash: [4, 3])
                             )
                     } else {
                         RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                            .strokeBorder(isDropTargeted ? FizzTheme.accent : FizzTheme.stroke, lineWidth: isDropTargeted ? 1.5 : 1)
+                            .strokeBorder(isDropTargeted ? FizzTheme.accent : FizzTheme.stroke, lineWidth: isDropTargeted ? 1.5 : FizzTheme.hairlineWidth)
                     }
                 }
             }

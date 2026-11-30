@@ -6,14 +6,38 @@ enum RootStore {
     }
 
     static func load() -> [String] {
-        guard let data = try? Data(contentsOf: AppPaths.rootsFile),
-              let values = try? JSONSerialization.jsonObject(with: data) as? [String]
-        else { return [] }
+        guard let values = try? savedPaths() else { return [] }
         let existing = values
             .map(PathTools.normalize)
             .filter { FileTools.isDirectory(URL(fileURLWithPath: $0)) }
         var seen = Set<String>()
         return existing.filter { seen.insert($0).inserted }
+    }
+
+    static func savedPaths(from file: URL = AppPaths.rootsFile) throws -> [String] {
+        let data: Data
+        do { data = try Data(contentsOf: file) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile { return [] }
+        guard let paths = try JSONSerialization.jsonObject(with: data) as? [String] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return paths
+    }
+
+    static func adding(_ paths: [String], to file: URL = AppPaths.rootsFile) throws -> [String] {
+        let saved = try savedPaths(from: file)
+        var seen = Set(saved.map(PathTools.canonical))
+        var added: [String] = []
+        for raw in paths {
+            let path = PathTools.canonical(raw)
+            guard seen.insert(path).inserted else { continue }
+            guard FileTools.isDirectory(URL(fileURLWithPath: path, isDirectory: true)) else {
+                throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path])
+            }
+            added.append(path)
+        }
+        if !added.isEmpty { try FileTools.writeJSON(saved + added, to: file) }
+        return added
     }
 
     static func save(_ roots: [String]) throws {
@@ -22,6 +46,12 @@ enum RootStore {
 }
 
 enum OnboardingStore {
+    static let localSessionsKey = "fizzdeck.localSessionsLinked"
+
+    static func localSessionsLinked(preferences: UserDefaults, firstRun: Bool) -> Bool {
+        preferences.object(forKey: localSessionsKey) as? Bool ?? !firstRun
+    }
+
     static var isNeeded: Bool {
         !RootStore.hasSavedRootsFile && !FileTools.exists(AppPaths.onboardingFile)
     }

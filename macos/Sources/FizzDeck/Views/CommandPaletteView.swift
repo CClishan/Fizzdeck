@@ -94,7 +94,7 @@ struct CommandPaletteView: View {
             PaletteEntry(
                 id: "action.handoff.\(project.path)",
                 group: FizzL10n.text("快捷操作", "Quick actions"),
-                title: FizzL10n.text("复制接力卡", "Copy Handoff card"),
+                title: FizzL10n.text("复制接力卡", "Copy handoff card"),
                 subtitle: project.displayName,
                 symbol: "doc.on.clipboard",
                 tint: Color.secondary,
@@ -466,7 +466,7 @@ struct CommandPaletteView: View {
                 PaletteEntry(
                     id: "command.handoff.\(project.path)",
                     group: FizzL10n.text("命令", "Commands"),
-                    title: FizzL10n.text("复制接力卡 · \(project.displayName)", "Copy Handoff card · \(project.displayName)"),
+                    title: FizzL10n.text("复制接力卡 · \(project.displayName)", "Copy handoff card · \(project.displayName)"),
                     subtitle: PathTools.displayPath(project.path),
                     symbol: "doc.on.clipboard",
                     tint: Color.secondary,
@@ -562,16 +562,7 @@ struct CommandPaletteView: View {
                 in: RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous)
             )
             .clipShape(RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous)
-                    .strokeBorder(
-                        colorScheme == .dark
-                            ? Color.white.opacity(0.12)
-                            : FizzTheme.stroke,
-                        lineWidth: 1
-                    )
-            }
-            .fizzAdaptiveShadow(.floating)
+            .fizzOutline(radius: FizzRadius.frame)
             .padding(.top, 88)
         }
         .onAppear {

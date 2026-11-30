@@ -31,7 +31,7 @@ function activeFilterCount(query) {
 function ProjectCard({ project, selecting, selected, onClick, onToggle }) {
   const firstStack = project.stack?.groups?.flatMap((group) => group.items)[0];
   const firstGroup = project.stack?.groups?.[0];
-  const detail = project.note?.trim() || project.lastCommit?.subject || project.intro?.text || '没有可读活动';
+  const detail = project.note?.trim() || project.lastCommit?.subject || project.intro?.text || '暂无项目摘要';
   return (
     <div
       className={`fizz-project-card fizz-card-hover${selected ? ' is-selected' : ''}`}
@@ -91,7 +91,7 @@ function Table({ projects, selecting, selected, onToggle, onOpen }) {
             <th>分组</th>
             <th>技术栈</th>
             <th className="num">体积</th>
-            <th className="num">可回收</th>
+            <th className="num">可释放</th>
             <th className="num">改动</th>
             <th>AI</th>
             <th className="num">最近</th>
@@ -241,7 +241,7 @@ export function Library({
     const name = window.prompt('把所选项目归到哪个分组？', selectedProjects[0]?.group || '');
     if (!name?.trim()) return;
     onBatchGroup([...selected], name.trim());
-    setBatchFeedback(`已移动到「${name.trim()}」`);
+    setBatchFeedback(`目标分组「${name.trim()}」`);
   };
 
   return (
@@ -306,7 +306,7 @@ export function Library({
             </select>
             {frameworks.length ? (
               <select className="fizz-select" value={query.framework || ''} onChange={(event) => setQuery((current) => ({ ...current, framework: event.target.value || null }))}>
-                <option value="">全部框架</option>
+                <option value="">全部语言和框架</option>
                 {frameworks.map((framework) => <option key={framework} value={framework}>{framework}</option>)}
               </select>
             ) : null}
@@ -366,9 +366,9 @@ export function Library({
                 <div className="fizz-idle-fold">
                   <button type="button" onClick={() => setShowIdle(!showIdle)}>
                     {showIdle ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    {' '}闲置项目 {idle.length}
+                    {' '}近期不活跃项目 {idle.length}
                   </button>
-                  <span className="fizz-tertiary">14 天以上没有活动</span>
+                  <span className="fizz-tertiary">近 14 天无活动记录</span>
                 </div>
                 {showIdle ? (
                   <div className="fizz-grid fizz-auto-grid">
@@ -395,9 +395,9 @@ export function Library({
           <span className="count">已选 {selected.size}</span>
           <button type="button" className="fizz-btn small" onClick={() => onBatchStar([...selected])}><Star size={11} />星标</button>
           <button type="button" className="fizz-btn small" onClick={batchGroup}>分组</button>
-          <button type="button" className="fizz-btn small" onClick={() => onBatchFetch([...selected])}><GitBranch size={11} />同步远程</button>
+          <button type="button" className="fizz-btn small" onClick={() => onBatchFetch([...selected])}><GitBranch size={11} />获取远端更新</button>
           <button type="button" className="fizz-btn small" onClick={() => onRescan()}>重新扫描</button>
-          <button type="button" className="fizz-btn small" onClick={batchCopyCleanup}>复制清理</button>
+          <button type="button" className="fizz-btn small" onClick={batchCopyCleanup}>复制清理命令</button>
           <button type="button" className="fizz-btn small ghost" onClick={selectAll}>全选</button>
           <button type="button" className="fizz-btn small ghost" onClick={() => setSelected(new Set())}>清空</button>
           <button type="button" className="fizz-btn small primary" onClick={() => { setSelectionMode(false); setSelected(new Set()); }}>完成</button>

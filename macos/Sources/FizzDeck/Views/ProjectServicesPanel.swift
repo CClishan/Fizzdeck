@@ -6,6 +6,7 @@ struct ServicesPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: RepoProject
     var hasTrialPanel = false
+    var onInspectService: ((ProjectServiceSelection) -> Void)?
     @State private var scripts: [ProjectScript] = []
     @State private var checkIsTypecheck = false
     @State private var pinnedIDs: [String] = []
@@ -87,7 +88,7 @@ struct ServicesPanel: View {
         } accessory: {
             HStack(spacing: 8) {
                 Text(runningCount > 0 ? FizzL10n.text("\(runningCount) 运行中", "\(runningCount) running") : FizzL10n.text("空闲", "Idle"))
-                    .font(FizzTypography.monoSmall(.medium))
+                    .font(FizzTypography.caption(.medium))
                     .foregroundStyle(.secondary)
 
                 if !scripts.isEmpty {
@@ -121,7 +122,7 @@ struct ServicesPanel: View {
                 serviceStatus(active: devRunning, busy: busy)
 
                 Text("dev")
-                    .font(FizzTypography.cardTitle)
+                    .font(FizzTypography.mono(.medium))
 
                 Spacer(minLength: 4)
 
@@ -130,6 +131,11 @@ struct ServicesPanel: View {
                         .font(FizzTypography.mono)
                         .foregroundStyle(.secondary)
                 }
+
+                serviceInspectorButton(
+                    title: FizzL10n.text("查看开发服务详情", "Inspect development service"),
+                    selection: .development
+                )
             }
 
             Text(run.command)
@@ -186,7 +192,7 @@ struct ServicesPanel: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
         }
     }
 
@@ -243,12 +249,12 @@ struct ServicesPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: FizzSpacing.row) {
                     Text(script.name)
-                        .font(FizzTypography.cardTitle)
+                        .font(FizzTypography.mono(.medium))
                         .lineLimit(1)
 
                     if let run, let text = scriptStatusText(run) {
                         Text(text)
-                            .font(FizzTypography.monoSmall)
+                            .font(FizzTypography.caption)
                             .fizzStatus(scriptStatusColor(run.status))
                             .lineLimit(1)
                     }
@@ -266,6 +272,11 @@ struct ServicesPanel: View {
             }
 
             Spacer(minLength: 0)
+
+            serviceInspectorButton(
+                title: FizzL10n.text("查看 \(script.name) 详情", "Inspect \(script.name)"),
+                selection: .script(script)
+            )
 
             FizzMenuButton(title: FizzL10n.text("\(script.name) 的更多操作", "More actions for \(script.name)")) {
                 Button(selectedScriptID == script.id ? FizzL10n.text("收起输出", "Hide output") : FizzL10n.text("查看输出", "Show output"), systemImage: "terminal") {
@@ -334,7 +345,7 @@ struct ServicesPanel: View {
             )
             .overlay {
                 RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    .strokeBorder(FizzTheme.hairline, lineWidth: 1)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
             }
         }
     }
@@ -440,6 +451,11 @@ struct ServicesPanel: View {
             }
             .help(testRunning ? FizzL10n.text("停止测试运行", "Stop test run") : FizzL10n.text("运行测试命令", "Run test command"))
             .accessibilityLabel(testRunning ? FizzL10n.text("停止测试运行", "Stop test run") : FizzL10n.text("运行测试命令", "Run test command"))
+
+            serviceInspectorButton(
+                title: FizzL10n.text("查看测试详情", "Inspect test details"),
+                selection: .tests
+            )
         }
         .padding(FizzSpacing.card)
         .fizzCard(radius: FizzRadius.card, fill: testRunning ? FizzTheme.selectedFill : FizzTheme.recessedFill)
@@ -460,6 +476,18 @@ struct ServicesPanel: View {
                 .frame(width: 7, height: 7)
                 .frame(width: 10, height: 10)
                 .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func serviceInspectorButton(
+        title: String,
+        selection: ProjectServiceSelection
+    ) -> some View {
+        if let onInspectService {
+            FizzIconButton(title: title, symbol: "chevron.right", height: .compact) {
+                onInspectService(selection)
+            }
         }
     }
 
@@ -746,7 +774,7 @@ struct ProjectLogsPanel: View {
             )
             .overlay {
                 RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
+                    .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
             }
             .onAppear {
                 scrollToBottom(proxy)

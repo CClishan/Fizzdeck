@@ -1,578 +1,295 @@
 import SwiftUI
 
 struct ConversationsWorkspaceView: View {
-    private enum StatusFilter: String, CaseIterable, Identifiable {
-        case all
-        case active
-        case error
-
-        var id: String { rawValue }
-
+    private enum Page: CaseIterable {
+        case recent, statistics
         var title: String {
-            switch self {
-            case .all: FizzL10n.text("全部", "All")
-            case .active: FizzL10n.text("进行中", "Active")
-            case .error: FizzL10n.text("报错结束", "Failed")
-            }
+            self == .recent ? FizzL10n.text("最近对话", "Recent conversations") : FizzL10n.text("用量统计", "Usage statistics")
         }
     }
 
-    private struct ConversationEntry: Identifiable {
-        let project: RepoProject
-        let session: SessionRecord
-
-        var id: String { "\(project.path)::\(session.stableID)" }
+    private struct Source: Equatable {
+        let count: Int
+        let scan: Date?
+        let revision: UInt
     }
 
-    private struct DaySection: Identifiable {
-        let id: String
-        let title: String
-        let entries: [ConversationEntry]
+    private struct Refresh: Equatable {
+        let source: Source
+        let linked: Bool
+        let scope: ConversationScope
+        let active: Set<String>
+        let day: Date
+    }
+
+    private struct Search: Equatable {
+        let query: String
+        let selection: UUID?
+        let indexed: Bool
+        let linked: Bool
     }
 
     @Environment(RepositoryStore.self) private var store
-    @State private var statusFilter: StatusFilter = .all
-    @State private var toolFilter = "all"
+    @State private var page: Page = .recent
+    @State private var scope = ConversationScope()
+    @State private var source: Source?
+    @State private var catalog: ConversationCatalog?
+    @State private var selection: ConversationSelection?
+    @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var searchQuery = ""
-    @State private var searchResults: [WorkbenchSearchHit] = []
-    @State private var isSearching = false
-    @State private var scrolledPastTop = false
-    @State private var resumingID: String?
+    @State private var search: (Search, [WorkbenchSearchHit])?
+    @State private var selectedID: ConversationItem.ID?
     let onShowRecap: () -> Void
 
-    private var trimmedSearchQuery: String {
-        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var isSearchActive: Bool {
-        !trimmedSearchQuery.isEmpty
-    }
-
-    private var allEntries: [ConversationEntry] {
-        var result: [ConversationEntry] = []
-        for project in store.projects {
-            for session in project.sessions.recentSessions where session.kind == .conversation {
-                result.append(ConversationEntry(project: project, session: session))
-            }
-        }
-        return result.sorted { $0.session.modified > $1.session.modified }
-    }
-
-    private var availableTools: [String] {
-        let present = Set(allEntries.map(\.session.tool))
-        let ordered = DetectedTool.allCases.map(\.rawValue).filter(present.contains)
-        return ordered + present.subtracting(ordered).sorted()
-    }
-
-    private var filteredEntries: [ConversationEntry] {
-        allEntries.filter { entry in
-            switch statusFilter {
-            case .all: break
-            case .active:
-                guard store.activeAISessionIDs.contains(entry.session.stableID) else { return false }
-            case .error:
-                guard entry.session.endedWithError else { return false }
-            }
-            if toolFilter != "all", entry.session.tool != toolFilter {
-                return false
-            }
-            return true
-        }
-    }
-
-    private var daySections: [DaySection] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
-        let formatter = DateFormatter()
-        formatter.locale = FizzL10n.locale
-        formatter.setLocalizedDateFormatFromTemplate("MMMMdEEEE")
-
-        var grouped: [(key: String, title: String, entries: [ConversationEntry])] = []
-        var indexByKey: [String: Int] = [:]
-
-        for entry in filteredEntries {
-            let day = calendar.startOfDay(for: entry.session.modified)
-            let key = String(Int(day.timeIntervalSince1970))
-            if let existing = indexByKey[key] {
-                grouped[existing].entries.append(entry)
-            } else {
-                let title: String
-                if calendar.isDate(day, inSameDayAs: today) {
-                    title = FizzL10n.text("今天", "Today")
-                } else if let yesterday, calendar.isDate(day, inSameDayAs: yesterday) {
-                    title = FizzL10n.text("昨天", "Yesterday")
-                } else {
-                    title = formatter.string(from: day)
-                }
-                indexByKey[key] = grouped.count
-                grouped.append((key: key, title: title, entries: [entry]))
-            }
-        }
-
-        return grouped.map { DaySection(id: $0.key, title: $0.title, entries: $0.entries) }
+    private var request: Search {
+        Search(query: page == .recent ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) : "", selection: selection?.id,
+               indexed: store.hasIndexedSessionSearch, linked: store.localSessionsLinked)
     }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                FizzPageHeader(
-                    title: FizzCopy.conversationsNavTitle,
-                    subtitle: FizzL10n.text("跨项目按天汇总的 AI 对话记录", "AI conversations across projects, grouped by day")
-                ) {
+        let linked = store.localSessionsLinked
+        let refresh = Refresh(source: Source(count: store.projects.count, scan: store.scannedAt, revision: store.sessionIndexRevision),
+                              linked: linked, scope: scope, active: scope.status == .active ? store.activeAISessionIDs : [], day: day)
+        let request = request
+        HStack(spacing: 0) {
+            workspace(linked: linked, request: request)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            sessionDetail
+        }
+        .padding(.top, FizzSpacing.row)
+        .task(id: refresh) { await reload(refresh) }
+        .task(id: request) { await runSearch(request) }
+        .onChange(of: page) { selectedID = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in day = Calendar.current.startOfDay(for: .now) }
+    }
+
+    private func workspace(linked: Bool, request: Search) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                FizzPageHeader(title: FizzCopy.conversationsNavTitle,
+                               subtitle: FizzL10n.text("已关联到项目的本机对话", "Local conversations linked to projects")) {
                     FizzActionButton(title: FizzL10n.text("复盘", "Recap"), symbol: "calendar.badge.clock", keyboardNavigation: true, action: onShowRecap)
                 }
-                filters
-
-                if allEntries.isEmpty {
-                    emptyConversations(
-                        FizzL10n.text("还没有 AI 对话记录", "No AI conversations yet"),
-                        detail: FizzL10n.text("当你用 Codex、Claude Code、DeepSeek 或 AGY 在受管项目里工作后，对话会自动汇总到这里。", "Conversations appear here when you use Codex, Claude Code, DeepSeek, or AGY in a managed project.")
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 280)
-                } else if isSearchActive {
-                    searchResultsBody
-                } else if daySections.isEmpty {
-                    emptyConversations(
-                        FizzL10n.text("没有符合条件的对话", "No conversations match these filters"),
-                        detail: FizzL10n.text("试试切换状态或工具筛选。", "Try another status or tool.")
-                    )
-                    .frame(maxWidth: .infinity, minHeight: 220)
-                } else {
-                    ForEach(daySections) { section in
-                        VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                            Text(section.title)
-                                .font(FizzTypography.sectionTitle)
-                                .foregroundStyle(.secondary)
-                                .accessibilityAddTraits(.isHeader)
-
-                            VStack(spacing: FizzSpacing.row) {
-                                ForEach(section.entries) { entry in
-                                    conversationCard(entry)
-                                }
-                            }
-                        }
-                    }
+                if linked {
+                    navigation
+                    filters
+                    if let selection { ConversationMetricBand(selection: selection) }
                 }
             }
-            .padding(FizzSpacing.page)
-        }
-        .fizzTracksScrollPastTop()
-        .overlay(alignment: .top) {
-            FizzScrollTopHairline(visible: scrolledPastTop)
-        }
-        .onPreferenceChange(FizzScrollPastTopKey.self) { scrolledPastTop = $0 }
-        .task {
-            await store.refreshActiveAISessions()
-        }
-        .task(id: "\(searchQuery)|\(statusFilter.rawValue)|\(toolFilter)|\(store.projects.count)|\(store.hasIndexedSessionSearch)") {
-            await runSearch()
+            .padding([.horizontal, .top], FizzSpacing.page)
+            .padding(.bottom, FizzSpacing.grid)
+
+            if !linked {
+                ContentUnavailableView {
+                    Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), systemImage: "bubble.left.and.bubble.right")
+                } description: {
+                    Text(FizzL10n.text("允许 FizzDeck 读取与已添加项目有关的本机对话。", "Allow FizzDeck to read local conversations for added projects."))
+                } actions: {
+                    FizzActionButton(title: FizzL10n.text("关联本机对话", "Link local conversations"), prominence: .primary, action: store.linkLocalSessions)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let selection, !(catalog?.entries.isEmpty == true && store.isLoadingLocalSessions) {
+                if page == .statistics {
+                    ConversationStatisticsView(selection: selection, openProject: { path in
+                        scope.project = path
+                        showRecent()
+                    }, openModel: { model in
+                        scope.model = model
+                        showRecent()
+                    }, selectSession: select)
+                } else {
+                    recents(selection, request: request)
+                }
+            } else {
+                loading(FizzL10n.text("正在读取本机对话…", "Reading local conversations…"))
+            }
         }
     }
 
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            FizzIcon(.sm, symbol: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-
-            TextField(FizzL10n.text("搜索对话（支持中文、报错关键字、文件名）", "Search conversations, errors, or files"), text: $searchQuery)
-                .textFieldStyle(.plain)
-                .font(FizzTypography.body)
-                .accessibilityLabel(FizzL10n.text("搜索所有项目的对话", "Search conversations across all projects"))
-
-            if isSearching {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(width: FizzControlHeight.compact.rawValue)
-                    .accessibilityLabel(FizzL10n.text("正在搜索对话", "Searching conversations"))
-            } else if !searchQuery.isEmpty {
-                Button {
-                    searchQuery = ""
-                } label: {
-                    FizzIcon(.sm, symbol: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(FizzL10n.text("清除对话搜索", "Clear conversation search"))
-                .help(FizzL10n.text("清除搜索", "Clear search"))
+    @ViewBuilder private var sessionDetail: some View {
+        if let selectedID, let selection, let position = selection.positions[selectedID] {
+            let item = selection.rows[position]
+            if let project = store.projects.first(where: { $0.path == item.path }) {
+                ProjectInspectorPanel(
+                    project: project,
+                    detail: .empty,
+                    selection: .session(item.record),
+                    onClose: { self.selectedID = nil },
+                    onGitChanged: { await store.refreshGit(for: project.path) },
+                    onOpenProject: { store.openProject(project, tab: .progress, sessionID: item.record.id) },
+                    framed: true
+                )
+                .id(item.id)
+                .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
+                .padding([.vertical, .trailing], FizzSpacing.page)
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, isSearching || !searchQuery.isEmpty ? 2 : 10)
-        .frame(height: FizzControlHeight.compact.rawValue)
-        .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: FizzRadius.control)
-                .strokeBorder(FizzTheme.stroke, lineWidth: 1)
-                .allowsHitTesting(false)
+    }
+
+    private var navigation: some View {
+        HStack(spacing: FizzSpacing.grid) {
+            FizzSegmentedCapsule(items: Page.allCases, selection: $page, height: .compact, keyboardNavigation: true) { item, _ in
+                Text(item.title).font(FizzTypography.caption(.medium))
+            }
+            Spacer(minLength: 0)
+            FizzSegmentedCapsule(items: WeeklyRecapRange.allCases, selection: $scope.range, height: .compact, keyboardNavigation: true) { range, _ in
+                Text(range.shortTitle).font(FizzTypography.caption(.medium))
+            }
+            .help(FizzL10n.text("按会话最后活动日归期", "Grouped by the date of last activity"))
         }
     }
 
     private var filters: some View {
         FlowLayout(spacing: FizzSpacing.row) {
-            searchField.frame(width: 260)
-            statusAndToolFilters
+            if page == .recent { searchField.frame(width: 212) }
+            Picker(FizzL10n.text("工具", "Tool"), selection: $scope.tool) {
+                Text(FizzL10n.text("全部工具", "All tools")).tag(nil as String?)
+                ForEach(catalog?.tools ?? [], id: \.self) { Text(HomeDashboardModel.toolTitle($0)).tag(Optional($0)) }
+            }
+            .accessibilityLabel(FizzL10n.text("工具筛选", "Filter by tool"))
+            .frame(maxWidth: 150)
+            Picker(FizzL10n.text("项目", "Project"), selection: $scope.project) {
+                Text(FizzL10n.text("全部项目", "All projects")).tag(nil as String?)
+                ForEach(catalog?.projects ?? []) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .accessibilityLabel(FizzL10n.text("项目筛选", "Filter by project"))
+            .frame(maxWidth: 154)
+            Picker(FizzL10n.text("模型", "Model"), selection: $scope.model) {
+                Text(FizzL10n.text("全部模型", "All models")).tag(nil as String?)
+                ForEach(catalog?.models ?? [], id: \.self) { Text($0).tag(Optional($0)) }
+            }
+            .accessibilityLabel(FizzL10n.text("模型筛选", "Filter by model"))
+            .frame(maxWidth: 154)
+            Picker(FizzL10n.text("状态", "Status"), selection: $scope.status) {
+                ForEach(ConversationScope.Status.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .accessibilityLabel(FizzL10n.text("状态筛选", "Filter by status"))
+            .frame(maxWidth: 124)
+            if page == .recent, !request.query.isEmpty, let search, search.0 == request {
+                Text(search.1.count == 60 ? FizzL10n.text("前 60 条结果", "Top 60 matches") : FizzL10n.text("\(search.1.count) 条结果", "\(search.1.count) \(search.1.count == 1 ? "match" : "matches")"))
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
         }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .controlSize(.small)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var statusAndToolFilters: some View {
-        FizzSegmentedCapsule(items: StatusFilter.allCases, selection: $statusFilter, height: .compact, keyboardNavigation: true) { item, _ in
-            Text(item.title)
-                .font(FizzTypography.caption(.medium))
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(FizzL10n.text("状态筛选", "Filter by status"))
-
-        Menu {
-            ForEach(["all"] + availableTools, id: \.self) { tool in
-                Button {
-                    toolFilter = tool
-                } label: {
-                    if toolFilter == tool {
-                        Label(toolFilterTitle(tool), systemImage: "checkmark")
-                    } else {
-                        Text(toolFilterTitle(tool))
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(toolFilterTitle(toolFilter))
-                    .font(FizzTypography.caption(.medium))
-                FizzIcon(.xs, symbol: "chevron.down")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: FizzControlHeight.compact.rawValue)
-            .contentShape(Capsule())
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Capsule())
-        .fixedSize()
-        .accessibilityLabel(FizzL10n.text("工具筛选", "Filter by tool"))
-        .accessibilityValue(toolFilterTitle(toolFilter))
-
-        Text(isSearchActive ? FizzL10n.text("命中 \(searchResults.count) 条", "\(searchResults.count) \(searchResults.count == 1 ? "match" : "matches")") : FizzL10n.text("共 \(filteredEntries.count) 条", "\(filteredEntries.count) total"))
-            .font(FizzTypography.monoSmall)
-            .foregroundStyle(.secondary)
-            .fixedSize()
-    }
-
-    private func toolFilterTitle(_ tool: String) -> String {
-        tool == "all" ? FizzL10n.text("全部工具", "All tools") : HomeDashboardModel.toolTitle(tool)
-    }
-
-    private func conversationCard(_ entry: ConversationEntry) -> some View {
-        let project = entry.project
-        let session = entry.session
-        let toolTitle = HomeDashboardModel.toolTitle(session.tool)
-        let isLive = store.activeAISessionIDs.contains(session.stableID)
-        let isResuming = resumingID == session.stableID
-        let resumeTitle = isLive ? FizzL10n.text("回到会话", "Rejoin") : FizzL10n.text("继续", "Resume")
-        let openSession = { store.openProject(project, tab: .progress, sessionID: session.id) }
-
-        return conversationRow(projectPath: project.path, modified: session.modified, durationMinutes: session.durationMinutes) {
-            Button(action: openSession) {
-                VStack(alignment: .leading, spacing: 6) {
-                    projectMetadata(project.displayName, tool: session.tool) {
-                        statusBadge(isLive: isLive, session: session)
-                    }
-                    conversationTitle(session.primaryIntent ?? FizzL10n.text("\(toolTitle) 会话", "\(toolTitle) session"))
-                    if !session.touchedFiles.isEmpty {
-                        touchedFiles(session.touchedFiles)
-                    }
-                    if session.endedWithError, let err = session.lastError, !err.isEmpty {
-                        Text(err)
-                            .font(FizzTypography.monoSmall)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .fizzKeyboardAction(action: openSession)
-        } actions: {
-            HStack(spacing: 6) {
-                HandoffCopyButton(project: project, compact: true)
-
-                if session.resumeCommand != nil {
-                    FizzActionButton(
-                        title: isResuming ? FizzL10n.text("恢复中…", "Resuming…") : resumeTitle,
-                        symbol: "play.fill", height: .compact, prominence: .primary
-                    ) {
-                        Task { await resume(session, in: project) }
-                    }
-                    .disabled(isResuming)
-                }
-            }
-            .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    private func conversationRow<Details: View, Actions: View>(
-        projectPath: String, modified: Date, durationMinutes: Int? = nil,
-        @ViewBuilder details: () -> Details, @ViewBuilder actions: () -> Actions
-    ) -> some View {
-        ConversationColumns {
-            HStack(alignment: .top, spacing: FizzSpacing.row) {
-                Capsule()
-                    .fill(ProjectAccentColor.color(for: projectPath))
-                    .frame(width: 2, height: 24)
-                    .accessibilityHidden(true)
-                details()
-            }
-
-            VStack(alignment: .trailing, spacing: 6) {
-                HStack(spacing: FizzSpacing.row) {
-                    if let durationMinutes, durationMinutes > 0 {
-                        Text(FizzL10n.text("\(durationMinutes) 分钟", "\(durationMinutes) min"))
-                    }
-                    Text(Format.relative(modified))
-                        .fixedSize(horizontal: true, vertical: false)
-                        .frame(minWidth: 96, alignment: .trailing)
-                        .help(Format.shortDate(modified))
-                }
-                .font(FizzTypography.monoSmall)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-
-                actions()
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .padding(FizzSpacing.card)
-        .fizzCard(radius: FizzRadius.card)
-    }
-
-    private func projectMetadata<Status: View>(
-        _ name: String, tool: String, @ViewBuilder status: () -> Status
-    ) -> some View {
+    private var searchField: some View {
         HStack(spacing: 6) {
-            Text(name)
-                .font(FizzTypography.caption(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-
-            TagChip(
-                text: HomeDashboardModel.toolTitle(tool),
-                tint: .secondary,
-                compact: true
-            )
-            .fixedSize()
-
-            status()
-                .fixedSize()
-        }
-    }
-
-    private func conversationTitle(_ title: String) -> some View {
-        Text(title)
-            .font(FizzTypography.cardTitle)
-            .foregroundStyle(.primary)
-            .lineLimit(2)
-            .multilineTextAlignment(.leading)
-    }
-
-    private func touchedFiles(_ files: [String]) -> some View {
-        HStack(spacing: 5) {
-            ForEach(Array(files.prefix(3)), id: \.self) { file in
-                Text(URL(fileURLWithPath: file).lastPathComponent)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(FizzTheme.recessedFill, in: Capsule())
-                    .help(file)
-            }
-            if files.count > 3 {
-                Text("+\(files.count - 3)")
-                    .foregroundStyle(.tertiary)
-                    .fixedSize()
-            }
-        }
-        .font(FizzTypography.monoSmall)
-        .lineLimit(1)
-    }
-
-    @ViewBuilder
-    private func statusBadge(isLive: Bool, session: SessionRecord) -> some View {
-        if isLive {
-            HStack(spacing: 4) {
-                RunningPulseDot()
-                Text(FizzL10n.text("进行中", "Active"))
-                    .font(FizzTypography.micro)
-                    .foregroundStyle(.secondary)
-            }
-        } else if session.endedWithError {
-            TagChip(text: FizzL10n.text("报错结束", "Failed"), tint: FizzTheme.statusWarning, compact: true)
-        } else {
-            Text(FizzL10n.text("✓ 正常结束", "✓ Completed"))
-                .font(FizzTypography.micro)
-                .foregroundStyle(.tertiary)
-        }
-    }
-
-    private func resume(_ session: SessionRecord, in project: RepoProject) async {
-        resumingID = session.stableID
-        defer { resumingID = nil }
-        let result = await SessionResumeService.resume(session: session, projectPath: project.path)
-        if result.success {
-            ToastCenter.shared.show(
-                FizzL10n.text("已唤起 \(HomeDashboardModel.toolTitle(session.tool))", "Opened \(HomeDashboardModel.toolTitle(session.tool))"),
-                symbol: "terminal.fill",
-                tint: FizzTheme.statusSuccess,
-                subtitle: project.displayName
-            )
-        } else {
-            if let fallback = result.fallbackCommand {
-                SystemActions.copy(fallback)
-            }
-            ToastCenter.shared.show(
-                result.message,
-                symbol: "exclamationmark.triangle.fill",
-                tint: FizzTheme.statusWarning,
-                subtitle: result.fallbackCommand != nil ? FizzL10n.text("已复制恢复命令到剪贴板", "Resume command copied to the clipboard") : nil
-            )
-        }
-    }
-
-    private func emptyConversations(_ title: String, detail: String) -> some View {
-        VStack(spacing: FizzSpacing.row) {
-            FizzRasterTexture().padding(.bottom, 4)
-            Text(title).font(FizzTypography.sectionTitle).accessibilityAddTraits(.isHeader)
-            Text(detail).font(FizzTypography.body).foregroundStyle(.secondary)
-                .frame(maxWidth: 420)
-        }
-        .multilineTextAlignment(.center)
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var searchResultsBody: some View {
-        if searchResults.isEmpty && !isSearching {
-            emptyConversations(
-                FizzL10n.text("没有找到相关对话", "No matching conversations"),
-                detail: FizzL10n.text("没有匹配「\(trimmedSearchQuery)」的会话，试试换个关键字或取消工具筛选。", "No sessions match “\(trimmedSearchQuery)”. Try another search or clear the tool filter.")
-            )
-            .frame(maxWidth: .infinity, minHeight: 240)
-        } else {
-            VStack(spacing: FizzSpacing.row) {
-                ForEach(searchResults) { result in
-                    searchResultRow(result)
+            FizzIcon(.sm, symbol: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(FizzL10n.text("搜索对话、报错或文件", "Search conversations or files"), text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(FizzTypography.body)
+                .accessibilityLabel(FizzL10n.text("搜索对话", "Search conversations"))
+                .help(FizzL10n.text("在所选日期与筛选范围内搜索", "Search within the selected dates and filters"))
+            if !searchQuery.isEmpty {
+                if !request.query.isEmpty, search?.0 != request {
+                    ProgressView().controlSize(.mini).accessibilityLabel(FizzL10n.text("正在搜索", "Searching"))
                 }
+                Button { searchQuery = "" } label: {
+                    FizzIcon(.sm, symbol: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(FizzL10n.text("清除对话搜索", "Clear conversation search"))
             }
         }
+        .padding(.horizontal, 8)
+        .frame(height: FizzControlHeight.compact.rawValue)
+        .fizzCard(radius: FizzRadius.control, fill: FizzTheme.recessedFill)
     }
 
-    private func searchResultRow(_ hit: WorkbenchSearchHit) -> some View {
-        let result = hit.result
-        let project = store.projects.first { $0.path == result.projectPath }
-        let isLive = store.activeAISessionIDs.contains(result.sessionStableID)
-        let openSession = {
-            if let project {
-                store.openProject(project, tab: .progress, sessionID: result.sessionID)
+    @ViewBuilder private func recents(_ selection: ConversationSelection, request: Search) -> some View {
+        let searching = !request.query.isEmpty
+        // Keep the list mounted during debounce. Never reuse hits outside the selected scope.
+        let hits = searching && search?.0.selection == selection.id ? search?.1 : nil
+        if selection.rows.isEmpty || (searching && search?.0 == request && hits?.isEmpty == true) {
+            ContentUnavailableView {
+                Label(FizzL10n.text("没有符合条件的对话", "No matching conversations"), systemImage: "bubble.left.and.bubble.right")
+            } description: {
+                Text(FizzL10n.text("试试扩大日期范围或调整筛选。", "Try a wider date range or different filters."))
             }
-        }
-
-        return Button(action: openSession) {
-            conversationRow(projectPath: result.projectPath, modified: result.modified) {
-                VStack(alignment: .leading, spacing: 5) {
-                    projectMetadata(result.projectName, tool: result.tool) {
-                        if isLive {
-                            TagChip(text: FizzL10n.text("进行中", "Active"), tint: FizzTheme.statusSuccess, compact: true)
-                        } else if result.endedWithError {
-                            TagChip(text: FizzL10n.text("报错结束", "Failed"), tint: FizzTheme.statusWarning, compact: true)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            let active = store.activeAISessionIDs
+            let calendar = Calendar.current
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 2) {
+                    if let hits, !hits.isEmpty {
+                        ForEach(hits) { hit in
+                            if let position = selection.positions[hit.id] {
+                                row(selection.rows[position], active: active, hit: hit)
+                            }
+                        }
+                    } else {
+                        ForEach(selection.rows) { item in
+                            VStack(spacing: 2) {
+                                if let index = selection.positions[item.id], index > 0,
+                                   !calendar.isDate(item.record.modified, inSameDayAs: selection.rows[index - 1].record.modified) {
+                                    FizzSectionDivider()
+                                        .padding(.horizontal, FizzSpacing.card)
+                                        .padding(.vertical, 4)
+                                }
+                                row(item, active: active)
+                            }
                         }
                     }
-
-                    conversationTitle(FizzL10n.text("「\(hit.title)」", "“\(hit.title)”"))
-
-                    if let snippet = hit.snippet, !snippet.isEmpty {
-                        Text(snippet)
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(Color.secondary)
-                            .lineLimit(1)
-                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } actions: {
-                EmptyView()
+                .padding(4)
             }
-            .contentShape(Rectangle())
+            .clipShape(RoundedRectangle(cornerRadius: FizzRadius.card))
+            .fizzCard(radius: FizzRadius.card)
+            .padding([.horizontal, .bottom], FizzSpacing.page)
         }
-        .buttonStyle(.plain)
-        .fizzKeyboardAction(action: openSession)
     }
 
-    private func runSearch() async {
-        let query = trimmedSearchQuery
-        guard !query.isEmpty else {
-            searchResults = []
-            isSearching = false
-            return
+    private func row(_ item: ConversationItem, active: Set<String>, hit: WorkbenchSearchHit? = nil) -> some View {
+        ConversationSessionRow(item: item, live: active.contains(item.record.stableID), hit: hit,
+                               selected: selectedID == item.id) { select(item) }
+    }
+
+    private func loading(_ label: String) -> some View {
+        ProgressView(label).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func showRecent() {
+        searchQuery = ""
+        page = .recent
+    }
+
+    private func select(_ item: ConversationItem) {
+        selectedID = item.id
+    }
+
+    private func reload(_ refresh: Refresh) async {
+        guard refresh.linked else { catalog = nil; source = nil; selection = nil; selectedID = nil; return }
+        let cached = source == refresh.source ? catalog : nil
+        let projects = cached == nil ? store.projects : []
+        let task = Task.detached(priority: .userInitiated) {
+            let catalog = try cached ?? ConversationCatalog(projects: projects)
+            return (catalog, try catalog.select(refresh.scope, active: refresh.active))
         }
-        isSearching = true
+        let result = try? await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+        guard !Task.isCancelled, let (catalog, next) = result else { return }
+        self.catalog = catalog
+        source = refresh.source
+        selection = next
+        if let selectedID, next.positions[selectedID] == nil { self.selectedID = nil }
+        if let path = scope.project, !catalog.projects.contains(where: { $0.id == path }) { scope.project = nil }
+        if let tool = scope.tool, !catalog.tools.contains(tool) { scope.tool = nil }
+        if let model = scope.model, !catalog.models.contains(model) { scope.model = nil }
+    }
+
+    private func runSearch(_ request: Search) async {
+        guard request.linked, !request.query.isEmpty, let selection else { search = nil; return }
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
-
-        var results = await store.searchSessions(
-            query: query,
-            toolFilter: toolFilter == "all" ? nil : toolFilter,
-            errorOnly: statusFilter == .error,
-            limit: 60
-        )
+        // Apply the exact visible scope before the search limit, including models and live status.
+        let results = await store.searchSessions(query: request.query, limit: 60, allowedIDs: selection.allowedIDs)
         guard !Task.isCancelled else { return }
-
-        if statusFilter == .active {
-            results = results.filter { store.activeAISessionIDs.contains($0.sessionStableID) }
-        }
-        searchResults = WorkbenchSearchHit.make(results, query: query)
-        isSearching = false
-    }
-}
-
-private struct ConversationColumns: Layout {
-    private let leadingShare: CGFloat = 0.65
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width: CGFloat
-        if let proposedWidth = proposal.width, proposedWidth.isFinite {
-            width = proposedWidth
-        } else {
-            width = FizzSpacing.grid + max(
-                subviews[0].sizeThatFits(.unspecified).width / leadingShare,
-                subviews[1].sizeThatFits(.unspecified).width / (1 - leadingShare)
-            )
-        }
-        let (leading, trailing) = widths(for: width, subviews: subviews)
-        let height = max(
-            subviews[0].sizeThatFits(.init(width: leading, height: nil)).height,
-            subviews[1].sizeThatFits(.init(width: trailing, height: nil)).height
-        )
-        return CGSize(width: width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (leading, trailing) = widths(for: bounds.width, subviews: subviews)
-        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: .init(width: leading, height: nil))
-        subviews[1].place(
-            at: CGPoint(x: bounds.maxX - trailing, y: bounds.minY), anchor: .topLeading,
-            proposal: .init(width: trailing, height: nil)
-        )
-    }
-
-    private func widths(for width: CGFloat, subviews: Subviews) -> (CGFloat, CGFloat) {
-        let available = max(0, width - FizzSpacing.grid)
-        let actionWidth = subviews[1].sizeThatFits(.unspecified).width
-        let trailing = min(available, max(available * (1 - leadingShare), actionWidth))
-        return (available - trailing, trailing)
+        let hits = WorkbenchSearchHit.make(results, query: request.query)
+        search = (request, hits)
+        if let selectedID, !hits.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
     }
 }

@@ -58,7 +58,7 @@ private extension Int {
 
 struct CommitHeatmapCard: View {
     @AppStorage("fizzdeck.heatmap.range") private var rangeRaw = HeatmapRange.weeks26.rawValue
-    @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
+    @State private var showingFullHeatmap = false
 
     let snapshot: CommitActivitySnapshot
     let projects: [RepoProject]
@@ -68,23 +68,21 @@ struct CommitHeatmapCard: View {
         HeatmapRange(rawValue: rangeRaw) ?? .weeks26
     }
 
-    private var summary: HeatmapSummary {
-        if copyMode == .plain {
-            return DashboardMetrics.buildAIActivityHeatmap(
-                projects: projects,
-                range: range
-            )
-        }
-        return DashboardMetrics.buildHeatmap(
-            snapshot: snapshot,
-            projects: projects,
-            range: range
-        )
-    }
-
     var body: some View {
-        CommitHeatmapContent(data: summary, range: Binding(get: { range }, set: { rangeRaw = $0.rawValue }),
-                             copyMode: copyMode, onSelectDay: onSelectDay)
+        let data = DashboardMetrics.buildHeatmap(snapshot: snapshot, projects: projects, range: range)
+        let selection = Binding(get: { range }, set: { rangeRaw = $0.rawValue })
+        CommitHeatmapContent(
+            data: data, range: selection, onSelectDay: onSelectDay, onExpand: { showingFullHeatmap = true }
+        )
+        .sheet(isPresented: $showingFullHeatmap) {
+            CommitHeatmapContent(data: data, range: selection, onSelectDay: { dayKey in
+                showingFullHeatmap = false
+                onSelectDay(dayKey)
+            })
+            .padding(FizzSpacing.panel)
+            .frame(width: 600)
+            .background(FizzTheme.page)
+        }
     }
 }
 
@@ -92,65 +90,60 @@ struct CommitHeatmapCard: View {
 private struct CommitHeatmapContent: View {
     let data: HeatmapSummary
     @Binding var range: HeatmapRange
-    let copyMode: CopyMode
     let onSelectDay: (String) -> Void
+    var onExpand: (() -> Void)? = nil
 
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hoveredCell: HeatmapDayCell?
     @State private var hoveredColumn: Int?
     @State private var matrixWidth: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(copyMode == .plain ? FizzCopy.heatmapTitle(.plain) : FizzL10n.text("提交热力图", "Commit heatmap"))
-                        .font(FizzTypography.cardTitle)
-                        .foregroundStyle(.primary)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Panel(title: FizzL10n.text("提交热力图", "Commit heatmap"), symbol: "square.grid.3x3") {
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(data.totalCommits)")
                             .fizzHeroFigure()
                             .contentTransition(.numericText())
                             .foregroundStyle(.primary)
+                            .fixedSize()
 
-                        Text(copyMode == .plain
-                            ? FizzL10n.text("次活动 · 连续 \(data.currentStreak) 天", "\(data.totalCommits == 1 ? "activity" : "activities") · \(data.currentStreak)-day streak")
-                            : FizzL10n.text("次 · 连续 \(data.currentStreak) 天", "\(data.totalCommits == 1 ? "commit" : "commits") · \(data.currentStreak)-day streak"))
+                        Text(FizzL10n.text("次 · 连续 \(data.currentStreak) 天", "\(data.totalCommits == 1 ? "commit" : "commits") · \(data.currentStreak)-day streak"))
                             .font(FizzTypography.caption)
                             .foregroundStyle(.secondary)
                             .contentTransition(.numericText())
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: range)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(accessibilitySummary)
+
+                    Spacer(minLength: 0)
+                    rangePicker
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(accessibilitySummary(data))
-                .accessibilityAddTraits(.isHeader)
 
-                Spacer(minLength: 8)
-
-                rangePicker
-            }
-
-            Color.clear
-                .frame(height: 0)
-                .frame(maxWidth: .infinity)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.width
-                } action: { newWidth in
-                    if abs(matrixWidth - newWidth) > 0.5 {
-                        matrixWidth = newWidth
+                dotMatrix(columns: data.columns)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.width
+                    } action: { newWidth in
+                        if abs(matrixWidth - newWidth) > 0.5 { matrixWidth = newWidth }
                     }
-                }
 
-            dotMatrix(columns: data.columns)
-
-            footer(summary: data)
+                footer(summary: data)
+            }
+        } accessory: {
+            if let onExpand {
+                FizzIconButton(title: FizzL10n.text("打开完整热力图", "Open full heatmap"),
+                               symbol: "arrow.up.left.and.arrow.down.right", height: .compact, action: onExpand)
+            } else {
+                FizzIconButton(title: FizzL10n.text("关闭热力图", "Close heatmap"), symbol: "xmark", height: .compact) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
         }
-        .padding(16)
-        .fizzCard(radius: FizzRadius.panel)
         .overlay(alignment: .topLeading) {
-            if let hoveredCell, let hoveredColumn {
+            if onExpand == nil, let hoveredCell, let hoveredColumn {
                 GeometryReader { proxy in
                     let layout = CommitHeatmapLayout.metrics(
                         availableWidth: matrixWidth,
@@ -165,10 +158,11 @@ private struct CommitHeatmapContent: View {
                         dotSize: layout.dotSize,
                         spacing: layout.spacing,
                         bubbleWidth: bubbleWidth,
-                        containerWidth: proxy.size.width
+                        containerWidth: proxy.size.width,
+                        contentInset: FizzSpacing.panel
                     )
 
-                    Text(hoveredCell.rasterLabel(mode: copyMode))
+                    Text(hoveredCell.rasterLabel())
                         .font(FizzTypography.monoSmall(.medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -177,7 +171,6 @@ private struct CommitHeatmapContent: View {
                         .padding(.vertical, 5)
                         .frame(width: bubbleWidth, alignment: .leading)
                         .glassEffect(.regular, in: Capsule())
-                        .fizzAdaptiveShadow(.floating)
                         .offset(x: originX, y: 46)
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
@@ -191,14 +184,10 @@ private struct CommitHeatmapContent: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func accessibilitySummary(_ data: HeatmapSummary) -> String {
-        let title = copyMode == .plain ? FizzCopy.heatmapTitle(.plain) : FizzL10n.text("提交热力图", "Commit heatmap")
-        let total = copyMode == .plain
-            ? FizzL10n.text("\(data.totalCommits) 次活动", "Activities: \(data.totalCommits)")
-            : FizzL10n.text("\(data.totalCommits) 次本人提交", "Your commits: \(data.totalCommits)")
-        return FizzL10n.text(
-            "\(title)，\(range.title)共 \(total)，当前连续 \(data.currentStreak) 天，最长连续 \(data.longestStreak) 天",
-            "\(title), \(range.title). \(total). Current streak: \(data.currentStreak) \(data.currentStreak == 1 ? "day" : "days"); longest: \(data.longestStreak) \(data.longestStreak == 1 ? "day" : "days")."
+    private var accessibilitySummary: String {
+        FizzL10n.text(
+            "\(range.title)共 \(data.totalCommits) 次本人提交，当前连续 \(data.currentStreak) 天，最长连续 \(data.longestStreak) 天",
+            "\(range.title). Your commits: \(data.totalCommits). Current streak: \(data.currentStreak) \(data.currentStreak == 1 ? "day" : "days"); longest: \(data.longestStreak) \(data.longestStreak == 1 ? "day" : "days")."
         )
     }
 
@@ -209,7 +198,7 @@ private struct CommitHeatmapContent: View {
             keyboardNavigation: true
         ) { item, selected in
             Text(item.title)
-                .font(FizzTypography.monoSmall(selected ? .semibold : .medium))
+                .font(FizzTypography.caption(selected ? .semibold : .medium))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(FizzL10n.text("热力图周期", "Heatmap range"))
@@ -231,7 +220,7 @@ private struct CommitHeatmapContent: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .center)
         .padding(.vertical, 4)
     }
 
@@ -258,12 +247,12 @@ private struct CommitHeatmapContent: View {
                     Button(action: select) { ink }
                         .buttonStyle(.plain)
                         .fizzKeyboardAction(action: select)
-                        .accessibilityHint(copyMode == .plain ? FizzL10n.text("查看对话", "Show conversations") : FizzL10n.text("筛选当天有提交的项目", "Show projects with commits on this date"))
+                        .accessibilityHint(FizzL10n.text("筛选当天有提交的项目", "Show projects with commits on this date"))
                 } else {
                     ink.accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
                 }
             }
-            .accessibilityLabel(cell.rasterLabel(mode: copyMode, full: true))
+            .accessibilityLabel(cell.rasterLabel(full: true))
             .onHover { inside in
                 if inside {
                     hoveredCell = cell
@@ -277,7 +266,8 @@ private struct CommitHeatmapContent: View {
     }
 
     private func dotColor(level: Int) -> Color {
-        switch level {
+        if onExpand != nil && level > 0 { return Color.primary.opacity(Double(level) * 0.2) }
+        return switch level {
         case 0: FizzTheme.selectedFill
         case 1: FizzTheme.accent.opacity(0.30)
         case 2: FizzTheme.accent.opacity(0.50)
@@ -289,17 +279,15 @@ private struct CommitHeatmapContent: View {
     private func footer(summary: HeatmapSummary) -> some View {
         HStack(spacing: 8) {
             if let hoveredCell {
-                Text(hoveredCell.rasterLabel(mode: copyMode))
+                Text(hoveredCell.rasterLabel())
                     .font(FizzTypography.monoSmall)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .accessibilityHidden(true)
             } else {
-                Text(copyMode == .plain
-                    ? FizzL10n.text("最长连续 \(summary.longestStreak) 天 · 点击查看对话", "Longest streak: \(summary.longestStreak) d · Select a day to see conversations")
-                    : FizzL10n.text("最长连续 \(summary.longestStreak) 天 · 点击有提交的日期筛选项目", "Longest streak: \(summary.longestStreak) d · Select a commit date to filter projects"))
-                    .font(FizzTypography.monoSmall)
+                Text(FizzL10n.text("最长连续 \(summary.longestStreak) 天 · 点击有提交的日期筛选项目", "Longest streak: \(summary.longestStreak) d · Select a commit date to filter projects"))
+                    .font(FizzTypography.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(FizzL10n.isEnglish ? 2 : 1)
             }
@@ -319,14 +307,14 @@ private struct CommitHeatmapContent: View {
 }
 
 extension HeatmapDayCell {
-    func rasterLabel(mode: CopyMode, full: Bool = false) -> String {
+    func rasterLabel(full: Bool = false) -> String {
         let dateText = full ? date.formatted(.dateTime.year().month().day().locale(FizzL10n.locale)) : Format.monthDay(date)
         if count == 0 {
-            return FizzL10n.text("\(dateText) · \(mode == .plain ? "无对话活动" : "无提交")", "\(dateText) · \(mode == .plain ? "No conversations" : "No commits")")
+            return FizzL10n.text("\(dateText) · 无提交", "\(dateText) · No commits")
         }
         let entries = full ? projects[...] : projects.prefix(3)
         let breakdown = entries.map { "\($0.name) \($0.count)" }.joined(separator: FizzL10n.text("、", ", "))
-        let total = FizzL10n.text("\(dateText) · \(count) \(mode == .plain ? "次活动" : "次提交")", "\(dateText) · \(mode == .plain ? "Activities" : "Commits"): \(count)")
+        let total = FizzL10n.text("\(dateText) · \(count) 次提交", "\(dateText) · Commits: \(count)")
         return breakdown.isEmpty ? total : "\(total) · \(breakdown)"
     }
 }

@@ -2,50 +2,50 @@
 
 **A local-first macOS workbench for vibe coders.**
 
-When AI writes your projects, three things get lost: where you left off, how to undo a bad change, and why a project that used to run no longer starts. FizzDeck brings local projects, AI conversations, and run checks into one native window—in plain language.
+FizzDeck puts local projects, AI conversations, and run checks in one native window. Pick up where you left off, review or undo AI changes, and see what might prevent a project from running.
 
 Live site: [koroo.top/fizzdeck](https://koroo.top/fizzdeck)
 
-Download: [Latest public release](https://github.com/CClishan/Fizzdeck/releases/latest) — Apple Silicon, macOS 26+.
+Download the DMG for Apple Silicon and macOS 26+ from the [latest public release](https://github.com/CClishan/Fizzdeck/releases/latest).
 
 No account, no telemetry, and no FizzDeck-hosted backend. Project metadata, session indexes, and settings stay on your Mac.
 
 [中文说明](README.zh-CN.md)
 
-**[v0.9.5 (Build 28)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.5).** Recap has its own page (`⌘4`) and a single share sheet. Hover over a calendar event or sidebar project to preview its latest conversation and project status. The Workbench uses raster marks and reveals secondary actions on hover or keyboard focus. [Release notes](docs/releases/v0.9.5.md).
+**[v0.9.9 (Build 33)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9).** Browse local conversation usage and open a session in the right-side inspector. First-run discovery maps selected folders to your Mac. Dark-mode controls are readable and the Workbench has a separate commit heatmap. [Release notes](docs/releases/v0.9.9.md).
 
-The download link points to the latest public DMG. System Shortcuts require a build signed with an Apple Team ID; the default ad-hoc DMG has none. Project opening, handoff cards and health checks can also be used in the app. See [verification details](docs/SYSTEM_INTEGRATION.md).
+System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](docs/SYSTEM_INTEGRATION.md).
 
 ## Three problems, solved first
 
 ### Remember
 
-- **Plain-language mode is on by default.** Commit, Stash, and Pull become “save a version,” “put changes aside,” and “bring down the new cloud changes”; switch back to Git terminology whenever you want.
-- **A cross-project conversation timeline.** Codex, Claude, and other AI sessions are grouped by day with the first request, touched files, final status, and cost.
-- **Search that works in Chinese.** A local SQLite FTS5 index covers conversations across projects, with a short-query fallback for one- or two-character searches. Results open from the search box or `⌘K`.
-- **A clipboard-only handoff card.** Turn project state and recent conversations into Markdown for any agent. Nothing is written into the project, and secrets are redacted before copying.
-- **Cross-agent recap.** Choose 7d, 30d, 90d, or all indexed history. Compare sessions, recorded agent time, estimated cost, and tokens; see project trends, active days and streaks, and the turns and test results each log supports. Copy Markdown or a light/dark PNG with project names hidden by default. Optional recap polish sends only aggregate figures after you approve that request.
+- **Plain-language mode is on by default.** Commit, Stash, and Pull appear as "save a version," "put changes aside," and "bring down the new cloud changes." Switch back to Git terminology at any time.
+- **Cross-project conversation timeline.** Browse Codex, Claude, and other AI sessions by day. Each entry shows the first request, touched files, final status, and cost.
+- **Local search in Chinese.** SQLite FTS5 indexes conversations across projects. Searches of one or two characters use a short-query fallback. Open a conversation from the search box or the `⌘K` results.
+- **Clipboard-only handoff card.** Copy project state and recent conversations as Markdown for any agent. FizzDeck redacts secrets before copying and does not write to the project.
+- **Cross-agent recap.** Choose 7d, 30d, 90d, or all indexed history. Compare session counts, recorded agent time, estimated cost, and tokens. See project trends, active days and streaks, and any turn counts and test results recorded in the logs. Copy Markdown or a light or dark PNG. FizzDeck hides project names in PNGs by default. Optional recap polish sends only aggregate figures and requires approval for each request.
 
 ### Rewind
 
-- **A quiet mark before AI starts.** FizzDeck records the worktree as temporary Git objects without moving branches, writing commits, or changing what appears in `git log`.
-- **See what changed and restore it.** Compare before and after, restore selected files, or return the whole worktree to the conversation start. Files created after the conversation are listed but kept by default.
-- **Save a real version inline.** Turn the current changes into a normal Git commit, with a rule-based message or optional AI polish.
-- **Block secrets before push.** Check whether `.env` is ignored and whether tracked files contain common secret patterns. Risky pushes stop first and are explained in plain language.
+- **Pre-conversation mark.** FizzDeck records the worktree in temporary Git objects before the conversation. It does not move branches or add to branch history, so the mark does not appear in `git log`.
+- **Review and restore changes.** Compare the worktree before and after the conversation. Restore selected files or return the whole worktree to the conversation start. FizzDeck lists files created after the conversation and keeps them by default.
+- **Save a version.** Commit the current changes in the Version tab. FizzDeck can generate the commit message from rules or optionally polish it with AI.
+- **Block secrets before push.** FizzDeck checks whether `.env` is ignored and whether tracked files contain common secret patterns. If a check finds a risk, FizzDeck blocks the push and explains why.
 
 ### Run
 
-- **Doctor in the sidebar.** Focused projects are checked for run state, dependencies, ports, secrets, and version protection; each problem aims to offer a concrete next step.
-- **Idle-project cleanup.** Find reclaimable dependency, cache, and build space. The default action moves it to the system Trash, where it can be recovered or regenerated.
+- **Doctor in the sidebar.** Doctor checks focused projects for run state, dependencies, ports, secrets, and version protection. It suggests a next step when one is available.
+- **Idle-project cleanup.** Find dependencies, caches, and build output you can remove. FizzDeck moves them to the system Trash by default. You can restore or regenerate them as needed.
 - **Local environment and Git identity.** Check Node, Git, and agent CLI status inline, and fix a missing Git name or email without opening a terminal.
 - **Preflight on the Run tab.** See blockers first. Missing dependencies, port conflicts, and missing `.env` files can be handled in place.
-- **Error help from logs.** Turn an error into a plain-language explanation or a ready-to-paste agent prompt instead of reading the whole stack yourself.
+- **Error help from logs.** Get a plain-language explanation or copy a prompt you can paste into an agent.
 
 ### Optional AI summaries (off by default)
 
 - Choose **Agent CLI (no key)**, **OpenAI-compatible API (key in macOS Keychain)**, or a **local model (Ollama / LM Studio)**.
-- Only send the project name, file names, change counts, and a redacted one-line intent—not full conversations or source code.
-- Agent CLI summaries run in an isolated working directory so FizzDeck’s own sessions do not pollute project lists.
+- FizzDeck sends only the project name, file names, change counts, and a redacted one-line description of the task. It does not send full conversations or source code.
+- FizzDeck runs Agent CLI summaries in an isolated working directory to keep its own sessions out of project lists.
 - Timeouts, missing logins, and offline failures fall back silently to rule-based summaries.
 
 ## Four project tabs
@@ -61,9 +61,9 @@ The download link points to the latest public DMG. System Shortcuts require a bu
 
 ### Default build: ad-hoc signature
 
-The repository’s default package is ad-hoc signed and not Apple-notarized. On first launch:
+The repository's default package uses an ad-hoc signature and has no Apple notarization. Verify the download before installing:
 
-1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.5-arm64.dmg.sha256` and check for `OK`.
+1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.9-arm64.dmg.sha256` and check for `OK`.
 2. Open the DMG, drag FizzDeck to Applications, then try opening the app.
 3. If macOS blocks it and you trust the download, open **System Settings → Privacy & Security** and choose **Open Anyway** for FizzDeck.
 
@@ -89,6 +89,8 @@ Or pass the identity explicitly:
 
 ## Quick start
 
+The build and DMG examples use the v0.9.9 release checkout.
+
 ### Build the native app
 
 Accept the Xcode license once if needed:
@@ -103,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.5`, Build `28`. Override it when needed:
+The default version is `0.9.9`, Build `33`. Override it when needed:
 
 ```sh
-VERSION=0.9.5 BUILD_NUM=28 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9 BUILD_NUM=33 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -123,11 +125,11 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.5-arm64.dmg`, plus a matching `FizzDeck-0.9.5-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.9-arm64.dmg`, plus a matching `FizzDeck-0.9.9-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 
-The lightweight browser companion shares `~/.repodeck` with the native app:
+The web UI shares `~/.repodeck` with the native app:
 
 ```sh
 npm install
@@ -150,9 +152,7 @@ Stop the server:
 
 FizzDeck does not upload project data or call a FizzDeck-hosted service. Development commands it starts may make their own network requests.
 
-Shared state remains in `~/.repodeck` for compatibility:
-
-Development builds check a focused project’s configured upstream at most once per 24 hours. This contacts its Git host without pushing or changing the working tree. Project scripts still run only on request.
+FizzDeck keeps shared state in `~/.repodeck` for compatibility with existing installations:
 
 ```text
 ~/.repodeck/
@@ -165,7 +165,9 @@ Development builds check a focused project’s configured upstream at most once 
 └── logs/               # dev server logs
 ```
 
-The native app is intentionally not sandboxed: it needs access to user-selected folders and must run project scripts. Only add trusted folders and review commands before running them.
+Development builds check the configured upstream for each focused project at most once every 24 hours. This contacts its Git host without pushing or changing the worktree. Project scripts still run only on request.
+
+The native app is not sandboxed because it needs access to user-selected folders and must run project scripts. Only add trusted folders and review commands before running them.
 
 ## Project layout
 
@@ -189,7 +191,7 @@ stop.sh                 Web UI stopper
 
 ## Status
 
-FizzDeck is a source-first personal tool. The native app is the primary client; the web UI and bilingual landing page remain supporting surfaces.
+FizzDeck is a source-first personal tool. The native app is the primary client, with a local web UI and a bilingual website.
 
 License: see [LICENSE](LICENSE). Local use and builds are free; third-party assets keep their own terms.
 

@@ -114,11 +114,11 @@ private struct HomeSummaryMetric: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(value)
-                    .font(FizzTypography.font(16, weight: .semibold))
+                    .font(FizzTypography.codeFont(16, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
                 Text(title)
-                    .font(FizzTypography.monoSmall)
+                    .font(FizzTypography.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

@@ -224,7 +224,7 @@ function SummaryPanel({ project }) {
         <div>
           <div className="fizz-panel-sub" style={{ marginBottom: 5 }}>项目介绍</div>
           <p style={{ margin: 0, color: project.intro?.text ? 'var(--fizz-text)' : 'var(--fizz-tertiary)', fontSize: 12, lineHeight: 1.55 }}>
-            {project.intro?.text || '未找到项目介绍（放一个 PRODUCT.md 或 README.md 即可）'}
+            {project.intro?.text || '未找到项目介绍。可在 PRODUCT.md 或 README.md 中添加简介。'}
           </p>
           {project.intro?.source ? <div className="fizz-panel-sub" style={{ marginTop: 6 }}>— {project.intro.source}</div> : null}
         </div>
@@ -316,7 +316,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
 
       <div className="fizz-grid fizz-auto-grid fizz-metric-grid">
         <StatCard
-          title="本周提交"
+          title="近 7 天提交"
           icon={GitBranch}
           tint="var(--fizz-green)"
           value={weekValues.reduce((sum, value) => sum + value, 0)}
@@ -333,7 +333,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
           unit={sizeParts.unit}
           bars={normalizeBars(cleanupValues.length ? cleanupValues : Array.from({ length: 7 }, () => 0))}
           peak={cleanupValues.length ? emphasis(cleanupValues) : null}
-          detail={project.cleandoc.items.length ? `可清理 ${fmtBytes(project.cleandoc.reusableBytes)} · ${project.cleandoc.items.length} 个目录` : '没有命中清理规则'}
+          detail={project.cleandoc.items.length ? `可释放 ${fmtBytes(project.cleandoc.reusableBytes)} · ${project.cleandoc.items.length} 个目录` : '没有可清理目录'}
         />
         <StatCard
           title="AI 会话"
@@ -350,7 +350,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
           icon={Clock}
           tint="var(--fizz-blue)"
           value={relativeTime(project.recent)}
-          detail={project.lastCommit?.subject || project.tool?.lastUserMessage || '还没有可识别的活动'}
+          detail={project.lastCommit?.subject || project.tool?.lastUserMessage || '暂无提交或会话记录'}
         />
       </div>
 
@@ -360,11 +360,11 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
             <span className={`fizz-dot ${running ? 'green' : 'secondary'}`} />
             <div className="fizz-service-main">
               <div className="fizz-service-title">
-                dev
+                开发服务
                 {running ? <span className="fizz-chip tone-green compact">运行中</span> : <span className="fizz-chip compact">未运行</span>}
                 {running && project.run?.port ? <span className="fizz-mono fizz-tertiary">:{project.run.port}</span> : null}
               </div>
-              <div className="fizz-service-command">{project.run ? `${project.run.command}${project.run.port ? ` · :${project.run.port}` : ''}` : '无 dev 脚本'}</div>
+              <div className="fizz-service-command">{project.run ? `${project.run.command}${project.run.port ? ` · :${project.run.port}` : ''}` : '未找到启动命令'}</div>
             </div>
             <div className="fizz-service-actions">
               {project.run?.previewUrl && running ? (
@@ -389,7 +389,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
               <span className={`fizz-dot ${testRun?.status === 'passed' ? 'green' : testRun?.status === 'failed' ? 'red' : testRun?.status === 'running' ? 'orange' : 'secondary'}`} />
               <div className="fizz-service-main">
                 <div className="fizz-service-title">
-                  test
+                  测试
                   <span className={`fizz-chip compact ${testRun?.status === 'passed' ? 'tone-green' : testRun?.status === 'failed' ? 'tone-red' : 'tone-secondary'}`}>
                     {testRun?.status === 'running' ? '运行中' : testRun?.status === 'passed' ? '通过' : testRun?.status === 'failed' ? '失败' : '未运行'}
                   </span>
@@ -418,8 +418,8 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 {logs.dev?.exists && logs.test?.exists ? (
                   <div className="fizz-seg">
-                    <button type="button" className={logSource === 'dev' ? 'is-active' : ''} onClick={() => setLogSource('dev')}>dev</button>
-                    <button type="button" className={logSource === 'test' ? 'is-active' : ''} onClick={() => setLogSource('test')}>test</button>
+                    <button type="button" className={logSource === 'dev' ? 'is-active' : ''} onClick={() => setLogSource('dev')}>开发服务</button>
+                    <button type="button" className={logSource === 'test' ? 'is-active' : ''} onClick={() => setLogSource('test')}>测试</button>
                   </div>
                 ) : null}
                 <button type="button" className="fizz-icon-btn plain" title="复制日志路径" onClick={() => onCopy(`~/.repodeck/logs/${project.name}.log`)}><Clipboard size={12} /></button>
@@ -428,7 +428,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
             )}
           >
             {logsOpen ? (
-              <pre className="fizz-log">{stripAnsi(activeLog?.text) || (running ? '服务运行中，等待日志…' : '暂无日志')}</pre>
+              <pre className="fizz-log">{stripAnsi(activeLog?.text) || (running ? '等待日志输出…' : '暂无日志')}</pre>
             ) : null}
           </Panel>
         ) : null}
@@ -449,7 +449,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
                 {index < activity.length - 1 ? <div className="fizz-divider" /> : null}
               </div>
             );
-          }) : <div className="fizz-panel-sub">还没有可识别的活动</div>}
+          }) : <div className="fizz-panel-sub">暂无提交或会话记录</div>}
         </Panel>
       </div>
 
@@ -469,7 +469,7 @@ function OverviewTab({ project, running, busy, testRun, detail, onLaunch, onStop
               onMeta(project, { note });
             }
           }}
-          placeholder="给这个项目留一句话"
+          placeholder="添加备注"
         />
         <span className="fizz-panel-sub fizz-mono">{note.length}/200</span>
         <button type="button" className="fizz-btn small" onClick={() => onMeta(project, { note })}><Check size={11} />保存</button>
@@ -484,7 +484,7 @@ function GitTab({ project, detail, loading, onCopy, onFetch, onCheckout, toast }
   }
   const git = detail?.git;
   if (!git) {
-    return <EmptyState icon={GitBranch} title="不是 Git 仓库" detail="这个目录没有 .git，仍可在概览里查看体积和文件信息。" />;
+    return <EmptyState icon={GitBranch} title="暂无 Git 信息" detail="可在「概览」查看磁盘占用。" />;
   }
   return (
     <div className="fizz-stack" style={{ gap: 20 }}>
@@ -493,7 +493,7 @@ function GitTab({ project, detail, loading, onCopy, onFetch, onCheckout, toast }
         icon={GitBranch}
         action={(
           <div style={{ display: 'flex', gap: 5 }}>
-            <button type="button" className="fizz-btn small" onClick={() => onFetch(project)}><RefreshCw size={10} />同步远程</button>
+            <button type="button" className="fizz-btn small" onClick={() => onFetch(project)}><RefreshCw size={10} />获取远端更新</button>
             <button type="button" className="fizz-btn small ghost" onClick={() => onCopy(`cd '${project.path}' && git status`)}><Copy size={10} /></button>
           </div>
         )}
@@ -510,15 +510,15 @@ function GitTab({ project, detail, loading, onCopy, onFetch, onCheckout, toast }
           <>
             <div className="fizz-divider" style={{ margin: '12px 0' }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="fizz-panel-sub">远程</span>
+              <span className="fizz-panel-sub">远端仓库</span>
               <span className="fizz-spacer" />
-              <button type="button" className="fizz-icon-btn plain" title="复制远程地址" onClick={() => onCopy(git.remote)}><Copy size={11} /></button>
+              <button type="button" className="fizz-icon-btn plain" title="复制远端地址" onClick={() => onCopy(git.remote)}><Copy size={11} /></button>
               <a
                 href={git.remote.replace(/\.git$/, '').replace(/^git@github\.com:/, 'https://github.com/')}
                 target="_blank"
                 rel="noreferrer"
                 className="fizz-icon-btn plain"
-                title="在浏览器中打开远程仓库"
+                title="在浏览器中打开远端仓库"
               ><ArrowUpRight size={11} /></a>
             </div>
             <div className="fizz-mono fizz-muted fizz-line-2" style={{ marginTop: 4 }}>{git.remote}</div>
@@ -675,7 +675,7 @@ function SessionsTab({ project, onResumeSession, onEndSession, onCopy, toast, ve
 
   if (loading && !sessions.length) return <div className="fizz-empty"><Spinner size={20} /></div>;
   if (!sessions.length) {
-    return <EmptyState icon={MessageCircle} title="没有匹配的会话" detail="读取 ~/.codex、~/.claude、~/.grok、~/.gemini 与 ~/.dsh，按项目 cwd 精确匹配。" />;
+    return <EmptyState icon={MessageCircle} title="未找到项目会话" detail="按项目的工作目录匹配 ~/.codex、~/.claude、~/.grok、~/.gemini 和 ~/.dsh 中的会话。" />;
   }
 
   return (
@@ -683,7 +683,7 @@ function SessionsTab({ project, onResumeSession, onEndSession, onCopy, toast, ve
       <div className="fizz-grid fizz-auto-grid fizz-metric-grid">
         <StatCard title="会话总数" icon={MessageCircle} tint="var(--fizz-violet)" value={data?.sessionCount ?? project.tool?.sessionCount ?? sessions.length} unit="个" detail={tools.map(toolTitle).join(' · ')} />
         <StatCard title="最近会话" icon={Clock} tint="var(--fizz-blue)" value={relativeTime(last?.mtime)} detail={last ? toolTitle(last.tool) : '—'} />
-        {totalTokens ? <StatCard title="Token 用量" icon={Activity} tint="var(--fizz-orange)" value={fmtTokens(totalTokens)} detail={fmtCost(totalCost, data?.costIsEstimate ?? project.tool?.costIsEstimate) || '未知模型不计价'} /> : null}
+        {totalTokens ? <StatCard title="Token 用量" icon={Activity} tint="var(--fizz-orange)" value={fmtTokens(totalTokens)} detail={fmtCost(totalCost, data?.costIsEstimate ?? project.tool?.costIsEstimate) || '暂无费用数据'} /> : null}
       </div>
 
       <Panel
@@ -745,7 +745,7 @@ function SessionsTab({ project, onResumeSession, onEndSession, onCopy, toast, ve
 function TestsTab({ project, testRun, onTest, onCopy }) {
   return (
     <Panel
-      title="提交测试"
+      title="测试"
       icon={ShieldCheck}
       action={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -757,14 +757,14 @@ function TestsTab({ project, testRun, onTest, onCopy }) {
           ) : null}
           <button type="button" className="fizz-btn small" disabled={!project.test || testRun?.status === 'running'} onClick={() => onTest(project)}>
             {testRun?.status === 'running' ? <Spinner size={11} /> : <ShieldCheck size={10} />}
-            {testRun?.status === 'running' ? '测试中' : '跑测试'}
+            {testRun?.status === 'running' ? '测试中' : '运行测试'}
           </button>
         </div>
       )}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
         <span className="fizz-panel-sub">命令</span>
-        <code className="fizz-chip fizz-mono">{project.test?.command || '未识别'}</code>
+        <code className="fizz-chip fizz-mono">{project.test?.command || '无测试命令'}</code>
         {project.test?.label ? <span className="fizz-panel-sub">来自 {project.test.label}</span> : null}
         {project.test ? <button type="button" className="fizz-icon-btn plain" onClick={() => onCopy(project.test.command)}><Copy size={11} /></button> : null}
       </div>
@@ -773,8 +773,8 @@ function TestsTab({ project, testRun, onTest, onCopy }) {
       ) : (
         <EmptyState
           icon={ShieldCheck}
-          title={project.test ? '还没跑过测试' : '没有测试命令'}
-          detail={project.test ? '点右上「跑测试」在本地执行并回显输出' : '该项目没有 test / check / typecheck 脚本'}
+          title={project.test ? '暂无测试输出' : '没有测试命令'}
+          detail={project.test ? '本地测试的输出会显示在这里。' : '支持 test、check 等脚本及 Maven、Gradle、Go 测试。'}
         />
       )}
     </Panel>
@@ -786,8 +786,8 @@ function CleanupTab({ project, onCopy }) {
   return (
     <div className="fizz-stack" style={{ gap: 20 }}>
       <div className="fizz-grid fizz-auto-grid fizz-metric-grid">
-        <StatCard title="可回收" icon={Archive} tint="var(--fizz-orange)" value={fmtBytes(project.cleandoc.reusableBytes)} detail="只复制命令，不执行删除" />
-        <StatCard title="命中目录" icon={FolderOpen} tint="var(--fizz-red)" value={items.length} unit="个" detail="依赖、缓存、构建产物、归档" />
+        <StatCard title="可释放空间" icon={Archive} tint="var(--fizz-orange)" value={fmtBytes(project.cleandoc.reusableBytes)} detail="只复制命令，不执行删除" />
+        <StatCard title="可清理目录" icon={FolderOpen} tint="var(--fizz-red)" value={items.length} unit="个" detail="依赖、缓存、构建产物、归档" />
       </div>
       {items.length ? (
         <Panel title="可清理目录" icon={Archive}>
@@ -806,7 +806,7 @@ function CleanupTab({ project, onCopy }) {
             );
           })}
         </Panel>
-      ) : <EmptyState icon={CircleCheck} title="没有可清理项" detail="没有命中 node_modules、构建产物、缓存或归档规则。" />}
+      ) : <EmptyState icon={CircleCheck} title="没有可清理目录" detail="检查范围包括依赖、缓存、构建产物和归档。" />}
       <Panel title="体积构成" icon={HardDrive}>
         {project.size.breakdown.map((row) => {
           const ratio = project.size.totalBytes ? row.bytes / project.size.totalBytes : 0;
@@ -918,7 +918,7 @@ export function ProjectDetail({
                 try {
                   await api.git(target.path, 'fetch');
                   await loadDetail();
-                  toast?.('已同步远程');
+                  toast?.('已获取远端更新');
                 } catch (error) {
                   toast?.(error.message, true);
                 }

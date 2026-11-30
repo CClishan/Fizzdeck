@@ -47,6 +47,7 @@ struct FizzDeckApp: App {
                     store.toggleCommandPalette()
                 }
                 .keyboardShortcut("k", modifiers: [.command])
+                .disabled(store.isFirstRunPresented)
 
                 Divider()
 
@@ -76,6 +77,7 @@ struct FizzDeckApp: App {
                     Task { await store.scan() }
                 }
                 .keyboardShortcut("r", modifiers: [.command])
+                .disabled(store.isFirstRunPresented)
                 Button(FizzL10n.text("在终端中打开", "Open in Terminal")) {
                     if let project = store.selectedProject {
                         SystemActions.openTerminal(project.path)
@@ -88,6 +90,7 @@ struct FizzDeckApp: App {
 
         Settings {
             AppSettingsView()
+                .environment(store)
                 .environment(\.locale, FizzL10n.locale)
                 .font(FizzTypography.body)
         }

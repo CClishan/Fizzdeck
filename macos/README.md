@@ -1,18 +1,18 @@
 # FizzDeck for macOS
 
-The native, SwiftUI-first client for FizzDeck.
+FizzDeck's native macOS app uses SwiftUI.
 
-Download: [Latest public release](https://github.com/CClishan/Fizzdeck/releases/latest) — Apple Silicon, macOS 26+. Public DMGs use ad-hoc signing unless the release notes explicitly name a Developer ID notarized build.
+Download the DMG for Apple Silicon and macOS 26+ from the [latest public release](https://github.com/CClishan/Fizzdeck/releases/latest). Public DMGs use ad-hoc signing unless the release notes explicitly name a Developer ID notarized build.
 
-FizzDeck reads and writes the same local state as the web UI, but runs without Node.js and without a local HTTP server.
+The native app reads and writes the same local state as the web UI. It does not need Node.js or a local HTTP server.
 
 [Chinese README](../README.zh-CN.md)
 
 **Since v0.8.0 (Build 16).** Doctor rechecks a focused project when its dependency or environment files change. See which process owns a development port, run a build or test on demand, and review 14 or 30 days of estimated AI costs and commits.
 
-**[v0.9.5 (Build 28)](../docs/releases/v0.9.5.md).** Open the Recap workspace from the sidebar, with `⌘4`, or from Workbench or Conversations. Compare 7d, 30d, 90d, or all indexed history, then copy Markdown or an anonymous light/dark PNG from a single share sheet. Hover over an event or an expanded sidebar project to preview its conversation and status. Settings → General still offers English, Simplified Chinese or Follow System. Recap polish is off by default and sends only aggregate figures per approval.
+**[v0.9.9 (Build 33)](../docs/releases/v0.9.9.md).** First-run discovery maps selected folders to your Mac and lets you add several projects together. Conversations adds local usage statistics, model logos, and a right-side inspector. Project details use an inspector for files, Git, and services. Dark-mode controls have corrected text contrast.
 
-The download link points to the latest public DMG. System Shortcuts require a build signed with an Apple Team ID; the default ad-hoc DMG has none. Project opening, handoff cards and health checks can also be used in the app. See [verification details](../docs/SYSTEM_INTEGRATION.md).
+System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](../docs/SYSTEM_INTEGRATION.md).
 
 ## Requirements
 
@@ -24,17 +24,17 @@ The download link points to the latest public DMG. System Shortcuts require a bu
 
 ### Remember
 
-- Plain-language mode, enabled by default, with a professional Git terminology switch
+- Plain-language mode by default, with the option to switch to Git terminology
 - A cross-project conversation timeline with first request, touched files, status, and cost
 - Chinese-capable local search over conversations, including short-query fallback, from the Conversations workspace and `⌘K`
 - Clipboard-only handoff cards with secret redaction
 
 ### Rewind
 
-- A quiet pre-conversation mark stored as temporary Git objects without moving branches or writing commits
+- Pre-conversation marks use temporary Git objects without moving branches or adding to branch history
 - Conversation diff review, per-file or whole-worktree restore, and undo feedback
 - New files created after a conversation are kept by default during restore
-- Inline “save a version” with rule-based or optional AI commit messages
+- Inline "save a version" with rule-based or optional AI commit messages
 - Pre-push checks for unignored `.env` files and tracked-file secret patterns
 
 ### Run
@@ -49,7 +49,7 @@ The download link points to the latest public DMG. System Shortcuts require a bu
 
 - Off by default
 - Agent CLI without an API key, OpenAI-compatible API with the key stored in macOS Keychain, or a local model
-- Minimal redacted fields only, isolated agent working directory, and silent fallback to rule-based summaries
+- FizzDeck sends only the project name, file names, change counts, and a redacted one-line description of the task. It does not send full conversations or source code. Agent CLI runs in an isolated working directory. If a provider fails, FizzDeck silently uses a rule-based summary.
 
 ### Project detail
 
@@ -57,12 +57,14 @@ Four tabs, shared by plain-language and professional modes:
 
 | Tab | Contents |
 |---|---|
-| **Progress** | “Where did I leave off?”, conversation timeline and marks, touched files, restore entry |
+| **Progress** | Where you left off, conversation timeline and marks, touched files, restore actions |
 | **Run** | Doctor issues, services, scripts, tests, logs, error help |
 | **Version** | Branch, changes, diffs, staging, inline version save, push, advanced Git |
 | **Project info** | Intro, note, stack, disk usage, cleanup entry, compact document list with preview |
 
 ## Build and run
+
+Run the build, packaging, and signing examples below from `macos/`. They use the v0.9.9 release checkout.
 
 Accept the Xcode license once if needed:
 
@@ -76,13 +78,13 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The local build defaults to `0.9.5`, Build `28`. Both values can be overridden:
+That checkout defaults to `0.9.9`, Build `33`. Override these values as needed:
 
 ```sh
-VERSION=0.9.5 BUILD_NUM=28 ./script/build_and_run.sh --build-only
+VERSION=0.9.9 BUILD_NUM=33 ./script/build_and_run.sh --build-only
 ```
 
-Run the Swift test baseline:
+Run the Swift tests:
 
 ```sh
 swift test
@@ -90,7 +92,7 @@ swift test
 
 The app bundle is written to `dist/FizzDeck.app`.
 
-Other entry points:
+Other build and launch options:
 
 ```sh
 ./script/build_and_run.sh              # build and launch
@@ -112,11 +114,11 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.5-arm64.dmg
-dist/FizzDeck-0.9.5-arm64.dmg.sha256
+dist/FizzDeck-0.9.9-arm64.dmg
+dist/FizzDeck-0.9.9-arm64.dmg.sha256
 ```
 
-The checksum file is standard `shasum -a 256` output containing only the DMG filename. Custom version, build number, and output path are available:
+The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:
 
 ```sh
 ./script/package_dmg.sh \
@@ -131,14 +133,12 @@ Run `./script/package_dmg.sh --help` for all options.
 
 ### Default: ad-hoc
 
-Without a Developer ID identity, the script keeps the existing behavior:
+The default build needs no Developer ID or notarization credentials. The script:
 
-- ad-hoc signs the staged app
+- signs the staged app with an ad-hoc signature
 - runs `codesign --verify --deep --strict`
 - packages and verifies the DMG
 - writes the `.sha256` file
-
-No signing or notarization error is raised in this path.
 
 ### Developer ID
 
@@ -149,13 +149,13 @@ export DEVELOPER_ID_APP="Developer ID Application: <your name> (<TEAMID>)"
 ./script/package_dmg.sh --sign-identity "$DEVELOPER_ID_APP"
 ```
 
-When an identity is present, the staged app is signed with:
+With the supplied identity, the script signs the staged app with these options:
 
 ```text
 --options runtime --timestamp
 ```
 
-The final DMG is signed as well. Nothing is hardcoded in the repository.
+The script uses the same identity to sign the final DMG.
 
 ### Notarization
 
@@ -165,7 +165,7 @@ Store notarization credentials in a Keychain profile once:
 xcrun notarytool store-credentials "$NOTARY_PROFILE"
 ```
 
-Follow the prompts for the Apple ID, team ID, and app-specific password. The profile name is stored in the keychain; no credentials belong in this repository.
+Follow the prompts for the Apple ID, team ID, and app-specific password. `notarytool` stores the credentials in Keychain under the profile name. Keep those credentials out of the repository.
 
 Then package, submit, staple, and verify:
 
@@ -186,6 +186,8 @@ spctl -a -vvv -t open --context context:primary-signature "$OUTPUT_DMG"
 
 ## Release verification
 
+Start each command block in this section from the repository root. Steps 1 and 2 use the v0.9.9 release checkout. Steps 3 to 5 retain the v0.8.0 verification examples.
+
 ### 1. Local preflight
 
 ```sh
@@ -205,17 +207,17 @@ npm run build
 
 ```sh
 ./macos/script/package_dmg.sh
-hdiutil verify macos/dist/FizzDeck-0.9.5-arm64.dmg
+hdiutil verify macos/dist/FizzDeck-0.9.9-arm64.dmg
 mkdir -p /tmp/fizzdeck-verify
-hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.5-arm64.dmg
+hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.9-arm64.dmg
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 codesign --verify --deep --strict /tmp/fizzdeck-verify/FizzDeck.app
 hdiutil detach /tmp/fizzdeck-verify
-cd macos/dist && shasum -a 256 -c FizzDeck-0.9.5-arm64.dmg.sha256
+cd macos/dist && shasum -a 256 -c FizzDeck-0.9.9-arm64.dmg.sha256
 ```
 
-Expected values: version `0.9.5`, build `28`.
+Expected values: version `0.9.9`, build `33`.
 
 ### 3. In-app update: v0.5.3 or v0.7.4 → v0.8.0
 
@@ -279,7 +281,7 @@ Cursor and OpenCode imports do not estimate cost or token usage and do not offer
 
 ## Shared state
 
-FizzDeck keeps its state in `~/.repodeck`, a path retained for backward compatibility with existing installations.
+FizzDeck keeps its state in `~/.repodeck` for compatibility with existing installations. The native app and web UI share this state without an export step.
 
 | Path | Purpose |
 |---|---|
@@ -292,17 +294,15 @@ FizzDeck keeps its state in `~/.repodeck`, a path retained for backward compatib
 | `logs/` | Development server logs |
 | `launchers/` | Short-lived resume scripts, cleaned after 24 hours |
 
-The native app and web UI can use the same state without an export step.
-
 ## Scope and safety
 
-The app is a local developer tool. It is **not sandboxed**, because it needs access to user-selected folders and must run project scripts. Only add trusted directories.
+The app is **not sandboxed** because it needs access to user-selected folders and must run project scripts. Only add trusted directories.
 
 FizzDeck itself does not upload project data. Commands launched for a project may make their own network requests.
 
 Local notifications require system permission. The `--sign-local` build uses an ad-hoc signature, which is enough to register with Notification Center for local testing.
 
-Project removal only accepts managed roots, refuses shallow or protected paths, is blocked while a dev server or test is running, and requires typing the directory name. Move to Trash uses the system Trash; permanent deletion first copies the project to `~/.repodeck/trash`.
+You can remove only managed project roots. FizzDeck refuses shallow or protected paths and blocks removal while a development server or test is running. Type the directory name to confirm. The "Move to Trash" action uses the system Trash. Before permanent deletion, FizzDeck copies the project to `~/.repodeck/trash`.
 
 ## Project layout
 

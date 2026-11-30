@@ -513,20 +513,34 @@ enum SessionIndex {
     }
 
     static func summary(for directory: URL, in index: [SessionRecord]) -> SessionSummary {
-        let targetNormalized = PathTools.normalize(directory.path)
-        let targetCanonical = PathTools.canonical(directory.path)
-        let hits = index
-            .filter { record in
-                guard let cwd = record.cwd else { return false }
-                return PathTools.normalize(cwd) == targetNormalized
-                    || PathTools.canonical(cwd) == targetCanonical
+        summaries(for: [directory.path], in: index)[directory.path] ?? .empty
+    }
+
+    static func summaries(for paths: [String], in index: [SessionRecord]) -> [String: SessionSummary] {
+        guard !paths.isEmpty, !index.isEmpty else { return [:] }
+        var byPath: [String: Set<String>] = [:], byCanonical: [String: Set<String>] = [:]
+        for path in paths {
+            byPath[PathTools.normalize(path), default: []].insert(path)
+            byCanonical[PathTools.canonical(path), default: []].insert(path)
+        }
+        // Resolve symlinks once per working directory, not once per session for every project.
+        var matched: [String: Set<String>] = [:], groups: [String: [SessionRecord]] = [:]
+        for record in index {
+            guard let cwd = record.cwd else { continue }
+            let targets: Set<String>
+            if let known = matched[cwd] { targets = known }
+            else {
+                targets = (byPath[PathTools.normalize(cwd)] ?? []).union(byCanonical[PathTools.canonical(cwd)] ?? [])
+                matched[cwd] = targets
             }
-            .sorted {
-                if $0.modified == $1.modified {
-                    return $0.stableID < $1.stableID
-                }
-                return $0.modified > $1.modified
-            }
+            for target in targets { groups[target, default: []].append(record) }
+        }
+        return groups.mapValues { records in
+            summarize(records.sorted { $0.modified == $1.modified ? $0.stableID < $1.stableID : $0.modified > $1.modified })
+        }
+    }
+
+    private static func summarize(_ hits: [SessionRecord]) -> SessionSummary {
 
         var byTool: [ToolSession] = []
         for hit in hits {

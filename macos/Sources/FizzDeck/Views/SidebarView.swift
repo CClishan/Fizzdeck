@@ -9,8 +9,8 @@ enum SidebarLayout {
     static let cornerRadius: CGFloat = FizzRadius.frame
 }
 
-private let sidebarLabelInk = Color.primary.opacity(0.78)
-private let sidebarDetailInk = Color.primary.opacity(0.64)
+private let sidebarLabelInk = FizzTheme.controlInk.opacity(0.78)
+private let sidebarDetailInk = FizzTheme.controlInk.opacity(0.64)
 
 struct SidebarView: View {
     @Environment(RepositoryStore.self) private var store
@@ -38,7 +38,7 @@ struct SidebarView: View {
             .regular,
             in: .rect(cornerRadius: SidebarLayout.cornerRadius, style: .continuous)
         )
-        .fizzAdaptiveShadow(.subtle)
+        .fizzOutline(radius: SidebarLayout.cornerRadius)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.standard), value: collapsed)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: store.destination)
         .task {
@@ -83,14 +83,7 @@ struct SidebarView: View {
                 FizzIcon(.sm, symbol: "magnifyingglass")
                     .foregroundStyle(sidebarLabelInk)
                     .frame(width: 36, height: 30)
-                    .background(
-                        FizzTheme.mutedFill,
-                        in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                            .strokeBorder(FizzTheme.stroke, lineWidth: 1)
-                    }
+                    .fizzCard(radius: FizzRadius.control, fill: FizzTheme.mutedFill)
                     .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
             }
             .buttonStyle(.plain)
@@ -145,9 +138,7 @@ struct SidebarView: View {
                 )
             }
 
-            Rectangle()
-                .fill(FizzTheme.hairline)
-                .frame(height: 1)
+            FizzSectionDivider()
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
 
@@ -167,9 +158,7 @@ struct SidebarView: View {
                     }
 
                     if !focusedProjects.isEmpty && !railProjects.isEmpty {
-                        Rectangle()
-                            .fill(FizzTheme.hairline)
-                            .frame(height: 1)
+                        FizzSectionDivider()
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                     }
@@ -217,14 +206,7 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 9)
             .frame(height: 30)
-            .background(
-                FizzTheme.mutedFill,
-                in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                    .strokeBorder(FizzTheme.stroke, lineWidth: 1)
-            }
+            .fizzCard(radius: FizzRadius.control, fill: FizzTheme.mutedFill)
             .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -334,7 +316,7 @@ struct SidebarView: View {
                     store.openLibrary()
                 } label: {
                     Text(FizzL10n.text("还有 \(partition.overflowActiveCount) 个活跃项目", "\(partition.overflowActiveCount) more active \(partition.overflowActiveCount == 1 ? "project" : "projects")"))
-                        .font(FizzTypography.monoSmall)
+                        .font(FizzTypography.caption)
                         .foregroundStyle(sidebarLabelInk)
                         .padding(.horizontal, 9)
                         .frame(height: 22, alignment: .leading)
@@ -398,7 +380,7 @@ struct SidebarView: View {
                             .frame(width: 5, height: 5)
 
                         Text(title)
-                            .font(FizzTypography.mono(.medium))
+                            .font(FizzTypography.caption(.medium))
                             .foregroundStyle(sidebarLabelInk)
                             .lineLimit(1)
 
@@ -477,7 +459,7 @@ struct SidebarView: View {
             store.toggleStar(project)
         }
 
-        Button(FizzL10n.text("复制接力卡", "Copy Handoff card")) {
+        Button(FizzL10n.text("复制接力卡", "Copy handoff card")) {
             let result = HandoffCardBuilder.build(project: project, copyMode: copyMode)
             SystemActions.copy(result.markdown)
             ToastCenter.shared.show(
@@ -511,6 +493,7 @@ struct SidebarView: View {
                 HStack(spacing: 5) {
                     Text(Format.bytes(disk.free))
                         .font(FizzTypography.font(9.5, weight: .medium))
+                        .foregroundStyle(FizzTheme.controlInk)
                     Text(FizzL10n.text("可用", "free"))
                         .foregroundStyle(sidebarDetailInk)
 
@@ -533,9 +516,7 @@ struct SidebarView: View {
         .padding(.top, 6)
         .padding(.bottom, 10)
         .background(alignment: .top) {
-            Rectangle()
-                .fill(FizzTheme.hairline)
-                .frame(height: 1)
+            FizzSectionDivider()
         }
     }
 
@@ -610,6 +591,7 @@ private struct SidebarSectionHeader<Marker: View>: View {
                 .frame(width: 8, height: 8)
 
             FizzEyebrow(title: title)
+                .foregroundStyle(sidebarDetailInk)
                 .lineLimit(1)
 
             Spacer(minLength: 0)
@@ -655,7 +637,7 @@ private struct SidebarSignalRow: View {
                         .lineLimit(1)
                 }
             }
-            .foregroundStyle(selected ? Color.primary : sidebarLabelInk)
+            .foregroundStyle(selected ? FizzTheme.controlInk : sidebarLabelInk)
             .padding(.horizontal, 8)
             .frame(height: 30)
             .background {
@@ -678,6 +660,7 @@ private struct SidebarSignalRow: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
         .fizzKeyboardAction(action: action)
+        .fizzQuietFocus()
     }
 }
 
@@ -716,13 +699,13 @@ private struct SidebarProjectRow: View {
 
                 if let portText {
                     Text(portText)
-                        .font(FizzTypography.font(9.5))
+                        .font(FizzTypography.monoSmall)
                         .foregroundStyle(sidebarDetailInk)
                 }
 
                 dotIndicator
             }
-            .foregroundStyle(selected ? Color.primary : sidebarLabelInk)
+            .foregroundStyle(selected ? FizzTheme.controlInk : sidebarLabelInk)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .frame(minHeight: 27)
@@ -789,7 +772,7 @@ private struct SidebarRailButton: View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
                 FizzIcon(.sm, symbol: symbol)
-                    .foregroundStyle(selected ? Color.primary : sidebarLabelInk)
+                    .foregroundStyle(selected ? FizzTheme.controlInk : sidebarLabelInk)
                     .frame(width: 34, height: 30)
                     .background {
                         if selected {
@@ -825,6 +808,7 @@ private struct SidebarRailButton: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityRemoveTraits(selected ? [] : .isSelected)
         .fizzKeyboardAction(action: action)
+        .fizzQuietFocus()
     }
 }
 
@@ -890,7 +874,7 @@ private struct SidebarSettingsRow: View {
                 Spacer(minLength: 0)
 
                 Text("⌘,")
-                    .font(FizzTypography.font(9.5))
+                    .font(FizzTypography.monoSmall)
                     .foregroundStyle(sidebarDetailInk)
             }
             .foregroundStyle(sidebarLabelInk)

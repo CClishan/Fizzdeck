@@ -19,7 +19,7 @@ export function attentionItems(projects, testRuns = {}) {
         kind: 'testFailed',
         project,
         title: '测试失败',
-        detail: `${test.command || project.test?.command || ''}${test.exitCode != null ? ` · exit ${test.exitCode}` : ''}`,
+        detail: `${test.command || project.test?.command || ''}${test.exitCode != null ? ` · 退出码 ${test.exitCode}` : ''}`,
       });
     }
     if (project.changes?.total > 0) {
@@ -54,8 +54,8 @@ export function attentionItems(projects, testRuns = {}) {
         id: `${project.path}:cleanup`,
         kind: 'cleanup',
         project,
-        title: `可回收 ${formatCompactBytes(project.cleandoc.reusableBytes)}`,
-        detail: `${project.cleandoc.items?.length || 0} 个缓存或构建目录`,
+        title: `可释放 ${formatCompactBytes(project.cleandoc.reusableBytes)}`,
+        detail: `${project.cleandoc.items?.length || 0} 个可清理目录`,
       });
     }
   }
@@ -333,15 +333,15 @@ export function healthAlerts(projects, disk) {
   if (disk?.free != null && disk.free < 20_000_000_000) {
     alerts.push({
       id: 'low-disk',
-      title: '磁盘余量偏低',
-      detail: `仅剩 ${formatCompactBytes(disk.free)} 可用`,
+      title: '磁盘可用空间偏低',
+      detail: `剩余 ${formatCompactBytes(disk.free)}`,
     });
   }
   const cleanupBytes = projects.reduce((sum, project) => sum + (project.cleandoc?.reusableBytes || 0), 0);
   if (cleanupBytes >= 5_000_000_000) {
     alerts.push({
       id: 'high-cleanup',
-      title: '可清理空间较多',
+      title: '有目录可清理',
       detail: `可释放 ${formatCompactBytes(cleanupBytes)}`,
     });
   }
@@ -350,7 +350,7 @@ export function healthAlerts(projects, disk) {
     if (project.dirtyCount > 0 && project.recent && new Date(project.recent).getTime() < staleCutoff) {
       alerts.push({
         id: `stale:${project.path}`,
-        title: `${project.displayName} 有陈旧未提交改动`,
+        title: `${project.displayName} 有长期未提交的改动`,
         detail: `${project.dirtyCount} 处改动 · ${project.branch || project.group}`,
         projectPath: project.path,
       });

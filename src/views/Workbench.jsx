@@ -35,7 +35,7 @@ function Heatmap({ projects, onOpenLibrary }) {
                 localStorage.setItem('fizzdeck.web.heatmap', String(value));
               }}
             >
-              {value === 26 ? '26 周' : '12 月'}
+              {value === 26 ? '26 周' : '52 周'}
             </button>
           ))}
         </div>
@@ -113,7 +113,7 @@ function CostCard({ projects, kpi }) {
         <div className="fizz-donut" style={{ background: `conic-gradient(${stops.join(',')})` }}>
           <div className="fizz-donut-center">
             <strong>{center}</strong>
-            <span>{kpi.weeklyCostUSD != null ? (kpi.costIsEstimate ? '本周估' : '本周') : 'tokens'}</span>
+            <span>{kpi.weeklyCostUSD != null ? (kpi.costIsEstimate ? '近 7 天估算' : '近 7 天') : 'tokens'}</span>
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7, minWidth: 0, flex: 1 }}>
@@ -142,7 +142,7 @@ function ContinueSection({ items, onOpenProject, onResume }) {
     <section>
       <div className="fizz-panel-head" style={{ marginBottom: 10 }}>
         <Play size={13} style={{ color: 'var(--fizz-accent)' }} />
-        <div className="fizz-panel-title">继续工作</div>
+        <div className="fizz-panel-title">继续会话</div>
         <span className="fizz-panel-sub">{items.length}</span>
       </div>
       <div className="fizz-grid fizz-auto-grid">
@@ -253,7 +253,7 @@ function TimelinePanel({ projects, onOpenProject }) {
   if (!columns.some((column) => column.blocks.length)) return null;
   return (
     <Panel
-      title="本周活动时间线"
+      title="近 7 天活动"
       icon={Clock}
       action={(
         <div style={{ display: 'flex', gap: 10, color: 'var(--fizz-secondary)', fontSize: 10 }}>
@@ -299,7 +299,7 @@ function StatusPanel({ projects, disk, onOpenProject, onOpenCleanup, onOpenLibra
   const running = projects.filter((project) => project.portState === 'running');
   const alerts = healthAlerts(projects, disk);
   return (
-    <Panel title="运行与健康" icon={Server}>
+    <Panel title="服务与提醒" icon={Server}>
       {running.length ? (
         <div style={{ marginBottom: alerts.length ? 10 : 0 }}>
           {running.map((project) => (
@@ -338,7 +338,7 @@ function StatusPanel({ projects, disk, onOpenProject, onOpenCleanup, onOpenLibra
       {!running.length && !alerts.length ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '10px 0', color: 'var(--fizz-secondary)', fontSize: 11.5 }}>
           <CircleCheck size={13} style={{ color: 'var(--fizz-green)' }} />
-          没有运行中的服务或健康提醒
+          没有运行中的服务或提醒
         </div>
       ) : null}
     </Panel>
@@ -354,8 +354,8 @@ function AllClear({ projects, onOpenProject }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <CircleCheck size={15} style={{ color: 'var(--fizz-green)' }} />
         <div>
-          <strong style={{ display: 'block', fontSize: 13.5, fontWeight: 600 }}>一切就绪</strong>
-          <span className="fizz-panel-sub">没有待处理项、陈旧改动或运行中的服务</span>
+          <strong style={{ display: 'block', fontSize: 13.5, fontWeight: 600 }}>暂无待处理项</strong>
+          <span className="fizz-panel-sub">暂无提醒，也没有运行中的服务。</span>
         </div>
       </div>
       {recent.length ? (
@@ -403,18 +403,18 @@ export function Workbench({ projects, disk, testRuns, onOpenProject, onResume, o
             <div className="fizz-head-kpis">
               <div className="fizz-kpi-number">
                 <strong>{kpi.weeklyCommits}</strong>
-                <span>本周提交</span>
+                <span>近 7 天提交</span>
               </div>
               <div className="fizz-kpi-number">
                 <strong>{kpi.weeklySessions}</strong>
-                <span>AI 会话</span>
+                <span>近 7 天 AI 会话</span>
               </div>
               <div className="fizz-kpi-number" title={[
                 kpi.monthlyCostUSD != null ? `近 30 天 ${fmtCost(kpi.monthlyCostUSD)}` : null,
-                kpi.delta != null ? `较上周 ${kpi.delta >= 0 ? '↑' : '↓'} ${Math.abs(kpi.delta).toFixed(0)}%` : null,
+                kpi.delta != null ? `和上一个 7 天相比 ${kpi.delta >= 0 ? '↑' : '↓'} ${Math.abs(kpi.delta).toFixed(0)}%` : null,
               ].filter(Boolean).join(' · ')}>
                 <strong>{cost || fmtTokens(kpi.weeklyTokens)}</strong>
-                <span>{cost ? (kpi.costIsEstimate ? '本周费用(估)' : '本周费用') : '本周 tokens'}</span>
+                <span>{cost ? (kpi.costIsEstimate ? '近 7 天费用估算' : '近 7 天费用') : '近 7 天 tokens'}</span>
               </div>
             </div>
           </div>
@@ -427,7 +427,7 @@ export function Workbench({ projects, disk, testRuns, onOpenProject, onResume, o
             <AttentionPanel items={attention} onOpenProject={onOpenProject} />
             <TimelinePanel projects={projects} onOpenProject={onOpenProject} />
             {!attention.length && !continueList.length && projects.length === 0 ? (
-              <Panel title="还没有项目"><div className="fizz-panel-sub">从左侧「添加项目目录」开始。</div></Panel>
+              <Panel title="还没有项目"><div className="fizz-panel-sub">到项目库点击「添加项目」。</div></Panel>
             ) : null}
           </div>
           <div className="fizz-stack" style={{ gap: 12 }}>

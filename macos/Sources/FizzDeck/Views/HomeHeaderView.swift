@@ -1,9 +1,10 @@
 import SwiftUI
 
-struct HomeHeaderView<SelectionIsland: View>: View {
+struct HomeHeaderView<SelectionIsland: View, SearchField: View, QuickFilters: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let title: String
+    let width: CGFloat
+    let resultCount: String
     let detail: String
     let mode: HomeViewMode
     var showsCoverPreview = true
@@ -23,25 +24,51 @@ struct HomeHeaderView<SelectionIsland: View>: View {
     let onSetColor: (TagColor?) -> Void
     let onSetTool: (String?) -> Void
     var onSetFramework: (String?) -> Void = { _ in }
-    var extraActiveFilterCount: Int = 0
+    let hasActiveFilters: Bool
+    let commitDayTitle: String?
+    let onClearCommitDay: () -> Void
     let onClearFacets: () -> Void
     var onToggleCoverPreview: () -> Void = {}
+    let onAdd: () -> Void
     @ViewBuilder let selectionIsland: () -> SelectionIsland
+    @ViewBuilder let searchField: () -> SearchField
+    @ViewBuilder let quickFilters: () -> QuickFilters
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FizzPageHeader(title: title, subtitle: detail, period: selectionIsland)
+        let wide = width >= 600
+        let layout = wide ? AnyLayout(HStackLayout(spacing: FizzSpacing.grid))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.row))
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            layout {
+                HStack(spacing: FizzSpacing.grid) {
+                    Text(FizzL10n.text("项目库", "Library"))
+                        .font(FizzTypography.pageTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    modePicker
+                    if mode == .cards { coverPreviewToggle }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: FizzSpacing.row) {
-                modePicker
-                coverPreviewToggle
-                filterMenu
+                FlowLayout(spacing: FizzSpacing.row) {
+                    selectionIsland()
+                    FizzActionButton(title: FizzL10n.text("添加项目", "Add projects"), symbol: "plus",
+                                     prominence: .primary, keyboardNavigation: true, action: onAdd)
+                }
+                .fixedSize(horizontal: wide, vertical: true)
             }
-            .frame(height: FizzControlHeight.compact.rawValue)
 
-            if facets.hasAny || selectedFramework != nil {
+            FlowLayout(spacing: FizzSpacing.row) {
+                searchField()
+                HStack(spacing: 6) {
+                    filterMenu
+                    Text(resultCount)
+                        .font(FizzTypography.caption(.medium))
+                        .foregroundStyle(.secondary)
+                        .help(detail)
+                        .accessibilityHint(detail)
+                }
+                quickFilters()
                 activeFilterChips
-                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .animation(
@@ -215,9 +242,9 @@ struct HomeHeaderView<SelectionIsland: View>: View {
                 }
             }
 
-            if facets.hasAny || selectedFramework != nil || extraActiveFilterCount > 0 {
+            if hasActiveFilters {
                 Divider()
-                Button(role: .destructive) {
+                Button {
                     onClearFacets()
                 } label: {
                     Label(FizzL10n.text("清除筛选", "Clear filters"), systemImage: "xmark.circle")
@@ -226,36 +253,25 @@ struct HomeHeaderView<SelectionIsland: View>: View {
         }
     }
 
-    private var activeFilterChips: some View {
-        FlowLayout(spacing: FizzSpacing.row) {
-            if let group = facets.group {
-                ActiveFilterChip(
-                    text: ProjectGrouping.title(for: group),
-                    tint: ProjectGrouping.color(for: group)
-                ) {
-                    onSetGroup(nil)
-                }
+    @ViewBuilder private var activeFilterChips: some View {
+        if let group = facets.group {
+            ActiveFilterChip(text: ProjectGrouping.title(for: group), tint: ProjectGrouping.color(for: group)) {
+                onSetGroup(nil)
             }
-            if let color = facets.color {
-                ActiveFilterChip(text: color.label, tint: color.color) {
-                    onSetColor(nil)
-                }
-            }
-            if let tool = facets.tool {
-                ActiveFilterChip(text: HomeDashboardModel.toolTitle(tool), tint: Color.secondary) {
-                    onSetTool(nil)
-                }
-            }
-            if let selectedFrameworkTitle {
-                ActiveFilterChip(text: selectedFrameworkTitle, tint: Color.secondary) {
-                    onSetFramework(nil)
-                }
-            }
-
-            FizzActionButton(title: FizzL10n.text("清除", "Clear"), height: .compact, action: onClearFacets)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(FizzL10n.text("活动筛选", "Active filters"))
+        if let color = facets.color {
+            ActiveFilterChip(text: color.label, tint: color.color) { onSetColor(nil) }
+        }
+        if let tool = facets.tool {
+            ActiveFilterChip(text: HomeDashboardModel.toolTitle(tool), tint: .secondary) { onSetTool(nil) }
+        }
+        if let selectedFrameworkTitle {
+            ActiveFilterChip(text: selectedFrameworkTitle, tint: .secondary) { onSetFramework(nil) }
+        }
+        if let commitDayTitle {
+            ActiveFilterChip(text: commitDayTitle, tint: .secondary, remove: onClearCommitDay)
+                .accessibilityLabel(FizzL10n.text("清除提交日期筛选：\(commitDayTitle)", "Clear commit date filter: \(commitDayTitle)"))
+        }
     }
 }
 
@@ -275,6 +291,8 @@ private struct ActiveFilterChip: View {
                 Text(text)
                     .font(FizzTypography.micro)
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 160)
                 FizzIcon(.xs, symbol: "xmark")
                     .foregroundStyle(.tertiary)
             }

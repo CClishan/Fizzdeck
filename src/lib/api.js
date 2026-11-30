@@ -6,7 +6,7 @@ export async function request(url, body) {
       body: JSON.stringify(body),
     }
     : undefined);
-  const data = await response.json().catch(() => ({ ok: false, message: '响应解析失败' }));
+  const data = await response.json().catch(() => ({ ok: false, message: '无法读取本地服务响应' }));
   if (!response.ok || data.ok === false) {
     const error = new Error(data.message || '请求失败');
     error.payload = data;

@@ -209,7 +209,7 @@ struct SessionsTabView: View {
                         TagChip(text: FizzL10n.text("运行中", "Running"), tint: FizzTheme.statusSuccess, compact: true)
                     }
                     Text(Format.relative(session.modified))
-                        .font(FizzTypography.monoSmall)
+                        .font(FizzTypography.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     if !exactProcesses.isEmpty {

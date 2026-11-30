@@ -53,7 +53,7 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
   const copyAll = () => {
     const blocks = cleanable.map((project) => `# ${project.displayName}\n${project.cleandoc.items.map(removalCommand).join('\n')}`);
     onCopy(blocks.join('\n\n'));
-    setFeedback(`已复制 ${cleanable.length} 个项目的全部清理命令`);
+    setFeedback(`已复制 ${cleanable.length} 个项目的清理命令`);
   };
 
   return (
@@ -64,8 +64,8 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
             <h1>可清理</h1>
             <div className="fizz-page-sub">
               {cleanable.length
-                ? `${fmtBytes(totalBytes)} · ${cleanable.length} 个项目 · ${totalItems} 个目录 · 只复制命令，不自动删除`
-                : '只复制清理命令，不自动删除文件'}
+                ? `${fmtBytes(totalBytes)} · ${cleanable.length} 个项目 · ${totalItems} 个目录 · 只复制命令，不执行删除`
+                : '只复制命令，不执行删除'}
             </div>
           </div>
           <div className="fizz-head-actions">
@@ -85,8 +85,8 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
           <div className="fizz-card fizz-empty">
             <div>
               <Archive size={26} style={{ opacity: 0.45 }} />
-              <strong>没有可清理项</strong>
-              <p>已扫描的项目中没有命中依赖、构建产物或缓存清理规则的目录。</p>
+              <strong>没有可清理目录</strong>
+              <p>检查范围包括依赖、缓存、构建产物和归档。</p>
             </div>
           </div>
         ) : (
@@ -131,7 +131,7 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
           <div style={{ marginTop: 20 }}>
             <Panel title="AI 会话历史" icon={Database} action={<span className="fizz-panel-sub">{fmtBytes(orphanBytes)}</span>}>
               <div className="fizz-panel-sub" style={{ marginTop: -4, marginBottom: 10 }}>
-                历史会话只读展示，复制命令后可自行清理。
+                FizzDeck 只复制清理命令，由你决定是否执行。
               </div>
               {orphans.groups.map((group) => (
                 <div key={group.site} style={{ padding: '8px 0', borderTop: '1px solid var(--fizz-hairline)' }}>
@@ -148,7 +148,7 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
                         setFeedback(`已复制 ${group.site} 清理命令`);
                       }}
                     >
-                      <Clipboard size={10} />命令
+                      <Clipboard size={10} />复制命令
                     </button>
                   </div>
                   <div className="fizz-panel-sub" style={{ marginTop: 3 }}>{group.note}</div>

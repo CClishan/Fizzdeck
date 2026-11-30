@@ -4,19 +4,17 @@ struct GitTabView: View {
     let project: RepoProject
     let detail: ProjectDetail
     let loading: Bool
+    @Binding var inspector: ProjectInspectorSelection?
+    let refreshToken: Int
     let onSyncCompleted: () async -> Void
 
     @Environment(RepositoryStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @State private var changes: [GitChange] = []
     @State private var worktreeRefresh = 0
     @State private var worktreeWriteInProgress = false
     @State private var showAdvancedGit = false
     @State private var loadingWorkspace = false
-    @State private var expandedPaths: Set<String> = []
-    @State private var diffs: [String: GitFileDiff] = [:]
-    @State private var loadingDiffs: Set<String> = []
     @State private var commitMessage = ""
     @State private var confirmation: GitConfirmation?
     @State private var runningAction: GitSyncAction?
@@ -31,7 +29,6 @@ struct GitTabView: View {
     @State private var envGuardIssue: LightweightProjectIssue?
     @State private var trackedSecretFiles: [String] = []
     @State private var showEnvGuardPanel = false
-    @State private var markDiffTarget: SessionMark?
 
     private var directory: URL {
         URL(fileURLWithPath: project.path)
@@ -65,11 +62,13 @@ struct GitTabView: View {
         } else if let git = detail.git {
             ScrollView {
                 VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                    statusPanel(git)
-                    if copyMode == .plain && showInlineSaveVersion {
-                        inlineSaveVersionCard(git)
+                    ProjectBentoGrid {
+                        statusPanel(git)
+                        if copyMode == .plain && showInlineSaveVersion {
+                            inlineSaveVersionCard(git)
+                        }
+                        commitPanel
                     }
-                    commitPanel
                     GitWorktreePanel(
                         directory: directory,
                         gitRefresh: worktreeRefresh,
@@ -101,6 +100,9 @@ struct GitTabView: View {
             .task(id: project.path) {
                 await loadWorkspace()
             }
+            .onChange(of: refreshToken) {
+                Task { await loadWorkspace() }
+            }
             .onChange(of: store.requestedSaveVersionForPath) {
                 if store.requestedSaveVersionForPath == project.path {
                     store.requestedSaveVersionForPath = nil
@@ -109,11 +111,6 @@ struct GitTabView: View {
             }
             .alert(item: $confirmation) { confirmation in
                 alert(for: confirmation)
-            }
-            .sheet(item: $markDiffTarget) { mark in
-                MarkDiffRestoreSheet(project: project, mark: mark) {
-                    await refreshAfterWrite()
-                }
             }
         } else if GitService.hasGit(directory) {
             ProgressView(FizzL10n.text("读取版本记录…", "Loading version history…"))
@@ -282,10 +279,7 @@ struct GitTabView: View {
                         FizzTheme.recessedFill,
                         in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                     )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                            .strokeBorder(FizzTheme.hairline, lineWidth: 1)
-                    }
+                    .fizzOutline(radius: FizzRadius.control)
                     .onSubmit {
                         performCommit(push: false)
                     }
@@ -373,7 +367,7 @@ struct GitTabView: View {
     private func fileActions(_ git: GitDetail) -> some View {
         HStack(spacing: FizzSpacing.row) {
             FizzIconButton(title: FizzL10n.text("全部暂存", copyMode == .plain ? "Select all" : "Stage all"), symbol: "plus", height: .compact) {
-                performFileWrite(FizzL10n.text("暂存全部改动", "Stage all changes"), showDiff: true) {
+                performFileWrite(FizzL10n.text("暂存全部改动", "Stage all changes")) {
                     await GitService.stageAll(in: directory)
                 }
             }
@@ -381,7 +375,7 @@ struct GitTabView: View {
 
             FizzMenuButton(title: FizzL10n.text("更多文件操作", "More file actions")) {
                 Button(FizzL10n.text("全部取消暂存", copyMode == .plain ? "Deselect all" : "Unstage all"), systemImage: "minus") {
-                    performFileWrite(FizzL10n.text("取消全部暂存", "Unstage all changes"), showDiff: true) {
+                    performFileWrite(FizzL10n.text("取消全部暂存", "Unstage all changes")) {
                         await GitService.unstageAll(in: directory)
                     }
                 }
@@ -393,7 +387,7 @@ struct GitTabView: View {
                     copyMode == .plain ? FizzCopy.stashAction(.plain).text : FizzL10n.text("暂存当前改动", "Stash current changes"),
                     systemImage: "archivebox"
                 ) {
-                    performFileWrite(FizzL10n.text("暂存当前改动", "Stash current changes"), showDiff: true) {
+                    performFileWrite(FizzL10n.text("暂存当前改动", "Stash current changes")) {
                         await GitService.stashPush(in: directory)
                     }
                 }
@@ -412,14 +406,12 @@ struct GitTabView: View {
         }
     }
 
-    @ViewBuilder
     private func fileRow(_ change: GitChange) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
-                    toggleDiff(change)
-                }
-            } label: {
+        let selected = inspector?.isSameSelection(as: .file(change)) == true
+        return Button {
+            inspector = .file(change)
+        } label: {
+            HStack(spacing: 8) {
                 HStack(spacing: 9) {
                     Text(change.displayCode)
                         .font(FizzTypography.monoSmall(.bold))
@@ -456,173 +448,64 @@ struct GitTabView: View {
                     Spacer(minLength: 0)
 
                     FizzIcon(.xs, symbol: "chevron.right")
-                    .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(expandedPaths.contains(change.path) ? 90 : 0))
+                        .foregroundStyle(.tertiary)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .focusable(interactions: .edit)
-            .onKeyPress(keys: [.leftArrow, .rightArrow, .space, .return], phases: .down) { key in
-                guard key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
-                let expanded = expandedPaths.contains(change.path)
-                if key.key == .leftArrow && !expanded || key.key == .rightArrow && expanded { return .handled }
-                withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) { toggleDiff(change) }
-                return .handled
-            }
-            .accessibilityLabel(FizzL10n.text("\(change.path) Diff", copyMode == .plain ? "Changes to \(change.path)" : "Diff for \(change.path)"))
-            .accessibilityValue(expandedPaths.contains(change.path) ? FizzL10n.text("已展开", "Expanded") : FizzL10n.text("已收起", "Collapsed"))
-            .accessibilityHint(expandedPaths.contains(change.path) ? FizzL10n.text("收起 Diff", copyMode == .plain ? "Hide file changes" : "Collapse diff") : FizzL10n.text("展开 Diff", copyMode == .plain ? "Show file changes" : "Expand diff"))
-
-            if change.hasStagedChanges {
-                compactButton(FizzL10n.text("取消暂存", copyMode == .plain ? "Deselect" : "Unstage"), help: FizzL10n.text("取消暂存 \(change.path)", copyMode == .plain ? "Deselect \(change.path)" : "Unstage \(change.path)")) {
-                    performFileWrite(FizzL10n.text("取消暂存 \(change.path)", copyMode == .plain ? "Deselect \(change.path)" : "Unstage \(change.path)"), showDiff: true) {
-                        await GitService.unstage([change.path], in: directory)
-                    }
-                }
-            }
-            if change.hasUnstagedChanges {
-                compactButton(FizzL10n.text("暂存", copyMode == .plain ? "Select" : "Stage"), help: FizzL10n.text("暂存 \(change.path)", copyMode == .plain ? "Select \(change.path) to save" : "Stage \(change.path)")) {
-                    performFileWrite(FizzL10n.text("暂存 \(change.path)", copyMode == .plain ? "Select \(change.path) to save" : "Stage \(change.path)"), showDiff: true) {
-                        await GitService.stage([change.path], in: directory)
-                    }
-                }
-            }
-            RelatedSessionsButton(project: project, file: change.path, compact: true)
         }
         .padding(.vertical, 5)
-
-        if expandedPaths.contains(change.path) {
-            diffView(change)
-                .padding(.leading, 33)
-                .padding(.bottom, 7)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-        }
-    }
-
-    private func compactButton(
-        _ title: String,
-        help: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        FizzActionButton(title: title, height: .compact, action: action)
-            .focusable(interactions: .edit)
-            .onKeyPress(keys: [.space, .return], phases: .down) { key in
-                guard !isBusy, key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
-                action()
-                return .handled
-            }
-            .disabled(isBusy)
-            .help(help)
-            .accessibilityLabel(help)
-    }
-
-    @ViewBuilder
-    private func diffView(_ change: GitChange) -> some View {
-        if loadingDiffs.contains(change.path) {
-            HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                Text(FizzL10n.text("读取 Diff…", "Loading diff…"))
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 8)
-        } else if let diff = diffs[change.path] {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    if diff.additions > 0 {
-                        TagChip(text: "+\(diff.additions)", tint: FizzTheme.statusSuccess, compact: true)
-                    }
-                    if diff.deletions > 0 {
-                        TagChip(text: "-\(diff.deletions)", tint: FizzTheme.statusDanger, compact: true)
-                    }
-                    if diff.truncated {
-                        Text(FizzL10n.text("已截断", "Truncated"))
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .font(FizzTypography.monoSmall(.semibold))
-
-                if let note = diff.note {
-                    Text(note)
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if !diff.isEmpty {
-                    ScrollView([.vertical, .horizontal]) {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(diff.sections) { section in
-                                diffSection(section)
-                            }
-                        }
-                    }
-                    .frame(height: 260)
-                    .background(
-                        FizzTheme.recessedFill,
-                        in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
-                            .strokeBorder(FizzTheme.hairline, lineWidth: 1)
-                    }
-                }
-            }
-        } else {
-            Text(FizzL10n.text("没有可显示的 Diff", "No diff to show"))
-                .font(FizzTypography.caption)
-                .foregroundStyle(.secondary)
-                .padding(.vertical, 8)
-        }
-    }
-
-    private func diffSection(_ section: GitDiffSection) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(section.title)
-                .font(FizzTypography.micro(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(FizzTheme.elevatedFill.opacity(0.6))
-
-            ForEach(section.lines) { line in
-                GitDiffLineRow(line: line)
-            }
-        }
+        .padding(.horizontal, 6)
+        .background(
+            selected ? FizzTheme.selectedFill : Color.clear,
+            in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+        )
+        .accessibilityLabel(FizzL10n.text(
+            "查看 \(change.path) 的详细改动",
+            "Inspect changes to \(change.path)"
+        ))
+        .accessibilityHint(FizzCopy.openInspectorHint)
     }
 
     private func branchesPanel(_ git: GitDetail) -> some View {
         Panel(title: FizzL10n.text("分支", "Branches"), symbol: "arrow.triangle.branch") {
             VStack(spacing: 0) {
                 ForEach(Array(git.branches.prefix(30))) { branch in
-                    HStack(spacing: 8) {
-                        FizzIcon(.xs, symbol: branch.name == project.branch ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(.secondary)
+                    let selected = inspector?.isSameSelection(as: .branch(branch)) == true
+                    Button {
+                        inspector = .branch(branch)
+                    } label: {
+                        HStack(spacing: 8) {
+                            FizzIcon(.xs, symbol: branch.name == project.branch ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(.secondary)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(branch.name)
-                                .font(FizzTypography.mono)
-                                .lineLimit(1)
-                            if let upstream = branch.upstream {
-                                Text(upstream)
-                                    .font(FizzTypography.micro)
-                                    .foregroundStyle(.tertiary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(branch.name)
+                                    .font(FizzTypography.mono)
                                     .lineLimit(1)
+                                if let upstream = branch.upstream {
+                                    Text(upstream)
+                                        .font(FizzTypography.micro)
+                                        .foregroundStyle(.tertiary)
+                                        .lineLimit(1)
+                                }
                             }
-                        }
 
-                        Spacer(minLength: 8)
+                            Spacer(minLength: 8)
 
-                        if branch.name != project.branch {
-                            compactButton(FizzL10n.text("切换", "Switch"), help: FizzL10n.text("切换到 \(branch.name)", "Switch to \(branch.name)")) {
-                                requestBranchSwitch(branch)
-                            }
+                            FizzIcon(.xs, symbol: "chevron.right")
+                                .foregroundStyle(.tertiary)
                         }
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 6)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 5)
+                    .buttonStyle(.plain)
+                    .background(
+                        selected ? FizzTheme.selectedFill : Color.clear,
+                        in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+                    )
+                    .accessibilityHint(FizzCopy.openInspectorHint)
 
                     if branch.id != git.branches.prefix(30).last?.id {
                         Divider()
@@ -653,84 +536,96 @@ struct GitTabView: View {
                     ForEach(entries) { entry in
                         switch entry {
                         case .commit(let commit):
-                            HStack(alignment: .top, spacing: 10) {
-                                FizzIcon(.xs, symbol: "circle.fill")
-                                    .foregroundStyle(Color.secondary)
-                                    .padding(.top, 4)
-                                Text(commit.hash)
-                                    .font(FizzTypography.monoSmall)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 54, alignment: .leading)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(commit.subject)
-                                        .font(FizzTypography.body)
-                                        .lineLimit(2)
-                                    HStack(spacing: 6) {
-                                        if copyMode == .plain {
-                                            TagChip(text: FizzL10n.text("真实版本", "Saved version"), tint: .secondary, compact: true)
+                            let selected = inspector?.isSameSelection(as: .commit(commit)) == true
+                            Button {
+                                inspector = .commit(commit)
+                            } label: {
+                                HStack(alignment: .top, spacing: 10) {
+                                    FizzIcon(.xs, symbol: "circle.fill")
+                                        .foregroundStyle(Color.secondary)
+                                        .padding(.top, 4)
+                                    Text(verbatim: String(commit.hash.prefix(7)))
+                                        .font(FizzTypography.monoSmall)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 54, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(commit.subject)
+                                            .font(FizzTypography.body)
+                                            .lineLimit(2)
+                                        HStack(spacing: 6) {
+                                            if copyMode == .plain {
+                                                TagChip(text: FizzL10n.text("真实版本", "Saved version"), tint: .secondary, compact: true)
+                                            }
+                                            Text(commit.author)
+                                            Text("·")
+                                            Text(Format.relative(commit.date))
                                         }
-                                        Text(commit.author)
-                                        Text("·")
-                                        Text(Format.relative(commit.date))
+                                        .font(FizzTypography.micro)
+                                        .foregroundStyle(.secondary)
                                     }
-                                    .font(FizzTypography.micro)
-                                    .foregroundStyle(.secondary)
+                                    Spacer(minLength: 8)
+                                    FizzIcon(.xs, symbol: "chevron.right")
+                                        .foregroundStyle(.tertiary)
+                                        .padding(.top, 4)
                                 }
-                                Spacer(minLength: 0)
+                                .padding(.vertical, 7)
+                                .padding(.horizontal, 6)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 7)
+                            .buttonStyle(.plain)
+                            .background(
+                                selected ? FizzTheme.selectedFill : Color.clear,
+                                in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+                            )
+                            .accessibilityHint(FizzCopy.openInspectorHint)
 
                         case .mark(let mark):
-                            HStack(spacing: FizzSpacing.row) {
-                                FizzIcon(.xs, symbol: mark.kind == .gitSnapshot ? "diamond.fill" : "diamond")
-                                .foregroundStyle(mark.kind == .gitSnapshot ? Color.secondary : .secondary)
+                            let selected = inspector?.isSameSelection(as: .mark(mark)) == true
+                            Button {
+                                inspector = .mark(mark)
+                            } label: {
+                                HStack(spacing: FizzSpacing.row) {
+                                    FizzIcon(.xs, symbol: mark.kind == .gitSnapshot ? "diamond.fill" : "diamond")
+                                        .foregroundStyle(.secondary)
 
-                                Text(mark.isProtectionBaseline ? FizzL10n.text("基线", "Baseline") : FizzL10n.text("AI 标记", "AI checkpoint"))
-                                    .font(FizzTypography.monoSmall)
-                                    .foregroundStyle(Color.secondary)
-                                    .frame(width: 54, alignment: .leading)
+                                    Text(mark.isProtectionBaseline ? FizzL10n.text("基线", "Baseline") : FizzL10n.text("AI 标记", "AI checkpoint"))
+                                        .font(FizzTypography.caption)
+                                        .foregroundStyle(Color.secondary)
+                                        .frame(width: 54, alignment: .leading)
 
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(mark.projectCheckpointTitle)
-                                        .font(FizzTypography.body)
-                                    HStack(spacing: 6) {
-                                        TagChip(
-                                            text: mark.kind == .gitSnapshot ? FizzL10n.text("可还原标记", "Restorable checkpoint") : FizzL10n.text("纯记录", "Record only"),
-                                            tint: mark.kind == .gitSnapshot ? Color.secondary : .secondary,
-                                            compact: true
-                                        )
-                                        if mark.pinned {
-                                            TagChip(text: FizzL10n.text("⭐ 已保留", "⭐ Pinned"), compact: true)
-                                        }
-                                        Text(Format.relative(mark.createdAt))
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    .font(FizzTypography.micro)
-                                }
-
-                                Spacer(minLength: 8)
-
-                                if mark.kind == .gitSnapshot {
-                                    FizzActionButton(title: mark.pinned ? FizzL10n.text("取消固定", "Unpin") : FizzL10n.text("固定保留", "Pin"), height: .compact) {
-                                        Task {
-                                            let success = await store.togglePin(mark: mark)
-                                            if !success {
-                                                ToastCenter.shared.show(
-                                                    FizzL10n.text("暂时没能更新固定状态", "Couldn’t update the pin. Try again."),
-                                                    symbol: "exclamationmark.triangle.fill",
-                                                    tint: FizzTheme.statusWarning
-                                                )
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(mark.projectCheckpointTitle)
+                                            .font(FizzTypography.body)
+                                        HStack(spacing: 6) {
+                                            TagChip(
+                                                text: mark.kind == .gitSnapshot ? FizzL10n.text("可还原标记", "Restorable checkpoint") : FizzL10n.text("纯记录", "Record only"),
+                                                tint: Color.secondary,
+                                                compact: true
+                                            )
+                                            if mark.pinned {
+                                                TagChip(text: FizzL10n.text("⭐ 已保留", "⭐ Pinned"), compact: true)
                                             }
+                                            Text(Format.relative(mark.createdAt))
+                                                .foregroundStyle(.secondary)
                                         }
+                                        .font(FizzTypography.micro)
                                     }
-                                    .help(mark.pinned ? FizzL10n.text("取消永久保留", "Stop keeping this checkpoint permanently") : FizzL10n.text("永久保留，不会被 Git 清理", "Keep permanently so Git won’t remove this checkpoint"))
 
-                                    FizzActionButton(title: FizzL10n.text("看变化", "View changes"), height: .compact) {
-                                        markDiffTarget = mark
-                                    }
+                                    Spacer(minLength: 8)
+
+                                    FizzIcon(.xs, symbol: "chevron.right")
+                                        .foregroundStyle(.tertiary)
                                 }
+                                .padding(.vertical, 7)
+                                .padding(.horizontal, 6)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.vertical, 7)
+                            .buttonStyle(.plain)
+                            .background(
+                                selected ? FizzTheme.selectedFill : Color.clear,
+                                in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+                            )
+                            .accessibilityHint(FizzCopy.openInspectorHint)
                         }
 
                         if entry.id != entries.last?.id {
@@ -768,10 +663,7 @@ struct GitTabView: View {
                         FizzTheme.recessedFill,
                         in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                     )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                            .strokeBorder(FizzTheme.hairline, lineWidth: 1)
-                    }
+                    .fizzOutline(radius: FizzRadius.control)
                     .disabled(isBusy)
 
                     if isGeneratingSaveMessage {
@@ -915,22 +807,6 @@ struct GitTabView: View {
         )
     }
 
-    private func toggleDiff(_ change: GitChange) {
-        if expandedPaths.contains(change.path) {
-            expandedPaths.remove(change.path)
-            return
-        }
-        expandedPaths.insert(change.path)
-        guard diffs[change.path] == nil, !loadingDiffs.contains(change.path) else { return }
-        loadingDiffs.insert(change.path)
-        Task {
-            let diff = await GitService.fileDiff(for: change, in: directory)
-            guard !Task.isCancelled else { return }
-            diffs[change.path] = diff
-            loadingDiffs.remove(change.path)
-        }
-    }
-
     private func perform(_ action: GitSyncAction) async {
         guard !isBusy else { return }
         runningAction = action
@@ -957,7 +833,6 @@ struct GitTabView: View {
 
     private func performFileWrite(
         _ operation: String,
-        showDiff: Bool = false,
         onSuccess: @escaping () -> Void = {},
         action: @escaping () async -> GitActionResult
     ) {
@@ -977,13 +852,11 @@ struct GitTabView: View {
                     symbol: "checkmark.circle.fill",
                     tint: FizzTheme.statusSuccess,
                     subtitle: project.displayName,
-                    microViz: showDiff ? fileChangeMicroViz : .gitMerge
+                    microViz: .compact(state: .done)
                 )
             }
             if result.didMutate {
                 onSuccess()
-                diffs.removeAll()
-                expandedPaths.removeAll()
             }
             await refreshAfterWrite()
             busyOperation = nil
@@ -1004,23 +877,8 @@ struct GitTabView: View {
         }
     }
 
-    private func requestBranchSwitch(_ branch: BranchInfo) {
-        guard branch.name != project.branch, !isBusy else { return }
-        if hasDirtyChanges {
-            confirmation = .switchBranch(branch)
-        } else {
-            switchBranch(branch)
-        }
-    }
-
-    private func switchBranch(_ branch: BranchInfo) {
-        performFileWrite(FizzL10n.text("切换到 \(branch.name)", "Switch to \(branch.name)")) {
-            await GitService.switchBranch(branch.name, in: directory)
-        }
-    }
-
     private func performStashRestore() {
-        performFileWrite(FizzL10n.text("恢复 Stash", "Apply stash"), showDiff: true) {
+        performFileWrite(FizzL10n.text("恢复 Stash", "Apply stash")) {
             await GitService.stashPop(in: directory)
         }
     }
@@ -1032,8 +890,6 @@ struct GitTabView: View {
     }
 
     private func refreshAfterWorktreeWrite(mainPath: String) async {
-        diffs.removeAll()
-        expandedPaths.removeAll()
         if PathTools.canonical(project.path) != mainPath {
             await store.refreshGit(for: mainPath)
         }
@@ -1050,8 +906,6 @@ struct GitTabView: View {
         changes = freshChanges
         envGuardIssue = issues.first { $0.kind == .unignoredEnvFile }
         trackedSecretFiles = secretFiles
-        let paths = Set(freshChanges.map(\.path))
-        diffs = diffs.filter { path, _ in paths.contains(path) }
         loadingWorkspace = false
         if store.requestedSaveVersionForPath == project.path {
             store.requestedSaveVersionForPath = nil
@@ -1068,15 +922,6 @@ struct GitTabView: View {
                 primaryButton: .cancel(Text(FizzL10n.text("取消", "Cancel"))),
                 secondaryButton: .default(Text(FizzL10n.text(action.title, syncMenuTitle(for: action)))) {
                     Task { await perform(action) }
-                }
-            )
-        case .switchBranch(let branch):
-            Alert(
-                title: Text(FizzL10n.text("切换到 \(branch.name)？", "Switch to \(branch.name)?")),
-                message: Text(FizzL10n.text("当前有未提交改动。Git 会尝试保留改动；如与目标分支冲突，切换会失败并保持现场。", "Git will try to keep your uncommitted changes. If they conflict with the target branch, the switch will stop and your changes will stay here.")),
-                primaryButton: .cancel(Text(FizzL10n.text("取消", "Cancel"))),
-                secondaryButton: .default(Text(FizzL10n.text("继续切换", "Switch branch"))) {
-                    switchBranch(branch)
                 }
             )
         case .stashRestore:
@@ -1108,20 +953,15 @@ struct GitTabView: View {
         return .secondary
     }
 
-    private var fileChangeMicroViz: ToastMicroViz {
-        .diff(added: diffs.values.reduce(0) { $0 + $1.additions }, removed: diffs.values.reduce(0) { $0 + $1.deletions })
-    }
 }
 
 private enum GitConfirmation: Identifiable {
     case sync(GitSyncAction)
-    case switchBranch(BranchInfo)
     case stashRestore
 
     var id: String {
         switch self {
         case .sync(let action): "sync-\(action.rawValue)"
-        case .switchBranch(let branch): "branch-\(branch.name)"
         case .stashRestore: "stash-restore"
         }
     }

@@ -28,13 +28,13 @@ enum WeeklyRecapMetric: CaseIterable, Sendable {
     var title: String {
         switch self {
         case .sessions: FizzL10n.text("对话次数", "Sessions")
-        case .agentTime: FizzL10n.text("AI 干活时长", "Agent time")
+        case .agentTime: FizzL10n.text("AI 工作时长", "Agent time")
         case .cost: FizzL10n.text("估算费用", "Estimated cost")
         case .tokens: "Tokens"
         }
     }
 
-    static let chartMetrics: [Self] = [.agentTime, .cost, .tokens]
+    static let chartMetrics: [Self] = allCases
 
     func label(_ value: Double?) -> String {
         guard let value else { return "—" }
@@ -121,6 +121,19 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         let buckets: [Int: WeeklyRecapTotals]
     }
 
+    struct Contribution: Identifiable {
+        let id: String
+        let name: String
+        let value: Double?
+    }
+
+    struct Stack: Identifiable {
+        let id: String
+        let name: String
+        let lower: Double
+        let upper: Double
+    }
+
     struct Tool: Identifiable, Equatable, Sendable {
         let id: String
         let totals: WeeklyRecapTotals
@@ -158,6 +171,30 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
     // A missing measurement breaks the line. Empty buckets contribute zero only to conversation counts.
     func samples(_ metric: WeeklyRecapMetric) -> [Double?] {
         bucketTotals.map { $0.value(metric) }
+    }
+
+    func contributions(_ metric: WeeklyRecapMetric, excluding hidden: Set<String>) -> [Contribution] {
+        projects.compactMap { project in
+            guard !hidden.contains(project.id) else { return nil }
+            let values = project.buckets.values.compactMap { $0.value(metric) }
+            return Contribution(id: project.id, name: project.name, value: values.isEmpty ? nil : values.reduce(0, +))
+        }.sorted {
+            let a = $0.value ?? -1, b = $1.value ?? -1
+            return a == b ? $0.id < $1.id : a > b
+        }
+    }
+
+    // Use the same extents for rendering a stack and selecting a project inside it.
+    func stacks(_ metric: WeeklyRecapMetric, excluding hidden: Set<String>) -> [[Stack]] {
+        var result = Array(repeating: [Stack](), count: bucketStarts.count)
+        for project in projects where !hidden.contains(project.id) {
+            for (index, bucket) in project.buckets {
+                guard let value = bucket.value(metric), value > 0 else { continue }
+                let start = result[index].last?.upper ?? 0
+                result[index].append(Stack(id: project.id, name: project.name, lower: start, upper: start + value))
+            }
+        }
+        return result
     }
 
     static func build(

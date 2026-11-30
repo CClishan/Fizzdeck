@@ -133,6 +133,21 @@ final class ProjectDiscoveryTests: XCTestCase {
         XCTAssertEqual(selected, ["/work/strong"])
     }
 
+    func testRetryAddsOnlyNewConfirmedProjectsAndPreservesExistingChoices() {
+        let existing = Set(["/work/already-selected"])
+        let recovered = [
+            DiscoveredProject(path: "/work/recovered", markers: ["package.json"]),
+            DiscoveredProject(path: "/work/review", markers: ["AGENTS.md"], highConfidence: false),
+            DiscoveredProject(path: "/work/managed", markers: ["Cargo.toml"]),
+        ]
+        let selected = ProjectDiscovery.addingDefaultSelection(
+            for: recovered,
+            to: existing,
+            excluding: ["/work/managed"]
+        )
+        XCTAssertEqual(selected, ["/work/already-selected", "/work/recovered"])
+    }
+
     func testStreamingDiscoveryCapsAt300WithinBudget() async throws {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -162,6 +177,8 @@ final class ProjectDiscoveryTests: XCTestCase {
         XCTAssertEqual(report.projects.count, 300)
         XCTAssertTrue(report.reachedLimit)
         XCTAssertFalse(report.cancelled)
+        XCTAssertEqual(report.readScopeIDs, [scope.id])
+        XCTAssertTrue(report.projects.allSatisfy { $0.scopeID == scope.id })
         XCTAssertLessThan(elapsed, 3.0)
     }
 
@@ -169,6 +186,8 @@ final class ProjectDiscoveryTests: XCTestCase {
         let root = try makeTemporaryDirectory()
         let locked = try makeDirectory("locked", in: root)
         try createFile("package.json", in: locked)
+        let readable = try makeDirectory("readable", in: root)
+        try createFile("Package.swift", in: readable)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
@@ -190,7 +209,70 @@ final class ProjectDiscoveryTests: XCTestCase {
             evidenceIndex: .empty
         ) { _ in }
 
-        XCTAssertTrue(report.permissionDeniedPaths.contains(PathTools.normalize(locked.path)))
+        let issue = try XCTUnwrap(report.issues.first)
+        XCTAssertTrue(issue.permissionDenied)
+        XCTAssertEqual(PathTools.canonical(issue.path), PathTools.canonical(locked.path))
+        XCTAssertEqual(report.projects.map(\.name), ["readable"])
+        XCTAssertEqual(report.readScopeIDs, [scope.id])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+        let retry = await ProjectDiscovery.discoverStreaming(scopes: [issue.retryScope]) { _ in }
+        let combined = report.replacingIssue(issue, with: retry)
+        XCTAssertEqual(combined.projects.map(\.name), ["readable", "locked"])
+        XCTAssertEqual(combined.projects.map(\.scopeID), [scope.id, scope.id])
+        XCTAssertTrue(combined.issues.isEmpty)
+    }
+
+    func testStreamingDiscoveryMarksReadableEmptyScopesAsRead() async throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let scope = DiscoveryScope(
+            id: "test-empty",
+            title: "Empty",
+            path: root.path,
+            maxDepth: 2,
+            category: .suggested,
+            selectedByDefault: true,
+            detail: nil
+        )
+
+        let report = await ProjectDiscovery.discoverStreaming(
+            scopes: [scope],
+            evidenceIndex: .empty
+        ) { _ in }
+
+        XCTAssertTrue(report.projects.isEmpty)
+        XCTAssertTrue(report.issues.isEmpty)
+        XCTAssertEqual(report.readScopeIDs, [scope.id])
+    }
+
+    func testStreamingDiscoveryDoesNotMarkCompletelyDeniedScopeAsRead() async throws {
+        let parent = try makeTemporaryDirectory()
+        let denied = try makeDirectory("denied", in: parent)
+        try createFile("package.json", in: denied)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: denied.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: denied.path)
+            try? FileManager.default.removeItem(at: parent)
+        }
+        let scope = DiscoveryScope(
+            id: "test-denied",
+            title: "Denied",
+            path: denied.path,
+            maxDepth: 2,
+            category: .suggested,
+            selectedByDefault: true,
+            detail: nil
+        )
+
+        let report = await ProjectDiscovery.discoverStreaming(
+            scopes: [scope],
+            evidenceIndex: .empty
+        ) { _ in }
+
+        XCTAssertTrue(report.projects.isEmpty)
+        XCTAssertEqual(report.issues.map(\.scopeID), [scope.id])
+        XCTAssertTrue(report.readScopeIDs.isEmpty)
     }
 
     private func makeTemporaryDirectory() throws -> URL {

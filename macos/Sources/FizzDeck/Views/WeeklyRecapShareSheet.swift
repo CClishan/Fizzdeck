@@ -426,7 +426,7 @@ private struct WeeklyRecapShareCard: View {
                 }
             }
         }
-        .overlay { Rectangle().strokeBorder(FizzTheme.stroke).allowsHitTesting(false) }
+        .overlay { Rectangle().strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth).allowsHitTesting(false) }
     }
 
     private var header: some View {
@@ -443,7 +443,7 @@ private struct WeeklyRecapShareCard: View {
             Spacer(minLength: 0)
 
             Text(verbatim: [content.scopeTitle, content.period].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(FizzTypography.mono)
+                .font(FizzTypography.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -456,7 +456,7 @@ private struct WeeklyRecapShareCard: View {
                 .font(FizzTypography.font(13, weight: .medium))
                 .foregroundStyle(.secondary)
             Text(verbatim: value(of: metric))
-                .font(FizzTypography.font(58, weight: .semibold))
+                .font(FizzTypography.codeFont(58, weight: .semibold))
                 .tracking(-2.0)
                 .minimumScaleFactor(0.46)
             if let detail = metric?.detail, !detail.isEmpty {
@@ -482,7 +482,7 @@ private struct WeeklyRecapShareCard: View {
                             .fixedSize()
                         Spacer(minLength: FizzSpacing.row)
                         Text(verbatim: value(of: metric))
-                            .font(FizzTypography.font(21, weight: .semibold))
+                            .font(FizzTypography.codeFont(21, weight: .semibold))
                             .minimumScaleFactor(0.65)
                     }
                     if kind != .sessions, !costNote.isEmpty {
@@ -601,7 +601,7 @@ private struct WeeklyRecapShareCard: View {
         let cellW = size.width / CGFloat(cols)
         let cellH = size.height / CGFloat(rows)
         let ramp = ["^", "+", "*", "#", "%", "@", "=", ":"]
-        let font = FizzTypography.font(8.5, weight: .semibold)
+        let font = FizzTypography.codeFont(8.5, weight: .semibold)
 
         for col in 0..<cols {
             let u = Double(col) / Double(max(1, cols - 1))
@@ -711,7 +711,7 @@ private struct WeeklyRecapShareCard: View {
                     .fixedSize()
             }
         }
-        .font(FizzTypography.monoSmall)
+        .font(FizzTypography.caption)
         .foregroundStyle(.secondary)
         .padding(.horizontal, inset)
         .frame(height: 32)

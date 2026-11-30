@@ -76,7 +76,7 @@ export function App() {
     } catch (error) {
       setLoadFailed(true);
       if (!connectionFailed.current) {
-        toast(error.message || '本地服务未连接', true);
+        toast(error.message || '无法连接本地服务', true);
         connectionFailed.current = true;
       }
       return null;
@@ -144,7 +144,7 @@ export function App() {
       setState(snapshot);
       setLoadFailed(false);
       connectionFailed.current = false;
-      if (!quiet) toast(`扫描完成 ${snapshot.scan?.durationMs ?? 0}ms`);
+      if (!quiet) toast(`扫描完成，用时 ${snapshot.scan?.durationMs ?? 0} ms`);
       loadOrphans();
       return snapshot;
     } catch (error) {
@@ -206,7 +206,7 @@ export function App() {
         }
         if (Date.now() > deadline) {
           setBusy((current) => ({ ...current, [project.path]: null }));
-          toast(`${project.displayName} 60 秒内未就绪，查看 dev 日志`, true);
+          toast(`${project.displayName} 的开发服务在 60 秒内未就绪，请查看日志`, true);
           return;
         }
         window.setTimeout(tick, 1500);
@@ -316,7 +316,7 @@ export function App() {
     }));
     try {
       const result = await api.test(project.path);
-      toast(`开始 ${result.run.command}`);
+      toast(`已开始运行 ${result.run.command}`);
       setTestRuns((current) => ({
         ...current,
         [project.path]: { ...result.run, output: '测试运行中…' },
@@ -393,8 +393,8 @@ export function App() {
         )),
       } : current));
     }
-    if (succeeded.size === paths.length) toast(`已移动到「${group}」`);
-    else toast(`已移动 ${succeeded.size} / ${paths.length} 个项目`, true);
+    if (succeeded.size === paths.length) toast(`所选项目已归入「${group}」`);
+    else toast(`${succeeded.size} / ${paths.length} 个项目已归入「${group}」`, true);
   }, [toast]);
 
   const batchFetch = useCallback(async (paths) => {
@@ -406,8 +406,8 @@ export function App() {
     try {
       const results = await Promise.allSettled(paths.map((path) => api.git(path, 'fetch')));
       const failed = results.filter((result) => result.status === 'rejected').length;
-      if (failed) toast(`${paths.length - failed} 个已同步，${failed} 个失败`, true);
-      else toast(`已同步 ${paths.length} 个项目`);
+      if (failed) toast(`${paths.length - failed} 个项目已获取远端更新，${failed} 个失败`, true);
+      else toast(`已获取 ${paths.length} 个项目的远端更新`);
       await rescan(true);
     } finally {
       setBusy((current) => {
@@ -480,7 +480,7 @@ export function App() {
             <div className="fizz-boot-card">
               {loadFailed ? <ServerCrash size={26} /> : <Spinner size={24} />}
               <strong>{loadFailed ? '无法连接本地服务' : '正在读取本地项目'}</strong>
-              <span>{loadFailed ? '确认 FizzDeck 服务已启动，然后重试。' : '扫描 Git、AI 会话和磁盘状态…'}</span>
+              <span>{loadFailed ? '确认 FizzDeck 服务已启动，然后重试。' : '读取 Git、AI 会话和磁盘信息…'}</span>
               {loadFailed ? (
                 <button type="button" className="fizz-btn primary" onClick={load}>
                   <RefreshCw size={12} />重试
