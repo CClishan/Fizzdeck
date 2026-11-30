@@ -1,5 +1,23 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.9.8 / Build 41 · 公开发版、本机换装与官网部署
+
+- [标签打包](https://github.com/CClishan/Fizzdeck/actions/runs/46469549204)使用 `70b435b`。中英文 [严格测试](output/release-v0.9.9.8/strict-test-zh.log)各 468 通过、1 跳过、0 失败。[公开 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.9.8/FizzDeck-0.9.9.8-arm64.dmg)与草稿字节一致；[下载核验](output/release-v0.9.9.8/publish/public-verification.json)通过。
+- [本机换装](output/release-v0.9.9.8/publish/installed.json)确认 Build 41 主窗口、安装路径和保存的项目配置。[回退包](output/release-v0.9.9.8/publish/FizzDeck-0.9.9.7-build40-rollback.zip)已留存。
+- [官网生产记录](output/release-v0.9.9.8/publish/site-deployment.json)指向 `701c1aa`。中英文各在 320、390、1440 像素验证跳转、复制和下载链接；无页面错误或横向溢出。线上 Landing HTML SHA-256 `4901e8c010eecaf27ed0ec9cbb0c3ce34a8edb2af140bcf070d539fc31911cd8`。[线上浏览器结果](output/release-v0.9.9.8/publish/live-site-verified.json)。
+
+## 项目详情与端口顺延 · Build 41
+
+- [深色进度](output/project-detail-20261201/qa/dark-progress.jpg)实窗确认重复会话已去掉，时间线行仅显示标题、时间和关键指标，原请求移入右侧。[浅色运行](output/project-detail-20261201/qa/light-run.jpg)核对右栏日志折行；[收窄后的版本页](output/project-detail-20261201/qa/light-version-narrow.jpg)在 1160pt 宽保留左侧文件列表和右侧保存表单。试跑构建成功，结果回到左侧；Diff 的增删和暂存按钮在右侧。[原生检查](output/project-detail-20261201/qa/native-check.json)。
+- 两个临时 Vite 项目均显式配置 `55173`。实窗把第二个分到 `55174`，两地址分别返回各自页面，配置未改。停止确认仅显示 `55174` 的 PID。[HTTP 实测](output/project-detail-20261201/qa/live-ports.json) · [严格 Swift 测试](output/project-detail-20261201/qa/strict-final.log)：468 通过、1 项既有压测跳过、0 失败；并发启动与单独停止回归通过。
+- [0.9.9.8 / Build 41 本地候选](output/project-detail-20261201/candidate/FizzDeck.app)已构建并运行验证。测试窗口和监听已退出；发行和换装以本页上方的公开版本记录为准。
+
+## MCP 官网文档 · 2026-12-01
+
+- [本地 Landing](http://127.0.0.1:4357/fizzdeck) · [中文文档](http://127.0.0.1:4357/fizzdeck/docs/mcp) · [English docs](http://127.0.0.1:4357/fizzdeck/docs/mcp/en)。Next 生产构建生成两个静态页面；TypeScript 与文档 ESLint 通过。
+- [浏览器验收](output/mcp-landing-20261201/verification.json)：两种语言各在 1440、390、320 像素核验入口、目录、两种配置复制、返回 Landing，无横向溢出或控制台错误。另验证复制被拒时可手动选中，以及禁用 JavaScript 时可读文档。预览的 Landing HTML 和 7 项资源与 Vite 产物逐字节一致。
+- [桌面文档](output/mcp-landing-20261201/docs-zh-1440.png) · [手机连接指南](output/mcp-landing-20261201/connect-zh-390.png) · [手机 Landing](output/mcp-landing-20261201/landing-zh-390.png)。此节记录本地预览；上线证据见上方公开版本记录。
+
 ## v0.9.9.7 / Build 40 · Agent 上下文
 
 - [中文严格全量](output/release-v0.9.9.7/strict-test-zh.log) · [英文严格全量](output/release-v0.9.9.7/strict-test-en.log)：各 466 项通过、1 项既有交互压测跳过、0 失败。新增验证项目归属、原文与文档范围、单独授权及旧副本拒读。

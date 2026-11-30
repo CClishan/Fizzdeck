@@ -1,6 +1,20 @@
 # FizzDeck 交接文档
 
-更新：2026-11-30。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-12-01。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## v0.9.9.8 / Build 41 · 项目详情与端口顺延 · 已公开并换装
+
+- 「做到哪了」只放项目 AI 总结，缺少总结时放最新一次会话。时间线保留按天分组、标题和关键指标；单会话总结、最新请求和错误移入右栏。运行与版本左侧保留状态和条目，右侧沿用原动作及确认；日志随右栏宽度折行。浅色和暗色的底色与卡片各提亮一档，细线不加重。
+- 受管启动从配置端口起找空位，最多尝试其后 32 个端口。只给能接收端口的命令传入新值。保留原配置；只有核对到本次进程的监听才开放预览，停止也使用同一监听的 PID。Mac 的 `SO_REUSEADDR` 可让临时绑定误判已有监听，分配前先检查 IPv4/IPv6 的回环监听，再做独占绑定检查。进程未退出前保留分配记录，扫描不会用默认端口覆盖它。
+- [实窗及严格测试](progress.md#项目详情与端口顺延--build-41)：两个同端口 Vite 项目各自响应；单独停止的回归验证原服务仍在。中英文严格测试与托管测试均为 468 通过、1 项既有压测跳过、0 失败。
+- 上海时间 01:17，[GitHub Latest](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.8) 切到 Build 41。[arm64 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.9.8/FizzDeck-0.9.9.8-arm64.dmg) 为 9,679,591 字节，SHA-256 `67753807b499948439004c17eeb86411a75d789cc16027cd75971332e1b0724a`。已核对只读挂载、签名、154 个资源、六个 MCP 工具和三个 App Intents。采用 ad-hoc 签名，无 Team ID，未经公证。[草稿验包](output/release-v0.9.9.8/publish/verified-draft.json) · [公开下载复核](output/release-v0.9.9.8/publish/public-verification.json)。
+- 上海时间 01:18，用同一份公开 DMG 将 `/Applications/FizzDeck.app` 从 Build 40 换到 Build 41。主窗口已正常打开，项目根、设置和 Agent 授权文件的校验值一致。[安装记录](output/release-v0.9.9.8/publish/installed.json) · [Build 40 回退包](output/release-v0.9.9.8/publish/FizzDeck-0.9.9.7-build40-rollback.zip)。
+- 原生实现与标签指向 [`70b435b`](https://github.com/CClishan/Fizzdeck/commit/70b435b1ee1164b611d0856705130d3b64ab888a)。[源码 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46468660507)与[标签打包 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46469549204)均通过。官网生产提交 [`701c1aa`](https://github.com/CClishan/koroo-blog/commit/701c1aa836cf431a2868e1c58d18297cc92c3c7d)；[线上验收](output/release-v0.9.9.8/publish/live-site-verified.json)核对 Landing、7 个 Vite 资源和 4 个文档资源。
+
+## MCP 官网文档 · 已上线
+
+- [Landing](https://koroo.top/fizzdeck) 标示 `v0.9.9.8 · Build 41`，首屏、浮动导航和页脚都有文档入口。[中文 MCP 文档](https://koroo.top/fizzdeck/docs/mcp) · [English MCP docs](https://koroo.top/fizzdeck/docs/mcp/en)。MCP 从 v0.9.9.7 起可用，Build 41 说明了运行时端口的口径。
+- 从临时 Vite 输出目录运行 `script/export_landing.mjs <官网目录> <vite-output-dir>`，只导出 Landing 资源，避免覆盖现有 `public/` 的工作。Vercel 生产部署 `8173014707` 成功。两份文档均为静态路由；只有复制配置需要客户端交互，没有新增远程 API 或依赖。Landing 的入口脚本约 35.8 KB gzip，样式约 12.2 KB gzip。[线上验收](output/release-v0.9.9.8/publish/live-site-verified.json)。
 
 ## v0.9.9.7 / Build 40 · Agent 项目上下文 · 已公开并换装
 
