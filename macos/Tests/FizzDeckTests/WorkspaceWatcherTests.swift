@@ -9,12 +9,12 @@ final class WorkspaceWatcherTests: XCTestCase {
 
         for _ in 0..<8 {
             debouncer.schedule(.sessions)
-            try? await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(debouncer.scheduledCount, 8)
         XCTAssertEqual(changes, [])
 
-        try? await Task.sleep(for: .milliseconds(350))
+        let delivered = await waitUntil(timeout: 5) { !changes.isEmpty }
+        XCTAssertTrue(delivered)
         XCTAssertEqual(changes, [.sessions])
     }
 
