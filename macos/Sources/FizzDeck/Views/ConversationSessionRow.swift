@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct ConversationSessionRow: View {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var hovering = false
 
     let item: ConversationItem
@@ -21,9 +20,7 @@ struct ConversationSessionRow: View {
         let subtitle = hit?.snippet.map { "\(item.projectName) · \($0)" } ?? item.projectName
         return Button(action: select) {
             HStack(spacing: FizzSpacing.grid) {
-                modelIcon
-                    .frame(width: 18)
-                    .accessibilityHidden(true)
+                ConversationSessionIcon(record: session)
 
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
@@ -63,17 +60,27 @@ struct ConversationSessionRow: View {
         .accessibilityIdentifier("conversation.row.\(item.id)")
     }
 
-    @ViewBuilder private var modelIcon: some View {
-        if let mark = ConversationModelMark(model: session.model), let image = mark.image {
-            Image(nsImage: image)
-                .resizable()
-                .renderingMode(mark.usesTemplate(dark: colorScheme == .dark) ? .template : .original)
-                .scaledToFit()
-                .frame(width: FizzIconSize.md.rawValue, height: FizzIconSize.md.rawValue)
-                .foregroundStyle(FizzTheme.controlInk)
-        } else {
-            FizzIcon(.sm, symbol: "bubble.left")
-                .foregroundStyle(.secondary)
+}
+
+struct ConversationSessionIcon: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let record: SessionRecord
+
+    var body: some View {
+        let tool = DetectedTool(rawValue: record.tool)
+        Group {
+            if let mark = ConversationModelMark(model: record.model, tool: tool), let image = mark.image {
+                Image(nsImage: image)
+                    .resizable()
+                    .renderingMode(mark.usesTemplate(dark: colorScheme == .dark) ? .template : .original)
+                    .scaledToFit()
+                    .frame(width: FizzIconSize.md.rawValue, height: FizzIconSize.md.rawValue)
+                    .foregroundStyle(mark.templateInk)
+            } else {
+                FizzIcon(.sm, symbol: tool?.symbol ?? "bubble.left", ink: WeeklyRecapMetric.sessions.ink)
+            }
         }
+        .frame(width: 18, height: 18)
+        .accessibilityHidden(true)
     }
 }

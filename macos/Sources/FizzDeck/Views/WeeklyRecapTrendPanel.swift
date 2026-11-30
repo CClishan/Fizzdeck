@@ -32,7 +32,7 @@ struct WeeklyRecapTrendPanel: View {
                         .focusSection()
                     }
                     .frame(width: min(300, geometry.size.width * 0.34), alignment: .topLeading)
-                    Divider()
+                    FizzSectionDivider(axis: .vertical)
                     chart.frame(maxWidth: .infinity)
                 }
             }

@@ -57,7 +57,6 @@ struct ProjectListRow: View {
                         .lineLimit(1)
                     if project.starred {
                         FizzIcon(.xs, symbol: "star.fill")
-                            .foregroundStyle(Color.secondary)
                     }
                     if project.dirtyCount > 0 {
                         TagChip(

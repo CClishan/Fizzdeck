@@ -539,7 +539,6 @@ struct GitTabView: View {
                             } label: {
                                 HStack(alignment: .top, spacing: 10) {
                                     FizzIcon(.xs, symbol: "circle.fill")
-                                        .foregroundStyle(Color.secondary)
                                         .padding(.top, 4)
                                     Text(verbatim: String(commit.hash.prefix(7)))
                                         .font(FizzTypography.monoSmall)

@@ -42,7 +42,7 @@ struct RecapWorkspaceView: View {
                     if !wide && store.localSessionsLinked { periodPicker }
                     if !store.localSessionsLinked {
                         ContentUnavailableView {
-                            Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), systemImage: "bubble.left.and.bubble.right")
+                            Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), fizzSymbol: "bubble.left.and.bubble.right", size: .lg)
                         } description: {
                             Text(FizzL10n.text("关联后，可按项目查看对话、用量和费用。", "Link local tool records to see conversations, usage, and costs by project."))
                         } actions: {

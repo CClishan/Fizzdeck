@@ -6,7 +6,7 @@ struct RecapMetricBand: View {
     let wide: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: FizzSpacing.grid) {
             if wide {
                 row(WeeklyRecapMetric.allCases)
             } else {
@@ -14,16 +14,14 @@ struct RecapMetricBand: View {
                 row([.cost, .tokens])
             }
         }
-        .fizzCard(radius: FizzRadius.card)
         .id(range)
         .transaction { $0.animation = nil }
     }
 
     private func row(_ metrics: [WeeklyRecapMetric]) -> some View {
-        HStack(alignment: .top, spacing: FizzSpacing.row) {
+        HStack(alignment: .top, spacing: FizzSpacing.grid) {
             ForEach(metrics, id: \.self) { metric in
                 RecapMetricCell(reading: RecapMetricReading(metric, analysis: analysis, range: range))
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -36,6 +34,7 @@ struct RecapMetricReading {
     let range: WeeklyRecapRange
     let totals: WeeklyRecapTotals
     let samples: [Double?]
+    let runs: [Range<Int>]
     let peakIndex: Int?
     let change: Double?
     private let starts: [Date]
@@ -51,7 +50,16 @@ struct RecapMetricReading {
         starts = analysis.bucketStarts
         lastDay = analysis.heatmap.last?.date
         daysPerBucket = analysis.daysPerBucket
-        samples = analysis.samples(metric)
+        let samples = analysis.samples(metric)
+        self.samples = samples
+        runs = samples.indices.reduce(into: []) { ranges, index in
+            guard samples[index] != nil else { return }
+            if let last = ranges.last, last.upperBound == index {
+                ranges[ranges.count - 1] = last.lowerBound..<(index + 1)
+            } else {
+                ranges.append(index..<(index + 1))
+            }
+        }
         let known = samples.compactMap { $0 }
         high = known.max() ?? 0
         low = metric == .sessions || metric == .tokens ? 0 : known.min() ?? 0
@@ -73,8 +81,6 @@ struct RecapMetricReading {
             change = nil
         }
     }
-
-    var drawsBars: Bool { metric == .sessions || metric == .tokens }
 
     func level(at index: Int) -> CGFloat? {
         guard peakIndex != nil, samples.indices.contains(index), let value = samples[index] else { return nil }
@@ -136,6 +142,8 @@ private struct RecapMetricCell: View {
     @FocusState private var focused: Bool
     @AccessibilityFocusState private var accessibilityFocused: Bool
 
+    private var ink: Color { reading.metric.ink }
+
     private var inspected: Int? {
         let index = hover ?? ((focused || accessibilityFocused) ? cursor ?? reading.peakIndex : nil)
         return index.flatMap { reading.samples.indices.contains($0) ? $0 : nil }
@@ -170,34 +178,30 @@ private struct RecapMetricCell: View {
         let note = inspected.map(reading.readout(at:)) ?? reading.detail
         let delta = reading.changeLabel
         let comparison = delta.map { FizzL10n.text("较上期 \($0)", "\($0) vs. previous period") }
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: FizzSpacing.row) {
-                FizzEyebrow(title: "\(reading.metric.title) · \(reading.range.shortTitle)")
-                Spacer(minLength: 0)
-                if let delta, let comparison {
-                    Text(verbatim: delta).font(FizzTypography.micro).foregroundStyle(.secondary).help(comparison)
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    FizzStatusDot(tint: ink)
+                    FizzEyebrow(title: "\(reading.metric.title) · \(reading.range.shortTitle)")
                 }
-            }
-            if reading.peakIndex != nil {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: FizzSpacing.row) {
-                        figure.fixedSize()
-                        Spacer(minLength: 0)
-                        plot.frame(minWidth: 64, idealWidth: 80, maxWidth: 112)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    figure
+                    if let delta, let comparison {
+                        Text(verbatim: delta).font(FizzTypography.micro).foregroundStyle(ink).help(comparison)
+                            .fixedSize()
                     }
-                    VStack(alignment: .leading, spacing: 3) { figure; plot }
                 }
-            } else {
-                figure.frame(minHeight: 40)
+                Text(verbatim: note)
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2, reservesSpace: true)
             }
-            Text(verbatim: note)
-                .font(FizzTypography.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 26, alignment: .topLeading)
+            .padding([.horizontal, .top], FizzSpacing.card)
+            plot
         }
-        .padding(.horizontal, FizzSpacing.card)
-        .padding(.vertical, FizzSpacing.row)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.card))
+        .fizzCard(radius: FizzRadius.card)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.metric.title) · \(reading.range.periodTitle)")
         .accessibilityValue([reading.exactValue(reading.totals.value(reading.metric)), reading.detail, comparison,
@@ -214,6 +218,7 @@ private struct RecapMetricCell: View {
             Text(verbatim: number)
                 .font(FizzTypography.codeFont(30, weight: .semibold))
                 .tracking(FizzTypography.heroTracking)
+                .minimumScaleFactor(0.7)
             if !unit.isEmpty {
                 Text(verbatim: unit)
                     .font(FizzTypography.body(.medium))
@@ -237,7 +242,7 @@ private struct RecapMetricCell: View {
                     }
                 }
         }
-        .frame(height: 40)
+        .frame(height: 53)
     }
 
     private func move(_ step: Int) {
@@ -247,37 +252,54 @@ private struct RecapMetricCell: View {
     }
 
     private func draw(in context: GraphicsContext, size: CGSize, selected: Int?) {
-        guard let index = selected ?? reading.peakIndex, size.width > 0, size.height > 16 else { return }
+        guard reading.peakIndex != nil, size.width > 0, size.height > 16 else { return }
         let step = size.width / CGFloat(reading.samples.count)
-        let rect = CGRect(x: step / 2, y: 13, width: size.width - step, height: size.height - 16)
-        let x = (CGFloat(index) + 0.5) * step
-
-        if reading.drawsBars {
-            let baseline = Path { $0.move(to: CGPoint(x: 0, y: rect.maxY)); $0.addLine(to: CGPoint(x: size.width, y: rect.maxY)) }
-            context.stroke(baseline, with: .color(FizzTheme.hairline), lineWidth: 1)
-            let width = min(9, step * 0.65)
-            for i in reading.samples.indices {
-                guard let level = reading.level(at: i), level > 0 else { continue }
-                let height = level * rect.height
-                let bar = CGRect(x: (CGFloat(i) + 0.5) * step - width / 2, y: rect.maxY - height, width: width, height: height)
-                context.fill(Path(bar), with: .color(i == index ? .primary : .secondary))
+        func point(at index: Int) -> CGPoint? {
+            reading.level(at: index).map {
+                CGPoint(x: (CGFloat(index) + 0.5) * step, y: 7 + (1 - $0) * (size.height - 15))
             }
-        } else {
-            context.stroke(FizzSparkline(samples: reading.samples).path(in: rect), with: .color(.secondary),
-                           style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
         }
-        if selected != nil {
-            let rule = Path { $0.move(to: CGPoint(x: x, y: rect.minY)); $0.addLine(to: CGPoint(x: x, y: rect.maxY)) }
-            context.stroke(rule, with: .color(.secondary), style: StrokeStyle(lineWidth: 0.6, dash: [2, 2]))
+
+        var lines = Path(), areas = Path(), dots = Path()
+        for run in reading.runs {
+            let points = run.compactMap(point(at:))
+            guard let first = points.first, let last = points.last else { continue }
+            if points.count == 1 {
+                dots.addEllipse(in: CGRect(x: first.x - 2, y: first.y - 2, width: 4, height: 4))
+                continue
+            }
+            let startX = run.lowerBound == 0 ? 0 : first.x
+            let endX = run.upperBound == reading.samples.count ? size.width : last.x
+            var line = Path { path in
+                path.move(to: CGPoint(x: startX, y: first.y))
+                if startX != first.x { path.addLine(to: first) }
+                for (a, b) in zip(points, points.dropFirst()) {
+                    let middle = (a.x + b.x) / 2
+                    path.addCurve(to: b, control1: CGPoint(x: middle, y: a.y), control2: CGPoint(x: middle, y: b.y))
+                }
+                if endX != last.x { path.addLine(to: CGPoint(x: endX, y: last.y)) }
+            }
+            lines.addPath(line)
+            line.addLine(to: CGPoint(x: endX, y: size.height))
+            line.addLine(to: CGPoint(x: startX, y: size.height))
+            line.closeSubpath()
+            areas.addPath(line)
         }
-        guard let level = reading.level(at: index), let value = reading.samples[index] else { return }
-        if !reading.drawsBars {
-            let y = rect.maxY - level * rect.height
-            context.fill(Path(ellipseIn: CGRect(x: x - 2, y: y - 2, width: 4, height: 4)), with: .color(.primary))
+        context.fill(areas, with: .linearGradient(
+            Gradient(colors: [ink.opacity(0.29), ink.opacity(0.035)]),
+            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+        ))
+        context.stroke(lines, with: .color(ink.opacity(0.18)), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+        context.stroke(lines, with: .color(ink), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        context.fill(dots, with: .color(ink))
+
+        if let selected {
+            let x = (CGFloat(selected) + 0.5) * step
+            let rule = Path { $0.move(to: CGPoint(x: x, y: 3)); $0.addLine(to: CGPoint(x: x, y: size.height)) }
+            context.stroke(rule, with: .color(ink.opacity(0.65)), style: StrokeStyle(lineWidth: 0.65, dash: [2, 2]))
+            if let point = point(at: selected) {
+                context.fill(Path(ellipseIn: CGRect(x: x - 3, y: point.y - 3, width: 6, height: 6)), with: .color(ink))
+            }
         }
-        var label = context.resolve(Text(verbatim: reading.metric.label(value)).font(FizzTypography.codeFont(10, weight: .medium)))
-        label.shading = .color(.secondary)
-        let half = label.measure(in: size).width / 2
-        context.draw(label, at: CGPoint(x: max(half, min(size.width - half, x)), y: 0), anchor: .top)
     }
 }

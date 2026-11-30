@@ -88,6 +88,10 @@ final class ProjectActions {
         busy[path] != nil
     }
 
+    func hasTrackedDevelopmentLaunch(at path: String) -> Bool {
+        devProcesses[path]?.isRunning == true
+    }
+
     func hasRunningWorktreeActivity(at path: String) -> Bool {
         func contains(_ candidate: String) -> Bool {
             let candidate = PathTools.canonical(candidate)
@@ -158,7 +162,7 @@ final class ProjectActions {
                 note: FizzL10n.text("端口已有监听进程", "A process is already listening on this port")
             )
             portConflicts[project.path] = resolvedConflict
-            store.setPort(.stopped, for: project.path)
+            store.setPort(.stopped, for: project.path, observation: (run.port, true))
             messages[project.path] = FizzL10n.text("端口 \(run.port) 被占用：\(resolvedConflict.occupantSummary)", "Port \(run.port) is in use: \(resolvedConflict.occupantSummary)")
             showPortConflictToast(
                 project: project,
@@ -229,6 +233,7 @@ final class ProjectActions {
 
         devProcesses[project.path] = process
         devLogs[project.path] = log
+        store.agentContext.schedule(store, paths: [project.path])
         process.terminationHandler = { [weak self] finished in
             Task { @MainActor [weak self] in
                 self?.handleDevTermination(
@@ -244,7 +249,7 @@ final class ProjectActions {
         let deadline = Date().addingTimeInterval(60)
         while Date() < deadline {
             if PortProbe.isOpen(run.port) {
-                store.setPort(.running, for: project.path)
+                store.setPort(.running, for: project.path, observation: (run.port, true))
                 messages[project.path] = FizzL10n.text("已启动 \(run.command) · localhost:\(run.port)", "Started \(run.command) · localhost:\(run.port)")
                 Task {
                     await LocalNotifications.send(
@@ -329,7 +334,7 @@ final class ProjectActions {
             guard registered() else { return }
             devFailures[path] = nil
             portConflicts[path] = nil
-            store.setPort(.stopped, for: path)
+            store.setPort(.stopped, for: path, observation: (owner.port, false))
             messages[path] = message
         case .reviewInDoctor(let reason): review(reason)
         }
@@ -673,7 +678,8 @@ final class ProjectActions {
             try? log.close()
             devLogs[path] = nil
         }
-        store.setPort(PortProbe.isOpen(port) ? .running : .stopped, for: path)
+        let portIsOpen = PortProbe.isOpen(port)
+        store.setPort(portIsOpen ? .running : .stopped, for: path, observation: (port, portIsOpen))
         if process.terminationStatus != 0, busy[path] != .stopping {
             devFailures[path] = DevServerFailure(reason: .exited(process.terminationStatus), recordedAt: Date(), logHeader: logHeader)
         }

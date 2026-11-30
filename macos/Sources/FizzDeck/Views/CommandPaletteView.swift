@@ -777,8 +777,7 @@ struct CommandPaletteView: View {
             execute(entry)
         } label: {
             HStack(spacing: FizzSpacing.row) {
-                FizzIcon(.md, symbol: entry.symbol)
-                    .foregroundStyle(entry.tint)
+                        FizzIcon(.md, symbol: entry.symbol, ink: entry.tint == .secondary ? nil : entry.tint)
                     .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.standard.rawValue)
                     .accessibilityHidden(true)
 

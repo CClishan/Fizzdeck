@@ -1,4 +1,5 @@
 import AppKit
+import FizzDeckContext
 import Foundation
 import Observation
 
@@ -9,6 +10,9 @@ final class RepositoryStore {
     static let filterPrefix = "__repodeck_filter__:"
     private static let recentProjectsKey = "fizzdeck.recentProjects"
     private static let recentActionsKey = "fizzdeck.recentActions"
+    let agentContext = AgentContextSharing()
+    @ObservationIgnored private var agentSources: [String: AgentContextSources] = [:]
+    @ObservationIgnored private var marksObservedAt = Date()
 
     enum Phase: Equatable {
         case idle
@@ -87,7 +91,12 @@ final class RepositoryStore {
     private(set) var activeAIProjectPaths: Set<String> = []
     private(set) var activeAISessionIDs: Set<String> = []
     private let marksFile: URL
-    private(set) var marks: [SessionMark]
+    private(set) var marks: [SessionMark] {
+        didSet {
+            marksObservedAt = Date()
+            agentContext.schedule(self)
+        }
+    }
     private(set) var updatingMarkPins: Set<String> = []
     private(set) var doctorReports: [String: DoctorProjectReport] = [:]
     private(set) var machineEnv: MachineEnvironmentReport?
@@ -254,6 +263,7 @@ final class RepositoryStore {
         self.roots = roots
         guard !roots.isEmpty else {
             projects = []
+            agentSources = [:]
             if hasIndexedSessionSearch || sessionSearchRebuildTask != nil { scheduleSessionSearchRebuild() }
             scannedAt = Date()
             syncFocusedChecks()
@@ -289,6 +299,8 @@ final class RepositoryStore {
                 merged.changes = existing.changes
                 merged.ahead = existing.ahead
                 merged.behind = existing.behind
+                merged.gitChangesAvailable = existing.gitChangesAvailable
+                merged.gitTrackingAvailable = existing.gitTrackingAvailable
                 merged.weekly = existing.weekly
                 merged.recent = existing.recent ?? fresh.recent
                 merged.gitLoadState = .ready
@@ -307,6 +319,7 @@ final class RepositoryStore {
         mergeEnrichment(enriched, includesSessions: includeLocalSessions)
         projects.sort { ($0.recent ?? .distantPast) > ($1.recent ?? .distantPast) }
         scannedAt = Date()
+        recordAgentContextScan(enriched, includesSessions: includeLocalSessions)
         scanDuration = Date().timeIntervalSince(started)
         pruneRemotes(for: projects)
         ensureValidSelection()
@@ -348,6 +361,7 @@ final class RepositoryStore {
         }
         scanDuration = Date().timeIntervalSince(started)
         scannedAt = Date()
+        recordAgentContextScan(enriched, includesSessions: includeLocalSessions)
 
         let refreshed = Set(paths)
         remotes = remotes.filter { !refreshed.contains($0.key) }
@@ -401,6 +415,7 @@ final class RepositoryStore {
             let enriched = await RepositoryScanner.enrichGitAndSessions(projects: added, meta: metadata, includeLocalSessions: includeLocalSessions)
             mergeEnrichment(enriched, includesSessions: includeLocalSessions)
             scannedAt = Date()
+            recordAgentContextScan(enriched, includesSessions: includeLocalSessions)
             syncFocusedChecks()
             ScanCacheStore.save(projects)
             startSizeEnrichment(for: projects.filter { $0.sizeLoadState != .ready }.map(\.path))
@@ -436,7 +451,14 @@ final class RepositoryStore {
     func removeFromBoard(_ project: RepoProject) async {
         var roots = RootStore.load()
         roots.removeAll { $0 == project.path }
-        try? RootStore.save(roots)
+        do { try RootStore.save(roots) }
+        catch {
+            ToastCenter.shared.show(FizzL10n.text("未能移出项目库", "Couldn’t remove project from library"),
+                                    symbol: "exclamationmark.triangle", tint: FizzTheme.statusWarning)
+            return
+        }
+        agentContext.forget(project.path, store: self)
+        agentSources[project.path] = nil
         self.roots = roots
         projects.removeAll { $0.path == project.path }
         scheduleSessionSearchRebuild()
@@ -515,6 +537,7 @@ final class RepositoryStore {
         testRunning: Bool
     ) async -> ProjectRemovalResult {
         let roots = RootStore.load()
+        let sharedRoot = agentContext.sharedRoot(for: project.path)
         let result = await Task.detached(priority: .userInitiated) {
             ProjectRemovalService.remove(
                 path: project.path,
@@ -529,6 +552,8 @@ final class RepositoryStore {
 
         self.roots.removeAll { $0 == project.path }
         try? RootStore.save(self.roots)
+        if let sharedRoot { agentContext.forget(sharedRoot, store: self) }
+        agentSources[project.path] = nil
 
         metadata.removeValue(forKey: project.path)
         try? MetaStore.save(metadata)
@@ -577,6 +602,7 @@ final class RepositoryStore {
 
     func reloadMarks() {
         let latest = MarkStore.load(from: marksFile)
+        marksObservedAt = Date()
         if marks != latest { marks = latest }
     }
 
@@ -880,8 +906,13 @@ final class RepositoryStore {
         ProjectGrouping.ordered(projects.map(\.group))
     }
 
-    func setPort(_ state: PortState, for path: String) {
-        guard let index = projects.firstIndex(where: { $0.path == path }), projects[index].port != state else { return }
+    func setPort(_ state: PortState, for path: String, observation: (port: Int, isOpen: Bool)? = nil) {
+        guard let index = projects.firstIndex(where: { $0.path == path }) else { return }
+        if let observation, observation.port == projects[index].run?.port {
+            agentSources[path, default: .init()].port = (observation.port, observation.isOpen, Date())
+        }
+        agentContext.schedule(self, paths: [path])
+        guard projects[index].port != state else { return }
         projects[index].port = state
         syncFocusedChecks()
     }
@@ -907,8 +938,12 @@ final class RepositoryStore {
 
     func refreshGit(for path: String) async {
         let directory = URL(fileURLWithPath: path)
-        guard let git = await GitService.summary(directory) else { return }
+        let git = await GitService.summary(directory)
         guard let index = projects.firstIndex(where: { $0.path == path }) else { return }
+        agentSources[path, default: .init()].gitAt = Date()
+        agentSources[path, default: .init()].gitPresent = git != nil
+        agentContext.schedule(self, paths: [path])
+        guard let git else { return }
 
         let headChanged = projects[index].lastCommit?.hash != git.lastCommit?.hash
         projects[index].branch = git.branch
@@ -917,6 +952,8 @@ final class RepositoryStore {
         projects[index].changes = git.changes
         projects[index].ahead = git.ahead
         projects[index].behind = git.behind
+        projects[index].gitChangesAvailable = git.changesAvailable
+        projects[index].gitTrackingAvailable = git.trackingAvailable
         projects[index].recent = [
             git.lastCommit?.date,
             projects[index].sessions.lastSessionAt,
@@ -971,6 +1008,9 @@ final class RepositoryStore {
             updated[position].sessionLoadState = .ready
         }
         projects = updated
+        let indexedAt = Date()
+        for path in paths { agentSources[path, default: .init()].indexedAt = indexedAt }
+        agentContext.schedule(self)
         sessionIndexRevision &+= 1
         syncFocusedChecks()
         ScanCacheStore.save(projects)
@@ -1154,6 +1194,7 @@ final class RepositoryStore {
         rawDoctorReports[project.path] = report
         doctorReports[project.path] = report.applying(doctorExemptions(for: project))
         lastDoctorCheckAt = report.checkedAt
+        agentContext.schedule(self, paths: [project.path])
     }
 
     private func updateCloudReport(for project: RepoProject) {
@@ -1184,6 +1225,7 @@ final class RepositoryStore {
         }
         metadata[project.path] = meta
         doctorReports[project.path] = rawDoctorReports[project.path]?.applying(meta.doctorExemptions)
+        agentContext.schedule(self, paths: [project.path])
     }
 
     private func forgetDoctorReport(_ path: String) {
@@ -1225,9 +1267,69 @@ final class RepositoryStore {
                 guard workspaceWatcher?.focusedPaths.contains(path) == true, let current = projects.first(where: { $0.path == path }) else { continue }
                 let other = rawDoctorReports[path]?.issues.filter { !DoctorService.l0Kinds.contains($0.kind) } ?? []
                 l0Revision[path, default: 0] += 1
+                agentSources[path, default: .init()].lightweightDoctorAt = fresh.checkedAt
                 publishDoctor(other + fresh.issues, for: current)
             }
         }
+    }
+
+    private func recordAgentContextScan(_ enriched: [RepoProject], includesSessions: Bool) {
+        let now = Date()
+        let registered = Set(roots)
+        agentSources = agentSources.filter { registered.contains($0.key) }
+        for project in enriched where registered.contains(project.path) {
+            var source = agentSources[project.path] ?? .init()
+            source.gitAt = now
+            source.gitPresent = project.branch != nil
+            source.configurationAt = now
+            if let port = project.run?.port, port > 0, project.port != .noPreview {
+                source.port = (port, project.port == .running, now)
+            } else { source.port = nil }
+            if includesSessions { source.indexedAt = now }
+            agentSources[project.path] = source
+        }
+        agentContext.schedule(self)
+    }
+
+    func agentContextInput(for project: RepoProject, root: String, grant: UUID, trackedLaunch: Bool?) -> AgentContextInput {
+        let now = Date(), path = project.path
+        let origins = agentSources[path] ?? .init()
+        let git: ProjectContext.Git? = if let observed = origins.gitAt, origins.gitPresent == true {
+            .init(observedAt: observed, branch: AgentContextText.excerpt(project.branch, maxBytes: 120),
+                  head: project.lastCommit?.hash, lastCommitAt: project.lastCommit?.date,
+                  trackedChanges: project.gitChangesAvailable == true ? project.changes.tracked : nil,
+                  untrackedChanges: project.gitChangesAvailable == true ? project.changes.untracked : nil,
+                  ahead: project.gitTrackingAvailable == true ? project.ahead : nil,
+                  behind: project.gitTrackingAvailable == true ? project.behind : nil)
+        } else { nil }
+        let doctor: ProjectContext.Doctor? = doctorReports[path].map { report in
+            .init(reportUpdatedAt: report.checkedAt,
+                  focusedCheckedAt: lastFullDoctorScope[path] == .focused ? fullDoctorDates[path] : nil,
+                  idleCheckedAt: lastFullDoctorScope[path] == .idle ? fullDoctorDates[path] : nil,
+                  lightweightCheckedAt: origins.lightweightDoctorAt,
+                  findings: report.issues.prefix(20).map { issue in
+                      .init(kind: issue.kind.rawValue, severity: String(describing: issue.severity),
+                            title: AgentContextText.excerpt(issue.title, maxBytes: 180))
+                  })
+        }
+        let preview = project.run.flatMap { $0.port > 0 ? $0.port : nil }
+        let reading = origins.port.flatMap { $0.number == preview ? $0 : nil }
+        let service = ProjectContext.Service(configuredAt: origins.configurationAt, previewPort: preview,
+                                             portObservedAt: reading?.observedAt, portIsOpen: reading?.isOpen,
+                                             launchObservedAt: trackedLaunch.map { _ in now }, appLaunchRunning: trackedLaunch)
+        let recordedMarks = marks(for: path)
+        let checkpoint = recordedMarks.first { $0.kind == .gitSnapshot && $0.snapshotSHA?.isEmpty == false }
+        let protection = ProjectContext.Protection(versionControlObservedAt: origins.gitAt, gitPresent: origins.gitPresent,
+                                                    marksObservedAt: marksObservedAt, latestMarkAt: recordedMarks.first?.createdAt,
+                                                    latestCheckpoint: checkpoint.map {
+            .init(createdAt: $0.createdAt, pinned: $0.pinned, baseline: $0.isProtectionBaseline,
+                  expiresAt: $0.pinned ? nil : $0.createdAt.addingTimeInterval(Double(SessionMarkExpiryPolicy.retentionDays) * 86_400))
+        })
+        let aiEnabled = SummaryPreferences.isEnabled(in: preferences)
+        return AgentContextInput(root: root, grant: grant, now: now, project: project,
+                                 localSessionsLinked: localSessionsLinked, indexedAt: origins.indexedAt,
+                                 aiSummariesEnabled: aiEnabled, cachedSummaries: aiEnabled ? SummaryEngine.shared.sessionSummaries : [:],
+                                 status: .init(git: git, doctor: doctor, service: service, protection: protection))
     }
 
     private func scheduleQuietFetch(for paths: [String]) {

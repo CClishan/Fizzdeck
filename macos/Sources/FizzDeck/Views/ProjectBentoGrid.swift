@@ -57,10 +57,14 @@ struct ProjectBentoGrid: Layout {
 struct ProjectBentoMetric: View {
     let title: String
     let value: String
+    var ink: Color? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 5) {
+                if let ink { FizzStatusDot(tint: ink) }
+                Text(title).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
             Text(verbatim: value).font(FizzTypography.codeFont(21, weight: .semibold))
                 .lineLimit(1).minimumScaleFactor(0.7)
         }

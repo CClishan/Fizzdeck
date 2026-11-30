@@ -6,6 +6,8 @@ Download the DMG for Apple Silicon and macOS 26+ from the [latest public release
 
 The native app reads and writes the same local state as the web UI. It does not need Node.js or a local HTTP server.
 
+The bundled MCP helper can list shared projects, find redacted sessions, and show project status. It reads original Codex and Claude Code text or selected project documents only after separate authorization. See [MCP setup and data coverage](../docs/AGENT_CONTEXT_MCP.md).
+
 [Chinese README](../README.zh-CN.md)
 
 **Since v0.8.0 (Build 16).** Doctor rechecks a focused project when its dependency or environment files change. See which process owns a development port, run a build or test on demand, and review 14 or 30 days of estimated AI costs and commits.
@@ -78,10 +80,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.2`, Build `35`. Override these values as needed:
+The default version is `0.9.9.7`, Build `40`. Override these values as needed:
 
 ```sh
-VERSION=0.9.9.2 BUILD_NUM=35 ./script/build_and_run.sh --build-only
+VERSION=0.9.9.7 BUILD_NUM=40 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift tests:
@@ -91,6 +93,8 @@ swift test
 ```
 
 The app bundle is written to `dist/FizzDeck.app`.
+
+The build and DMG scripts compile `Resources/FizzDeck.icon` with Xcode’s asset compiler. The app uses the appearance variants in `Assets.car`; Finder and the DMG also have the compiled `FizzDeck.icns` fallback.
 
 Other build and launch options:
 
@@ -114,8 +118,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.9.2-arm64.dmg
-dist/FizzDeck-0.9.9.2-arm64.dmg.sha256
+dist/FizzDeck-0.9.9.7-arm64.dmg
+dist/FizzDeck-0.9.9.7-arm64.dmg.sha256
 ```
 
 The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:

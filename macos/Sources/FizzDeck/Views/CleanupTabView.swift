@@ -128,7 +128,7 @@ struct CleanupTabView: View {
                 }
             } label: {
                 if copyMode == .plain {
-                    Label(FizzL10n.text("移到废纸篓", "Move to Trash"), systemImage: "trash")
+                    Label(FizzL10n.text("移到废纸篓", "Move to Trash"), fizzSymbol: "trash")
                         .font(FizzTypography.caption(.medium))
                 } else {
                     FizzIcon(.sm, symbol: "doc.on.doc")

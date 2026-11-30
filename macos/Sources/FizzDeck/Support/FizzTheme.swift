@@ -150,11 +150,16 @@ enum FizzTheme {
     static let accentSoft = fizzAdaptiveColor(
         light: accentLight.withAlphaComponent(0.10), dark: accentDark.withAlphaComponent(0.16)
     )
-    static let primaryButtonTint = fizzAdaptiveColor(light: accentLight, dark: fizzHexColor(0x655078))
-    static let primaryButtonInk = fizzAdaptiveColor(light: 0xF8F6FC, dark: 0xEEEBF3)
+    static let primaryButtonTint = fizzAdaptiveColor(light: 0x3458A2, dark: 0x394E7E)
+    static let primaryButtonInk = fizzAdaptiveColor(light: 0xF7FAFF, dark: 0xF0F4FF)
     static let statusDanger = fizzAdaptiveColor(light: 0xA6404B, dark: 0xD98D97)
     static let statusWarning = fizzAdaptiveColor(light: 0x97551F, dark: 0xCCA172)
     static let statusSuccess = fizzAdaptiveColor(light: 0x3C7259, dark: 0x83B39D)
+    static let slateInk = fizzAdaptiveColor(light: 0x526982, dark: 0x98ACC6)
+    static let blueInk = fizzAdaptiveColor(light: 0x365EB2, dark: 0x85A6FF)
+    static let greenInk = fizzAdaptiveColor(light: 0x227457, dark: 0x65CDA3)
+    static let amberInk = fizzAdaptiveColor(light: 0x995B22, dark: 0xEDA965)
+    static let violetInk = fizzAdaptiveColor(light: 0x7851A9, dark: 0xBD94FA)
     static let page = fizzAdaptiveColor(light: 0xF5F7F9, dark: 0x1B1B1B)
     static let sidebar = fizzAdaptiveColor(light: 0xEDF0F4, dark: 0x222222)
     static let cardFill = fizzAdaptiveColor(light: 0xFCFDFE, dark: 0x252525)
@@ -164,7 +169,7 @@ enum FizzTheme {
     static let secondaryInk = fizzAdaptiveColor(light: 0x535D6C, dark: 0xAFB7C5)
     static let tertiaryInk = fizzAdaptiveColor(light: 0x616C7B, dark: 0x9BA5B4)
     static let hairline = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.07), dark: NSColor.white.withAlphaComponent(0.07)
+        light: NSColor.black.withAlphaComponent(0.075), dark: NSColor.white.withAlphaComponent(0.065)
     )
     static let stroke = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.085), dark: NSColor.white.withAlphaComponent(0.11)
@@ -176,6 +181,17 @@ enum FizzTheme {
     static let mutedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.055)
     )
+}
+
+extension WeeklyRecapMetric {
+    var ink: Color {
+        switch self {
+        case .sessions: FizzTheme.blueInk
+        case .agentTime: FizzTheme.greenInk
+        case .cost: FizzTheme.amberInk
+        case .tokens: FizzTheme.violetInk
+        }
+    }
 }
 
 enum ProjectAccentColor {
@@ -226,9 +242,11 @@ enum FizzMotion {
 }
 
 enum FizzAsset {
-    private static let pngLogo = loadImage(named: "FizzDeck_logo", extension: "png")
-    private static let lightLogo = loadImage(named: logoResourceName(for: .light), extension: "svg") ?? pngLogo
-    private static let darkLogo = loadImage(named: logoResourceName(for: .dark), extension: "svg") ?? pngLogo
+    private static let lightLogo = loadLogo(for: .light)
+    private static let darkLogo = loadLogo(for: .dark)
+
+    static let usesAppBundle = Bundle.main.bundleURL.pathExtension == "app"
+        && Bundle.main.executableURL?.lastPathComponent == "FizzDeck"
 
     static func logo(for colorScheme: ColorScheme) -> NSImage? {
         colorScheme == .dark ? darkLogo : lightLogo
@@ -238,22 +256,10 @@ enum FizzAsset {
         colorScheme == .dark ? "FizzDeck_logo_dark" : "FizzDeck_logo_light"
     }
 
-    private static func loadImage(named name: String, extension fileExtension: String) -> NSImage? {
-        if let url = Bundle.main.url(forResource: name, withExtension: fileExtension),
-           let image = NSImage(contentsOf: url) {
-            return image
-        }
-
-        let current = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-        for directory in ["Resources", "macos/Resources"] {
-            let url = current
-                .appendingPathComponent(directory)
-                .appendingPathComponent("\(name).\(fileExtension)")
-            if let image = NSImage(contentsOf: url) {
-                return image
-            }
-        }
-        return nil
+    private static func loadLogo(for scheme: ColorScheme) -> NSImage? {
+        let bundle = usesAppBundle ? Bundle.main : Bundle.module
+        return bundle.url(forResource: logoResourceName(for: scheme), withExtension: "svg")
+            .flatMap { NSImage(contentsOf: $0) }
     }
 }
 

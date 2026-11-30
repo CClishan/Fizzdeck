@@ -43,8 +43,7 @@ struct ProjectInspectorPanel: View {
             ZStack {
                 RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                     .fill(ProjectAccentColor.color(for: project.path).opacity(0.11))
-                FizzIcon(.md, symbol: selection.symbol)
-                    .foregroundStyle(ProjectAccentColor.color(for: project.path))
+                FizzIcon(.md, symbol: selection.symbol, ink: ProjectAccentColor.color(for: project.path))
             }
             .frame(width: 30, height: 30)
             .accessibilityHidden(true)

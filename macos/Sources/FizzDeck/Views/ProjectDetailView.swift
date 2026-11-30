@@ -395,7 +395,7 @@ private struct ProjectRemovalSheet: View {
             .font(FizzTypography.body)
 
             if let blockedReason {
-                Label(blockedReason, systemImage: "exclamationmark.triangle")
+                Label(blockedReason, fizzSymbol: "exclamationmark.triangle")
                     .font(FizzTypography.body)
                     .foregroundStyle(.secondary)
             }

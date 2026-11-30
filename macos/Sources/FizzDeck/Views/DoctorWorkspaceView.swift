@@ -205,8 +205,8 @@ struct DoctorWorkspaceView: View {
                 Divider().opacity(0.35)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Image(systemName: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle")
-                            .foregroundStyle(severityColor(issue.severity)).accessibilityHidden(true)
+                        FizzIcon(.sm, symbol: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle",
+                                 ink: severityColor(issue.severity)).accessibilityHidden(true)
                         Text(issue.title(for: copyMode)).font(FizzTypography.body(.medium))
                     }
                     Text(issue.detail).font(FizzTypography.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -332,8 +332,7 @@ struct DoctorOverviewRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: FizzSpacing.row) {
-                Image(systemName: symbol)
-                    .font(FizzTypography.body(.medium)).foregroundStyle(tint ?? .secondary)
+                FizzIcon(.sm, symbol: symbol, ink: tint)
                     .frame(width: 16).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(FizzTypography.body(.medium))
@@ -341,8 +340,7 @@ struct DoctorOverviewRow: View {
                 }
                 Spacer(minLength: 4)
                 Text(value).font(FizzTypography.caption(.medium)).foregroundStyle(.secondary)
-                Image(systemName: "chevron.right").font(FizzTypography.caption(.semibold))
-                    .foregroundStyle(.tertiary).accessibilityHidden(true)
+                FizzIcon(.xs, symbol: "chevron.right").accessibilityHidden(true)
             }
             .padding(.horizontal, 7).padding(.vertical, 8)
             .frame(minHeight: 37)

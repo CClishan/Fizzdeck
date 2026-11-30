@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum ConversationModelMark: String, CaseIterable {
     case openAI = "openai"
@@ -13,6 +14,9 @@ enum ConversationModelMark: String, CaseIterable {
     case mistral = "mistral-color"
     case llama = "meta-color"
     case doubao = "doubao-color"
+    case codex, cursor, opencode, windsurf
+    case trae = "trae-color"
+    case antigravity = "antigravity-color"
 
     init?(model: String?) {
         // Only the last component identifies the model. Gateway and provider prefixes can differ.
@@ -44,11 +48,40 @@ enum ConversationModelMark: String, CaseIterable {
         else { return nil }
     }
 
+    init?(model: String?, tool: DetectedTool?) {
+        if let mark = Self(model: model) {
+            self = mark
+            return
+        }
+        switch tool {
+        case .codex: self = .codex
+        case .claude: self = .claude
+        case .gemini: self = .gemini
+        case .deepseek: self = .deepSeek
+        case .grok: self = .grok
+        case .cursor: self = .cursor
+        case .opencode: self = .opencode
+        case .windsurf: self = .windsurf
+        case .trae: self = .trae
+        case .agy: self = .antigravity
+        case nil: return nil
+        }
+    }
+
     func usesTemplate(dark: Bool) -> Bool {
         switch self {
-        case .openAI, .glm, .grok: true
+        case .openAI, .glm, .grok, .codex, .cursor, .opencode, .windsurf: true
         case .qwen, .kimi: dark
         default: false
+        }
+    }
+
+    var templateInk: Color {
+        switch self {
+        case .openAI, .windsurf: FizzTheme.greenInk
+        case .glm, .kimi, .codex: FizzTheme.blueInk
+        case .qwen, .opencode: FizzTheme.violetInk
+        default: FizzTheme.slateInk
         }
     }
 

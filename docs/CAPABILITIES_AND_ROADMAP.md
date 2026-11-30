@@ -1,6 +1,6 @@
 # FizzDeck 现有能力全量梳理与后续演进路线
 
-> **当前公开版本**：macOS 原生端 [`v0.9.9`（Build `33`）](releases/v0.9.9.md)｜ [公开下载](https://github.com/CClishan/Fizzdeck/releases/latest) ｜ [官网](https://koroo.top/fizzdeck)
+> **原生版**：macOS [`v0.9.9.7`（Build `40`）](releases/v0.9.9.7.md)｜ [公开下载](https://github.com/CClishan/Fizzdeck/releases/latest) ｜ [官网](https://koroo.top/fizzdeck)
 > Build 13 保留独立源码和安装包；Build 16 汇总三个后续阶段，见[发行说明](releases/v0.8.0.md)。Build 24–26 合并为[一次公开发布](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.3)（ad-hoc 签名，无 Team ID，未经 Apple 公证）。
 
 ---
@@ -13,13 +13,15 @@
 |---|---|---|
 | [`wake_list_sessions`](https://wake.cool/docs/mcp/#wake_list_sessions) | `project / agents / since / limit` → 最新会话、工具、时间、模型及稳定引用，排除归档 | **首批。** 复用已关联的日志与项目归属，按更新时间给短摘要和会话 ID。已有项目深链；外部直达单条会话还需扩展路由。 |
 | [`wake_search`](https://wake.cool/docs/mcp/#wake_search) | `query` + 项目／工具／时间 → 按会话分组的命中片段和消息序号；可找到归档会话 | **首批。** 先开放现有脱敏摘要索引，能查任务意图、最后请求、错误和改动文件；明确返回 `coverage: summary`。关键词匹配全文、归档日志和消息级引用另做。 |
-| [`wake_list_projects`](https://wake.cool/docs/mcp/#wake_list_projects) | `since / limit` → 有已索引会话的目录、最近活动与会话数 | **需要跨项目选择时再加。** 只列显式授权的已入库项目。当前目录优先匹配精确路径，再匹配最深项目根；同名返回歧义，父目录不扩大授权。 |
-| [`wake_get_session`](https://wake.cool/docs/mcp/#wake_get_session) | `key / from_seq / max_messages / max_chars` → 分页原文；工具和思考默认不展开 | FizzDeck 现有详情是摘要、文件、用量与回场入口。先返回有来源的概要；原文需要逐工具消息解析、稳定锚点、分页预算和独立授权。 |
-| [`wake_list_memories`](https://wake.cool/docs/mcp/#wake_list_memories) | 可筛项目／工具 → 记忆或指令文件引用；全局记忆也可能出现 | 暂缓。项目接力卡已有脱敏交接内容；先利用它。将来如有需求，只增加用户选中的项目资料。 |
+| [`wake_list_projects`](https://wake.cool/docs/mcp/#wake_list_projects) | `since / limit` → 有已索引会话的目录、最近活动与会话数 | **已接入。** 只列授权项目；`cwd` 定位最深的已入库项目，未授权时不会退到父项目。 |
+| [`wake_get_session`](https://wake.cool/docs/mcp/#wake_get_session) | `key / from_seq / max_messages / max_chars` → 分页原文；工具和思考默认不展开 | **已接入。** 可单独开启 Codex、Claude Code 近期用户与助手原文；长消息可续读，并用版本标记避免混页。 |
+| [`wake_list_memories`](https://wake.cool/docs/mcp/#wake_list_memories) | 可筛项目／工具 → 记忆或指令文件引用；全局记忆也可能出现 | **已接入。** 支持手动选中的项目文本副本与分页，不自动发现文件，无全局记忆。 |
 
 **接入方式。** [Wake 把 MCP 可执行文件放在 App 内](https://wake.cool/docs/mcp/#where-it-lives)，设置页复制客户端配置，客户端用 `stdio` 按需启动；它不负责刷新索引。FizzDeck 可以用同一分工：App 写已授权的快照；独立 CLI 只读，返回索引时间及可连接状态。现有 `SessionSearchIndex` 用读写方式打开数据库；不能把这个入口直接交给 CLI。首版不替用户注册客户端、不自动注入历史、不监听网络端口。
 
-**FizzDeck 独有接口。** 试用顺序是 `fizzdeck_list_sessions` → `fizzdeck_search` → `fizzdeck_get_project_status`。最后一个把 Git 分支、未保存改动、最近一次体检、服务状态和版本保护标记的现有记录拼成项目卡，并附来源时间。体检、端口和运行状态有部分只在 App 内存里，开放前先做最小快照；过期显示时间，不在 MCP 调用时扫描仓库、探测端口或启动服务。建议下一轮 MCP 专项先验收前两个接口：项目隔离、误匹配时无越权回退、脱敏、结果上限、索引过期及关闭入口，再决定 `1.0` 的范围。
+**FizzDeck 独有接口。** `fizzdeck_get_project_status` 汇总 Git 分支、未保存改动、体检、服务状态和版本保护，并附来源时间。过期状态独立标注；MCP 调用不会扫描仓库、探测端口或启动服务。
+
+**Build 40 提供六个只读工具。** [连接步骤与返回口径](AGENT_CONTEXT_MCP.md)。App 仅对授权项目写快照，随包助手通过 `stdio` 读取。
 
 ## 本轮版本与验证边界（2026-11-29）
 
@@ -119,6 +121,7 @@ FizzDeck 是一个**面向小白 Vibe Coder 的本地优先 macOS 项目与 AI �
 - **Git**：[GitTabView.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Views/GitTabView.swift) 支持内嵌 Diff、单文件暂存、Stash、切换分支前脏检查、fetch / fast-forward pull / push、Worktree 感知。
 - **开发服务**：[RunDetector.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/RunDetector.swift) 读取 npm、Makefile、justfile；启动/停止、测试、端口探测与日志尾部读取。
 - **端口冲突**：[PortConflictService.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/PortConflictService.swift) 只读探测 PID，确认后仅发送 `SIGTERM`，排除 FizzDeck 自身与系统关键进程。
+  两个项目配置同一预览端口时，先启动的服务继续运行。第二个项目在执行开发命令前会被拦下，不会自动改用下一端口。常规扫描只检查端口是否有监听，同端口的运行徽章不能证明由哪个项目启动。要并行运行，请给第二个服务指定独立的实际监听端口；Node 项目在 `.env` 或 `.dev.vars` 的 `PORT` 也应与之相同，再重新扫描。
 - **安全移除**：[ProjectRemovalService.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/ProjectRemovalService.swift) 只接受受管目录，拒绝过浅/受保护路径，运行中的服务或测试不允许删除，永久删除前复制到 `~/.repodeck/trash`。
 
 ### 8. 分发、应用内更新与打包

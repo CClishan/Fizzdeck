@@ -81,7 +81,7 @@ struct ConversationsWorkspaceView: View {
 
             if !linked {
                 ContentUnavailableView {
-                    Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), systemImage: "bubble.left.and.bubble.right")
+                    Label(FizzL10n.text("尚未关联本机对话", "Local conversations aren’t linked"), fizzSymbol: "bubble.left.and.bubble.right", size: .lg)
                 } description: {
                     Text(FizzL10n.text("允许 FizzDeck 读取与已添加项目有关的本机对话。", "Allow FizzDeck to read local conversations for added projects."))
                 } actions: {
@@ -139,45 +139,46 @@ struct ConversationsWorkspaceView: View {
     }
 
     private var filters: some View {
-        FlowLayout(spacing: FizzSpacing.row) {
+        let allTools = FizzL10n.text("全部工具", "All tools")
+        let allProjects = FizzL10n.text("全部项目", "All projects")
+        let allModels = FizzL10n.text("全部模型", "All models")
+        let selectedProject = catalog?.projects.first { $0.id == scope.project }?.name
+        return FlowLayout(spacing: FizzSpacing.row) {
             if page == .recent { searchField.frame(width: 212) }
-            Picker(FizzL10n.text("工具", "Tool"), selection: $scope.tool) {
-                Text(FizzL10n.text("全部工具", "All tools")).tag(nil as String?)
+            FizzMenuPicker(title: FizzL10n.text("工具筛选", "Filter by tool"), value: scope.tool.map(HomeDashboardModel.toolTitle) ?? allTools,
+                           selection: $scope.tool) {
+                Text(allTools).tag(nil as String?)
                 ForEach(catalog?.tools ?? [], id: \.self) { Text(HomeDashboardModel.toolTitle($0)).tag(Optional($0)) }
             }
-            .accessibilityLabel(FizzL10n.text("工具筛选", "Filter by tool"))
             .frame(maxWidth: 150)
-            Picker(FizzL10n.text("项目", "Project"), selection: $scope.project) {
-                Text(FizzL10n.text("全部项目", "All projects")).tag(nil as String?)
+            FizzMenuPicker(title: FizzL10n.text("项目筛选", "Filter by project"), value: selectedProject ?? allProjects,
+                           selection: $scope.project) {
+                Text(allProjects).tag(nil as String?)
                 ForEach(catalog?.projects ?? []) { Text($0.name).tag(Optional($0.id)) }
             }
-            .accessibilityLabel(FizzL10n.text("项目筛选", "Filter by project"))
             .frame(maxWidth: 154)
-            Picker(FizzL10n.text("模型", "Model"), selection: $scope.model) {
-                Text(FizzL10n.text("全部模型", "All models")).tag(nil as String?)
+            FizzMenuPicker(title: FizzL10n.text("模型筛选", "Filter by model"), value: scope.model ?? allModels,
+                           selection: $scope.model) {
+                Text(allModels).tag(nil as String?)
                 ForEach(catalog?.models ?? [], id: \.self) { Text($0).tag(Optional($0)) }
             }
-            .accessibilityLabel(FizzL10n.text("模型筛选", "Filter by model"))
             .frame(maxWidth: 154)
-            Picker(FizzL10n.text("状态", "Status"), selection: $scope.status) {
+            FizzMenuPicker(title: FizzL10n.text("状态筛选", "Filter by status"), value: scope.status.title,
+                           selection: $scope.status) {
                 ForEach(ConversationScope.Status.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            .accessibilityLabel(FizzL10n.text("状态筛选", "Filter by status"))
             .frame(maxWidth: 124)
             if page == .recent, !request.query.isEmpty, let search, search.0 == request {
                 Text(search.1.count == 60 ? FizzL10n.text("前 60 条结果", "Top 60 matches") : FizzL10n.text("\(search.1.count) 条结果", "\(search.1.count) \(search.1.count == 1 ? "match" : "matches")"))
                     .font(FizzTypography.caption).foregroundStyle(.secondary)
             }
         }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .controlSize(.small)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var searchField: some View {
         HStack(spacing: 6) {
-            FizzIcon(.sm, symbol: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            FizzIcon(.sm, symbol: "magnifyingglass").accessibilityHidden(true)
             TextField(FizzL10n.text("搜索对话、报错或文件", "Search conversations or files"), text: $searchQuery)
                 .textFieldStyle(.plain)
                 .font(FizzTypography.body)
@@ -188,7 +189,7 @@ struct ConversationsWorkspaceView: View {
                     ProgressView().controlSize(.mini).accessibilityLabel(FizzL10n.text("正在搜索", "Searching"))
                 }
                 Button { searchQuery = "" } label: {
-                    FizzIcon(.sm, symbol: "xmark.circle.fill").foregroundStyle(.secondary)
+                    FizzIcon(.sm, symbol: "xmark.circle.fill")
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(FizzL10n.text("清除对话搜索", "Clear conversation search"))
@@ -205,7 +206,7 @@ struct ConversationsWorkspaceView: View {
         let hits = searching && search?.0.selection == selection.id ? search?.1 : nil
         if selection.rows.isEmpty || (searching && search?.0 == request && hits?.isEmpty == true) {
             ContentUnavailableView {
-                Label(FizzL10n.text("没有符合条件的对话", "No matching conversations"), systemImage: "bubble.left.and.bubble.right")
+                Label(FizzL10n.text("没有符合条件的对话", "No matching conversations"), fizzSymbol: "bubble.left.and.bubble.right", size: .lg)
             } description: {
                 Text(FizzL10n.text("试试扩大日期范围或调整筛选。", "Try a wider date range or different filters."))
             }

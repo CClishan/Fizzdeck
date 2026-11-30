@@ -21,7 +21,7 @@ struct DoctorTrialMenu: View {
 struct ProjectTrialPanel: View {
     let project: RepoProject
     var body: some View {
-        Panel(title: FizzL10n.text("项目试跑", "Project trial run"), symbol: "checkmark.shield", fillHeight: true) {
+        Panel(title: FizzL10n.text("项目试跑", "Project trial run"), symbol: "project-trial", fillHeight: true) {
             TrialControls(project: project).id(project.path)
         }
     }

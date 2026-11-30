@@ -34,7 +34,6 @@ struct ProjectFolderCard: View {
 
                         if project.starred {
                             FizzIcon(.xs, symbol: "star.fill")
-                                .foregroundStyle(Color.secondary)
                         }
                     }
 

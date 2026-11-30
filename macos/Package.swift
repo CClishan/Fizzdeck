@@ -8,19 +8,27 @@ let package = Package(
     ],
     products: [
         .executable(name: "FizzDeck", targets: ["FizzDeck"]),
+        .executable(name: "fizzdeck-mcp", targets: ["FizzDeckMCP"]),
     ],
     targets: [
+        .target(name: "FizzDeckContext"),
+        .executableTarget(name: "FizzDeckMCP", dependencies: ["FizzDeckContext"]),
         .executableTarget(
             name: "FizzDeck",
+            dependencies: ["FizzDeckContext"],
             path: "Sources/FizzDeck",
-            resources: [.copy("../../Resources/Icons/Models"), .copy("../../Resources/Icons/Tools")],
+            resources: [
+                .copy("../../Resources/Icons/Models"), .copy("../../Resources/Icons/Tools"),
+                .copy("../../Resources/Icons/Product"),
+                .copy("../../Resources/FizzDeck_logo_light.svg"), .copy("../../Resources/FizzDeck_logo_dark.svg"),
+            ],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ]
         ),
         .testTarget(
             name: "FizzDeckTests",
-            dependencies: ["FizzDeck"],
+            dependencies: ["FizzDeck", "FizzDeckContext"],
             path: "Tests/FizzDeckTests",
             swiftSettings: [
                 .swiftLanguageMode(.v5),

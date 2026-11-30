@@ -44,6 +44,29 @@ final class PortConflictServiceTests: ChineseInterfaceTestCase {
     }
 
     @MainActor
+    func testStartingAnotherProjectDoesNotTakeOverAnOccupiedPort() async throws {
+        let first = try directory()
+        let second = try directory()
+        let (listener, port) = try await startListener(in: first, log: "dev.log").waitUntilReady()
+        let project = RepoProject(path: second.path, name: "second", displayName: "Second", group: "", recent: nil,
+                                  branch: nil, lastCommit: nil, dirtyCount: 0, changes: .zero, ahead: 0, behind: 0,
+                                  weekly: [:], stacks: [], size: .empty, cleanup: .empty,
+                                  run: RunConfig(command: "/usr/bin/touch did-start", port: port, previewURL: nil), sessions: .empty,
+                                  intro: .empty, artwork: nil, test: nil, starred: false, color: nil, note: "", port: .stopped)
+        let store = RepositoryStore()
+        store.projects = [project]
+        let actions = ProjectActions(logs: second.appendingPathComponent("logs"))
+
+        await actions.launch(project, store: store)
+        if let toast = ToastCenter.shared.current { ToastCenter.shared.dismiss(id: toast.id) }
+
+        XCTAssertEqual(actions.portConflict(for: project.path)?.occupants.map(\.pid), [listener.processIdentifier])
+        XCTAssertFalse(FileTools.exists(second.appendingPathComponent("did-start")))
+        XCTAssertTrue(listener.isRunning)
+        XCTAssertEqual(store.projects.first?.port, .stopped)
+    }
+
+    @MainActor
     func testSharedStopRoutesUntrackedListenerToDoctorAndOnlyStopsTheRecordedLaunch() async throws {
         let dir = try directory()
         let (external, port) = try await startListener(in: dir, log: "dev.log").waitUntilReady()

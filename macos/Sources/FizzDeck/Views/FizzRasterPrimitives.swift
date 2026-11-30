@@ -44,7 +44,7 @@ struct AIWorkingEqualizer: View {
 
     var body: some View {
         Self.waveform(reduceMotion: reduceMotion)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(FizzTheme.violetInk)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -68,11 +68,11 @@ struct AIWorkingEqualizer: View {
     }
 }
 
-struct FizzRasterHeatCell: Shape {
+struct FizzHeatmapDot: Shape {
     let level: Int
 
-    static func neutralInk(level: Int) -> Color {
-        level == 0 ? Color.primary.opacity(0.15) : Color.primary.opacity(0.40 + Double(level) * 0.14)
+    static func ink(level: Int, tint: Color) -> Color {
+        level == 0 ? FizzTheme.controlInk.opacity(0.15) : tint.opacity(0.32 + Double(level) * 0.17)
     }
 
     static func level(count: Int, peak: Int) -> Int {
@@ -81,32 +81,9 @@ struct FizzRasterHeatCell: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        var path = Path()
-        guard rect.width.isFinite, rect.width > 0, rect.height.isFinite, rect.height > 0 else { return path }
-        let count = Int(min(3, max(1, (rect.width / 3).rounded(.down))))
-        let pitch = rect.width / CGFloat(count)
-        let width = min(3.0, pitch * 0.78)
-        let height = rect.height * (0.4 + 0.15 * CGFloat(min(4, max(0, level))))
-        for index in 0..<count {
-            let x = rect.minX + (CGFloat(index) + 0.5) * pitch - width / 2
-            path.addRect(CGRect(x: x, y: rect.maxY - height, width: width, height: height))
-        }
-        return path
-    }
-}
-
-struct FizzRasterHeatColumn<Content: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
-    let spacing: CGFloat
-    // Only ink moves; the column, day buttons and hover targets stay in place.
-    @ViewBuilder let content: (_ inkOffset: CGFloat) -> Content
-
-    var body: some View {
-        VStack(spacing: spacing) { content(hovered && !reduceMotion ? -1.5 : 0) }
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 }
-            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: hovered)
+        guard rect.width.isFinite, rect.height.isFinite, !rect.isEmpty else { return Path() }
+        let size = min(rect.width, rect.height) * (level == 0 ? 0.46 : 0.72 + 0.07 * CGFloat(min(4, max(1, level))))
+        return Path(ellipseIn: CGRect(x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size))
     }
 }
 

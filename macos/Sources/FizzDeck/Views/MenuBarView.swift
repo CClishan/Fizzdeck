@@ -61,7 +61,12 @@ struct MenuBarLabel: View {
         let description = MenuBarHandoff.shared.feedbackTitle ?? FizzL10n.text("待处理 \(count) 项", "\(count) pending")
         // Status-item layout snapshots this view: keep its shape and image size stable.
         HStack(spacing: 4) {
-            FizzIcon(.sm, symbol: feedback?.symbol ?? (count > 0 ? "exclamationmark.circle.fill" : "checkmark.circle"))
+            if count == 0, feedback == nil, let mark = FizzAsset.logo(for: .light) {
+                Image(nsImage: mark).resizable().renderingMode(.template).scaledToFit()
+                    .frame(width: FizzIconSize.sm.rawValue, height: FizzIconSize.sm.rawValue)
+            } else {
+                FizzIcon(.sm, symbol: feedback?.symbol ?? (count > 0 ? "exclamationmark.circle.fill" : "checkmark.circle"))
+            }
             Text("\(count)").font(FizzTypography.caption(.semibold))
         }
         .foregroundStyle(.primary)

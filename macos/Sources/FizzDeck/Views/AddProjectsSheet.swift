@@ -177,7 +177,6 @@ struct AddProjectsSheet: View {
         } label: {
             HStack(spacing: FizzSpacing.row) {
                 FizzIcon(.md, symbol: "folder.fill")
-                    .foregroundStyle(Color.secondary)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayName(for: path))
@@ -226,7 +225,6 @@ struct AddProjectsSheet: View {
     private func scanHeader(_ folder: URL) -> some View {
         HStack(spacing: FizzSpacing.grid) {
             FizzIcon(.md, symbol: "folder.fill")
-                .foregroundStyle(Color.secondary)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(folder.lastPathComponent)

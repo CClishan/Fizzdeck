@@ -3,6 +3,7 @@
 # Intents metadata into Contents/Resources before the bundle is signed.
 set -euo pipefail
 resources=${1:?Contents/Resources required}
+products=${2:?SwiftPM binary directory required}
 root=$(cd "$(dirname "$0")/.." && pwd)
 source_file="$root/Sources/FizzDeck/App/ProjectIntents.swift"
 work=$(mktemp -d "${TMPDIR:-/tmp}/fizz-intents.XXXXXX")
@@ -19,7 +20,11 @@ printf '%s\n' "$work/intents.swiftconstvalues" > "$work/const-list"
 # Only gather the conformances this module exposes; Xcode 26 and 27 ship
 # different default protocol-list files.
 printf '%s\n' '["AppIntent","AppEntity","EntityQuery","EntityStringQuery","AppShortcutsProvider"]' > "$work/protocols"
-"$swiftc" -frontend -typecheck -module-name FizzDeck -target "$triple" -sdk "$sdk" -swift-version 5 \
+package_name=$(basename "$root" | tr '[:upper:]' '[:lower:]')
+# Xcode-backed SwiftPM puts swiftmodules beside the binaries; the native
+# build system uses a Modules subdirectory.
+"$swiftc" -frontend -typecheck -module-name FizzDeck -package-name "$package_name" -I "$products" -I "$products/Modules" \
+  -target "$triple" -sdk "$sdk" -swift-version 5 \
   -plugin-path "$toolchain/usr/lib/swift/host/plugins" \
   -primary-file "$source_file" -filelist "$work/other-sources" \
   -const-gather-protocols-file "$work/protocols" \

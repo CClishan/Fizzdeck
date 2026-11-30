@@ -90,11 +90,15 @@ struct WeeklyTimelineCard: View {
 
     private func legend(_ kind: TimelineBlock.Kind, label: String) -> some View {
         HStack(spacing: 4) {
-            FizzIcon(.xs, symbol: kind.symbol).accessibilityHidden(true)
+            FizzIcon(.xs, symbol: kind.symbol, ink: kind.ink).accessibilityHidden(true)
             Text(label).font(FizzTypography.micro)
         }
         .foregroundStyle(.secondary)
     }
+}
+
+private extension TimelineBlock.Kind {
+    var ink: Color { self == .session ? WeeklyRecapMetric.sessions.ink : FizzTheme.violetInk }
 }
 
 private struct WeeklyActivityButton: View {
@@ -109,8 +113,7 @@ private struct WeeklyActivityButton: View {
 
         HoverPeekButton(target: .activity(block, day: day), action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                FizzIcon(.xs, symbol: block.kind.symbol)
-                    .foregroundStyle(.secondary)
+                FizzIcon(.xs, symbol: block.kind.symbol, ink: block.kind.ink)
                     .accessibilityHidden(true)
                 Text(verbatim: block.projectName)
                     .font(FizzTypography.caption(.medium))

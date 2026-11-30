@@ -6,11 +6,11 @@ APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 case "$MODE" in
   run|--build-only|--sign-local|sign-local|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify) ;;
-  *) echo "usage: [VERSION=0.9.9.2 BUILD_NUM=35] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
+  *) echo "usage: [VERSION=0.9.9.7 BUILD_NUM=40] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
 esac
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.9.2}"
-BUILD_NUM="${BUILD_NUM:-35}"
+VERSION="${VERSION:-0.9.9.7}"
+BUILD_NUM="${BUILD_NUM:-40}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${FIZZDECK_DIST_DIR:-$ROOT_DIR/dist}"
@@ -29,18 +29,15 @@ if ! swift build --package-path "$ROOT_DIR"; then
   echo "构建失败。如果提示 Xcode license，请先运行：sudo xcodebuild -license accept" >&2
   exit 1
 fi
-BUILD_BINARY="$(swift build --package-path "$ROOT_DIR" --show-bin-path)/$APP_NAME"
+BUILD_BIN_DIR="$(swift build --package-path "$ROOT_DIR" --show-bin-path)"
 
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
-cp "$BUILD_BINARY" "$APP_BINARY"
+cp "$BUILD_BIN_DIR/$APP_NAME" "$APP_BINARY"
+cp "$BUILD_BIN_DIR/fizzdeck-mcp" "$APP_MACOS/fizzdeck-mcp"
 chmod +x "$APP_BINARY"
-cp "$ROOT_DIR/Resources/FizzDeck_logo.png" "$APP_RESOURCES/FizzDeck_logo.png"
-cp "$ROOT_DIR/Resources/FizzDeck_logo_light.svg" "$APP_RESOURCES/FizzDeck_logo_light.svg"
-cp "$ROOT_DIR/Resources/FizzDeck_logo_dark.svg" "$APP_RESOURCES/FizzDeck_logo_dark.svg"
-cp "$ROOT_DIR/Resources/FizzDeck.icns" "$APP_RESOURCES/FizzDeck.icns"
-cp -R "$ROOT_DIR/Resources/Icons" "$APP_RESOURCES/Icons"
+bash "$ROOT_DIR/script/bundle_icons.sh" "$APP_RESOURCES" "$MIN_SYSTEM_VERSION"
 cp -R "$ROOT_DIR/Resources/en.lproj" "$ROOT_DIR/Resources/zh-Hans.lproj" "$APP_RESOURCES/"
-"$ROOT_DIR/script/bundle_intents.sh" "$APP_RESOURCES"
+"$ROOT_DIR/script/bundle_intents.sh" "$APP_RESOURCES" "$BUILD_BIN_DIR"
 
 cat >"$INFO_PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -56,7 +53,9 @@ cat >"$INFO_PLIST" <<PLIST
   <key>CFBundleDisplayName</key>
   <string>$APP_NAME</string>
   <key>CFBundleIconFile</key>
-  <string>FizzDeck.icns</string>
+  <string>FizzDeck</string>
+  <key>CFBundleIconName</key>
+  <string>FizzDeck</string>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundlePackageType</key>

@@ -152,7 +152,6 @@ struct LibraryTableView: View {
                         .lineLimit(1)
                     if row.project.starred {
                         FizzIcon(.xs, symbol: "star.fill")
-                            .foregroundStyle(Color.secondary)
                     }
                     if row.project.port == .running {
                         PortStatusBadge(state: .running, port: row.project.run?.port)

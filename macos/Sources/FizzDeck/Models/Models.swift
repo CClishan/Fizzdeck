@@ -35,6 +35,8 @@ struct RepoProject: Identifiable, Codable, Sendable {
     var note: String
     var port: PortState
     var gitLoadState: MetricLoadState = .ready
+    var gitChangesAvailable: Bool?
+    var gitTrackingAvailable: Bool?
     var sizeLoadState: MetricLoadState = .ready
     var sessionLoadState: MetricLoadState = .ready
 
@@ -384,6 +386,8 @@ struct GitSummary: Sendable {
     var changes: ChangeStats
     var ahead: Int
     var behind: Int
+    let changesAvailable: Bool
+    let trackingAvailable: Bool
 }
 
 struct ScanOutput: Sendable {

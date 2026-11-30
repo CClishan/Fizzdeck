@@ -30,6 +30,7 @@ struct SessionRecord: Codable, Sendable, Hashable {
     var durationMinutes: Int? = nil
     var agentTimeSeconds: Int? = nil
     var testResult: SessionTestResult? = nil
+    var transcriptPath: String? = nil
 
     init(
         tool: String,
@@ -94,11 +95,18 @@ struct SessionRecord: Codable, Sendable, Hashable {
         durationMinutes = try container.decodeIfPresent(Int.self, forKey: .durationMinutes)
         agentTimeSeconds = try container.decodeIfPresent(Int.self, forKey: .agentTimeSeconds).flatMap { $0 > 0 ? $0 : nil }
         testResult = try container.decodeIfPresent(SessionTestResult.self, forKey: .testResult)
+        transcriptPath = try container.decodeIfPresent(String.self, forKey: .transcriptPath)
     }
 
     var stableID: String { "\(tool):\(id)" }
 
     var isWorkspaceSummary: Bool { kind == .workspaceSummary }
+
+    func sourced(at path: String) -> Self {
+        var copy = self
+        copy.transcriptPath = path
+        return copy
+    }
 
     var primaryIntent: String? {
         if let first = firstUser?.trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty {
@@ -186,11 +194,11 @@ enum SessionIndex {
                abs(cached.mtime - stamp.mtime) < 0.001,
                cached.fileSize == stamp.fileSize {
                 nextCache[key] = cached
-                if let record = cached.record { records.append(record) }
+                if let record = cached.record { records.append(record.sourced(at: key)) }
                 continue
             }
             let record = parseCodex(file)
-            if let record { records.append(record) }
+            if let record { records.append(record.sourced(at: key)) }
             if let stamp {
                 nextCache[key] = SessionCacheEntry(
                     mtime: stamp.mtime, fileSize: stamp.fileSize, record: record, metricsVersion: transcriptMetricsVersion
@@ -209,11 +217,11 @@ enum SessionIndex {
                    abs(cached.mtime - stamp.mtime) < 0.001,
                    cached.fileSize == stamp.fileSize {
                     nextCache[key] = cached
-                    if let record = cached.record { records.append(record) }
+                    if let record = cached.record { records.append(record.sourced(at: key)) }
                     continue
                 }
                 let record = parseClaude(file, directoryName: directory.lastPathComponent)
-                if let record { records.append(record) }
+                if let record { records.append(record.sourced(at: key)) }
                 if let stamp {
                     nextCache[key] = SessionCacheEntry(
                         mtime: stamp.mtime, fileSize: stamp.fileSize, record: record, metricsVersion: transcriptMetricsVersion

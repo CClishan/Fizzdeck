@@ -1,5 +1,36 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.9.7 / Build 40 · Agent 上下文
+
+- [中文严格全量](output/release-v0.9.9.7/strict-test-zh.log) · [英文严格全量](output/release-v0.9.9.7/strict-test-en.log)：各 466 项通过、1 项既有交互压测跳过、0 失败。新增验证项目归属、原文与文档范围、单独授权及旧副本拒读。
+- [官方 MCP SDK](output/release-v0.9.9.7/mcp-verified.json)枚举六个工具及两个已授权项目，拒绝未授权子项目；按 22 页重组含 Unicode 的 Codex 原文，核对 Claude Code 文本和项目记忆正文。原生文件选择器只加入所选文件，未自动共享其他项目资料。两项目枚举在本机隔离样本平均约 0.85 ms。
+- [原文撤销](output/release-v0.9.9.7/raw-revoked.json)不会影响记忆；[记忆移除](output/release-v0.9.9.7/scopes-revoked.json)不会关闭摘要。已连接客户端无需重启，下一次调用即拒绝，旧副本已删除。
+
+## Agent 项目上下文 · Build 39 本地候选
+
+- [严格构建和回归](output/agent-context-20261130/swift-test-final.log)：463 项，462 通过、1 项既有桌面压测跳过、0 失败。新增验证精确根路径、同路径换目录、撤销与重授、记录上限、脱敏与项目归属、未连接对话索引仍为空。
+- 原生隔离窗口看到开关默认关闭；启用后可见 Codex 命令、Claude Desktop 配置和可复制的物理根路径。关闭开关后，[已经连接的客户端](output/agent-context-20261130/revocation-verified.json)下一次查询即收到 `not_authorized`，该授权的快照被删除。
+- [官方 MCP SDK 验收](output/agent-context-20261130/stdio-verified.json)：`2025-11-25` 握手、工具枚举和三个只读调用通过。授权项目有 127 条真实解析的测试会话，快照保留 120 条（约 33 KB）；核对时间与工具筛选、同一会话稳定引用、中英文检索、短报错、相对文件名和另一个项目被拒绝。真实回环监听返回端口已开且 App 未跟踪该进程；项目卡含 Git 改动、体检发现和版本保护基线。12 次状态调用中位数约 1.1 ms（本机隔离样本）。
+- [过期、缺失与旧协议](output/agent-context-20261130/freshness-verified.json)：在没有 App 进程的独立数据目录下用 `2024-11-05` 查询，校对过期索引、Git、体检和端口；部分体检、未连接索引和过期标记的口径独立；坏帧与超长帧后仍可继续 stdio 查询。[候选包核对](output/agent-context-20261130/candidate.json) · [隔离清理](output/agent-context-20261130/cleanup.json)。
+
+## 项目进度与会话统一 · Build 38 本地候选
+
+- 深色下，Cedar Atlas 无缓存，首块显示最新对话的最后一条消息，后两条近期记录各显示一次。点首块后右栏读到对应的 `private-alias` 会话，使用 Codex Agent 标识；Claude 和已知 GPT、DeepSeek 模型在时间线与全部会话中也使用各自标识。浅色下，Birch Grove 的本地 AI 缓存显示标题、下一步建议与重新生成入口；测试未调用 AI 提供方。
+- 项目活动验证 14/30 天切换、橙色费用与紫色提交两列、未计价菱形和逐日读数。最终包的 30 天样本，11 月 1 日的悬停提示分别为 `~$0.33` 和 `1 次提交`。全局用量统计验证四种指标色与高用量会话的品牌图标。
+- [严格编译及全量回归](output/project-progress-20261130/final-regression.log)：458 项中 457 通过、1 项既有交互压测跳过。真实回环监听确认第二个项目未执行启动命令，原监听进程仍然运行。[候选核验](output/project-progress-20261130/candidate.json) · [六个新增标识的上游和摘要](output/project-progress-20261130/agent-assets.json) · [隔离清理](output/project-progress-20261130/cleanup.json)。本机安装仍是 Build 37。
+
+## v0.9.9.4 / Build 37 深浅配色、复盘与本机换装 · 2026-11-30
+
+- 1320pt 主窗口和 720pt 设置窗口的浅暗实测：设置的原生菜单完整显示选项，切换外观即重绘色阶；对话页的四个筛选可读，工具选择把 97 条样本缩到 3 条。复盘在 7 天和 30 天周期正确重排；从 11 月 30 日的趋势点按左方向键到 11 月 29 日，读数随之更新。完整热力图切到 12 个月，点击圆点进入带提交日期筛选的项目库。
+- [严格构建和全量测试](output/local-v0.9.9.4/strict-test.log)：455 通过、1 项既有交互压测跳过、0 失败。[隔离清理](output/local-v0.9.9.4/preview-cleanup.json)确认旧预览进程和临时包均已移除。
+- [本机 DMG](output/local-v0.9.9.4/install/FizzDeck-0.9.9.4-arm64.dmg)为 8,850,070 字节、arm64、ad-hoc 签名；[只读验包](output/local-v0.9.9.4/install/verified-package.json)核对 DMG 校验和、包内资源、签名完整性和版本。[换装记录](output/local-v0.9.9.4/install/installed.json)确认新主窗口和可执行文件，[数据对照](output/local-v0.9.9.4/install/state-preservation.json)确认两份持久化文件与外观偏好未改，[Build 36 回退包](output/local-v0.9.9.4/install/FizzDeck-0.9.9.3-build36-rollback.zip)已备份并校验。
+
+## v0.9.9.3 / Build 36 品牌与设置 · 2026-11-30
+
+- [浅色设置实窗](output/branding-v0.9.9.3/settings-light/general-window.png) · [深色设置](output/branding-v0.9.9.3/settings-dark/general.png) · [深色关于](output/branding-v0.9.9.3/settings-dark/about.png)。浅色四页、深色通用和关于通过原生窗口验收，并确认 26 枚 SVG 在 SwiftPM 内均可解码。[简中全量](output/branding-v0.9.9.3/standard-zh.log)和[英文全量](output/branding-v0.9.9.3/standard-en.log)各 454 项通过、1 项既有压测跳过、0 失败。
+- [1440px 中文 Landing](output/branding-v0.9.9.3/landing-zh-1440.png) · [390px 英文 Landing](output/branding-v0.9.9.3/landing-en-390.png) · [本地官网导出校验](output/branding-v0.9.9.3/site-export.json)。已核对首屏、滚动导航、页脚及深浅 favicon，无溢出或页面错误。
+- [应用系统图标](output/branding-v0.9.9.3/installed-icon.png)来自已安装 App。[包内资源及签名核验](output/branding-v0.9.9.3/install/verified-package.json) · [本机换装](output/branding-v0.9.9.3/install/installed.json) · [Build 35 回退包](output/branding-v0.9.9.3/install/FizzDeck-0.9.9.2-build35-rollback.zip)。
+
 ## v0.9.9.2 / Build 35 深炭灰与本机换装 · 2026-11-30
 
 - [1320pt 深色原生窗口](output/local-v0.9.9.2/1320-native/doctor-window.png)实测页底 RGB `(27, 27, 27)`、卡片 RGB `(37, 37, 37)`。同一行的两张卡宽度一致。[像素核对](output/local-v0.9.9.2/render-verification.json)

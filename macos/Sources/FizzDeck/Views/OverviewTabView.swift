@@ -222,8 +222,7 @@ struct OverviewTabView: View {
             VStack(spacing: 0) {
                 ForEach(activityEntries) { entry in
                     HStack(alignment: .top, spacing: 10) {
-                        FizzIcon(.sm, symbol: entry.symbol)
-                            .foregroundStyle(entry.tint)
+                        FizzIcon(.sm, symbol: entry.symbol, ink: entry.tint == .secondary ? nil : entry.tint)
                             .frame(width: 16, height: 18)
 
                         VStack(alignment: .leading, spacing: 2) {
@@ -433,7 +432,7 @@ struct OverviewTabView: View {
             Button {
                 saveNote()
             } label: {
-                Label(FizzL10n.text("保存", "Save"), systemImage: "checkmark")
+                Label(FizzL10n.text("保存", "Save"), fizzSymbol: "checkmark")
             }
             .buttonStyle(.glass)
             .controlSize(.small)
@@ -478,8 +477,7 @@ private struct WorkbenchMetricCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                FizzIcon(.md, symbol: symbol)
-                    .foregroundStyle(tint)
+                FizzIcon(.md, symbol: symbol, ink: tint == .secondary ? nil : tint)
                 Text(title)
                     .font(FizzTypography.caption(.medium))
                     .foregroundStyle(.secondary)
@@ -603,7 +601,6 @@ private struct ArtworkThumbnail: View {
                             Rectangle().fill(.ultraThinMaterial)
                             VStack(spacing: 4) {
                                 FizzIcon(.md, symbol: "photo.badge.plus")
-                                    .foregroundStyle(Color.secondary)
                                 Text(FizzL10n.text("松开以替换封面", "Drop to replace the cover"))
                                     .font(FizzTypography.caption(.semibold))
                                     .foregroundStyle(.primary)
@@ -634,7 +631,7 @@ private struct ArtworkThumbnail: View {
                 Button {
                     onPickImage()
                 } label: {
-                    Label(FizzL10n.text("替换", "Replace"), systemImage: "photo.badge.plus")
+                    Label(FizzL10n.text("替换", "Replace"), fizzSymbol: "photo.badge.plus")
                         .font(FizzTypography.micro(.semibold))
                 }
                 .buttonStyle(.glass)

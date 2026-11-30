@@ -213,9 +213,9 @@ private struct CommitHeatmapContent: View {
 
         return HStack(alignment: .top, spacing: layout.spacing) {
             ForEach(columns.indices, id: \.self) { colIndex in
-                FizzRasterHeatColumn(spacing: layout.spacing) { inkOffset in
+                VStack(spacing: layout.spacing) {
                     ForEach(columns[colIndex]) { cell in
-                        dayView(cell: cell, size: layout.dotSize, column: colIndex, inkOffset: inkOffset)
+                        dayView(cell: cell, size: layout.dotSize, column: colIndex)
                     }
                 }
             }
@@ -225,21 +225,21 @@ private struct CommitHeatmapContent: View {
     }
 
     @ViewBuilder
-    private func dayView(cell: HeatmapDayCell, size: CGFloat, column: Int, inkOffset: CGFloat) -> some View {
+    private func dayView(cell: HeatmapDayCell, size: CGFloat, column: Int) -> some View {
         if cell.isFuture {
             Color.clear
                 .frame(width: size, height: size)
                 .accessibilityHidden(true)
         } else {
-            let ink = FizzRasterHeatCell(level: cell.level)
-                .fill(dotColor(level: cell.level))
+            let dot = FizzHeatmapDot(level: cell.level)
+            let ink = dot
+                .fill(FizzHeatmapDot.ink(level: cell.level, tint: FizzTheme.violetInk))
                 .frame(width: size, height: size)
                 .overlay {
                     if hoveredCell?.id == cell.id {
-                        Rectangle().strokeBorder(Color.primary.opacity(0.65), lineWidth: 0.75)
+                        dot.stroke(FizzTheme.controlInk, lineWidth: 0.75).allowsHitTesting(false)
                     }
                 }
-                .offset(y: inkOffset)
                 .contentShape(Rectangle())
             Group {
                 if cell.count > 0 {
@@ -265,16 +265,6 @@ private struct CommitHeatmapContent: View {
         }
     }
 
-    private func dotColor(level: Int) -> Color {
-        if onExpand != nil || level == 0 { return FizzRasterHeatCell.neutralInk(level: level) }
-        return switch level {
-        case 1: FizzTheme.accent.opacity(0.48)
-        case 2: FizzTheme.accent.opacity(0.65)
-        case 3: FizzTheme.accent.opacity(0.82)
-        default: FizzTheme.accent
-        }
-    }
-
     private func footer(summary: HeatmapSummary) -> some View {
         HStack(spacing: 8) {
             if let hoveredCell {
@@ -295,8 +285,8 @@ private struct CommitHeatmapContent: View {
 
             HStack(spacing: 3) {
                 ForEach(0...4, id: \.self) { level in
-                    FizzRasterHeatCell(level: level)
-                        .fill(dotColor(level: level))
+                    FizzHeatmapDot(level: level)
+                        .fill(FizzHeatmapDot.ink(level: level, tint: FizzTheme.violetInk))
                         .frame(width: 9, height: 9)
                 }
             }

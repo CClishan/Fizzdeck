@@ -159,12 +159,11 @@ struct ProjectBadgeIcon: View {
         if let text = kind.badgeText {
             Text(text)
                 .font(FizzTypography.font(size * (framed ? 0.42 : 0.56), weight: .bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ProjectAccentColor.color(for: project.path))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         } else if let symbol = kind.symbol {
-            FizzIcon(symbolSize, symbol: symbol)
-                .foregroundStyle(.secondary)
+            FizzIcon(symbolSize, symbol: symbol, ink: ProjectAccentColor.color(for: project.path))
         }
     }
 

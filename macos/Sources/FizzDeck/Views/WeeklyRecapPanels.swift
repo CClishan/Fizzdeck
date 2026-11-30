@@ -5,66 +5,78 @@ struct WeeklyRecapRhythmPanel: View {
 
     var body: some View {
         Panel(title: FizzL10n.text("活跃节奏", "Activity"), symbol: "calendar", fillHeight: true) {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                HStack(alignment: .center, spacing: FizzSpacing.panel) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let first = analysis.heatmap.first, let last = analysis.heatmap.last {
-                            Text(verbatim: "\(Format.monthDay(first.date))–\(Format.monthDay(last.date))")
-                                .font(FizzTypography.caption).foregroundStyle(.secondary)
-                        }
-                        heatmap
-                    }
-                    VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                        number(FizzL10n.text("活跃天数", "Active days"), value: analysis.activeDays)
-                        number(FizzL10n.text("连续活跃", "Current streak"), value: analysis.streak)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: FizzSpacing.grid) {
+                    calendarSummary.fixedSize(horizontal: true, vertical: false)
+                    facts.frame(minWidth: 156, maxWidth: .infinity)
                 }
-                Divider().opacity(0.35)
-                VStack(spacing: 5) {
-                    fact(FizzL10n.text("最忙的一天", "Busiest day"), analysis.busiestDay.map {
-                        let date = Format.monthDay($0.date)
-                        return FizzL10n.text("\(date) · \($0.sessions) 次", "\(date) · \(SessionSummaryText.englishCount($0.sessions, "session"))")
-                    } ?? "—")
-                    fact(FizzL10n.text("最长一次对话", "Longest session"), WeeklyRecapMetric.agentTime.label(analysis.longestSession?.record.agentTimeSeconds.map(Double.init)))
-                    fact(FizzL10n.text("平均单次时长", "Average session time"), WeeklyRecapMetric.agentTime.label(analysis.totals.averageSeconds))
-                    fact(FizzL10n.text("平均单次花费", "Average session cost"), WeeklyRecapMetric.cost.label(analysis.totals.averageCost))
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                    calendarSummary
+                    FizzSectionDivider()
+                    facts
                 }
             }
         }
     }
 
+    private var calendarSummary: some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            if let first = analysis.heatmap.first, let last = analysis.heatmap.last {
+                Text(verbatim: "\(Format.monthDay(first.date))–\(Format.monthDay(last.date))")
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
+            heatmap
+            HStack(alignment: .top, spacing: FizzSpacing.card) {
+                number(FizzL10n.text("活跃天数", "Active days"), value: analysis.activeDays)
+                number(FizzL10n.text("连续活跃", "Current streak"), value: analysis.streak)
+            }
+        }
+    }
+
+    private var facts: some View {
+        VStack(spacing: 7) {
+            fact(FizzL10n.text("最忙的一天", "Busiest day"), analysis.busiestDay.map {
+                let date = Format.monthDay($0.date)
+                return FizzL10n.text("\(date) · \($0.sessions) 次", "\(date) · \(SessionSummaryText.englishCount($0.sessions, "session"))")
+            } ?? "—")
+            fact(FizzL10n.text("最长一次对话", "Longest session"), WeeklyRecapMetric.agentTime.label(analysis.longestSession?.record.agentTimeSeconds.map(Double.init)))
+            fact(FizzL10n.text("平均单次时长", "Average session time"), WeeklyRecapMetric.agentTime.label(analysis.totals.averageSeconds))
+            fact(FizzL10n.text("平均单次花费", "Average session cost"), WeeklyRecapMetric.cost.label(analysis.totals.averageCost))
+        }
+        .padding(.leading, FizzSpacing.row)
+    }
+
     private var heatmap: some View {
         let cells = analysis.heatmap
-        let blanks = analysis.heatmapLeadingBlanks
-        let columns = (cells.count + blanks + 6) / 7
+        let blanks = cells.count > 7 ? analysis.heatmapLeadingBlanks : 0
+        let weeks = (cells.count + blanks + 6) / 7
         let peak = max(1, cells.map(\.sessions).max() ?? 0)
         var calendar = Calendar.current
         calendar.locale = FizzL10n.locale
-        let weekdays = calendar.shortWeekdaySymbols
+        let weekdays = calendar.veryShortStandaloneWeekdaySymbols
         let first = cells.first.map { (calendar.component(.weekday, from: $0.date) - 1 - blanks + 7) % 7 } ?? 0
         let cellSize: CGFloat = 14
-        return HStack(alignment: .top, spacing: 4) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(0..<7) { row in
-                    Text(row.isMultiple(of: 2) ? weekdays[(first + row) % 7] : "")
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                ForEach(0..<7) { day in
+                    Text(weekdays[(first + day) % 7])
                         .font(FizzTypography.micro(.medium)).foregroundStyle(.secondary)
-                        .frame(height: cellSize)
+                        .frame(width: cellSize, height: cellSize)
                 }
             }
             .accessibilityHidden(true)
-            ForEach(0..<columns, id: \.self) { column in
-                FizzRasterHeatColumn(spacing: 4) { inkOffset in
-                    ForEach(0..<7) { row in
-                        let index = column * 7 + row - blanks
+            ForEach(0..<weeks, id: \.self) { week in
+                HStack(spacing: 4) {
+                    ForEach(0..<7) { day in
+                        let index = week * 7 + day - blanks
                         if cells.indices.contains(index) {
                             let cell = cells[index]
-                            let level = FizzRasterHeatCell.level(count: cell.sessions, peak: peak)
+                            let level = FizzHeatmapDot.level(count: cell.sessions, peak: peak)
                             let date = cell.date.formatted(.dateTime.year().month().day().locale(FizzL10n.locale))
                             let text = FizzL10n.text("\(date) · \(cell.sessions) 次对话", "\(date) · \(SessionSummaryText.englishCount(cell.sessions, "session"))")
-                            FizzRasterHeatCell(level: level)
-                                .fill(FizzRasterHeatCell.neutralInk(level: level))
+                            FizzHeatmapDot(level: level)
+                                .fill(FizzHeatmapDot.ink(level: level, tint: FizzTheme.blueInk))
                                 .frame(width: cellSize, height: cellSize)
-                                .offset(y: inkOffset)
                                 .contentShape(Rectangle())
                                 .help(text)
                                 .accessibilityElement(children: .ignore)
@@ -93,10 +105,10 @@ struct WeeklyRecapRhythmPanel: View {
     }
 
     private func fact(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary)
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: FizzSpacing.row)
-            Text(value)
+            Text(value).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
         }
         .font(FizzTypography.caption)
         .accessibilityElement(children: .combine)
@@ -120,7 +132,7 @@ struct WeeklyRecapHoursPanel: View {
                         let count = counts[hour]
                         let label = FizzL10n.text("\(hourLabel(hour)) · \(count) 次对话", "\(hourLabel(hour)) · \(SessionSummaryText.englishCount(count, "session"))")
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.primary.opacity(count == 0 ? 0.15 : (count == peak ? 0.9 : 0.5)))
+                            .fill(count == 0 ? FizzTheme.hairline : FizzTheme.blueInk.opacity(count == peak ? 1 : 0.54))
                             .frame(height: max(2, CGFloat(count) * 112 / CGFloat(peak)))
                             .frame(maxWidth: .infinity).frame(height: 112, alignment: .bottom)
                             .contentShape(Rectangle()).help(label)

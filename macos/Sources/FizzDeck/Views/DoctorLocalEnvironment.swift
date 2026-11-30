@@ -142,17 +142,18 @@ private struct DoctorToolchainPanel: View {
         Panel(title: FizzL10n.text("开发工具链", "Developer tools"), symbol: "terminal") {
             if let report {
                 toolGroup(FizzL10n.text("环境", "Environment")) {
-                    tool("Git", detail: report.gitInstalled ? FizzL10n.text("可用", "Ready") : nil, image: RuntimeToolMark.image("git"))
-                    tool("Node.js", detail: report.nodeVersion, image: RuntimeToolMark.image("nodedotjs"))
-                    tool("Python", detail: report.pythonVersion, image: RuntimeToolMark.image("python"))
+                    tool("Git", detail: report.gitInstalled ? FizzL10n.text("可用", "Ready") : nil, image: RuntimeToolMark.image("git"), ink: FizzTheme.amberInk)
+                    tool("Node.js", detail: report.nodeVersion, image: RuntimeToolMark.image("nodedotjs"), ink: FizzTheme.greenInk)
+                    tool("Python", detail: report.pythonVersion, image: RuntimeToolMark.image("python"), ink: FizzTheme.blueInk)
                 }
                 if !report.cliTools.isEmpty {
                     FizzSectionDivider()
                     toolGroup("Agent") {
                         ForEach(report.cliTools) { toolInfo in
-                            let mark = agentMark(toolInfo.id)
+                            let mark = ConversationModelMark(model: nil, tool: DetectedTool(rawValue: toolInfo.id))
                             tool(toolInfo.title, detail: toolInfo.available ? FizzL10n.text("可用", "Ready") : nil,
-                                 image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true)
+                                 image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true,
+                                 ink: mark?.templateInk ?? FizzTheme.violetInk)
                                 .help(toolInfo.detail)
                         }
                     }
@@ -173,26 +174,17 @@ private struct DoctorToolchainPanel: View {
         }
     }
 
-    private func agentMark(_ id: String) -> ConversationModelMark? {
-        switch id {
-        case "claude": .claude
-        case "codex": .openAI
-        case "gemini": .gemini
-        default: nil
-        }
-    }
-
-    private func tool(_ name: String, detail: String?, image: NSImage?, template: Bool = true) -> some View {
+    private func tool(_ name: String, detail: String?, image: NSImage?, template: Bool = true, ink: Color) -> some View {
         let unavailable = FizzL10n.text("未检测到", "Not found")
         return HStack(spacing: 5) {
             Group {
                 if let image {
                     Image(nsImage: image).resizable().renderingMode(template ? .template : .original).scaledToFit()
                 } else {
-                    FizzIcon(.sm, symbol: "terminal")
+                    FizzIcon(.sm, symbol: "terminal", ink: ink)
                 }
             }
-            .frame(width: 13, height: 13).foregroundStyle(FizzTheme.secondaryInk)
+            .frame(width: 13, height: 13).foregroundStyle(ink)
             .opacity(detail == nil ? 0.55 : 1).accessibilityHidden(true)
             Text(verbatim: name).font(FizzTypography.caption(.semibold))
             Text(verbatim: detail ?? unavailable).font(FizzTypography.caption).foregroundStyle(.secondary)

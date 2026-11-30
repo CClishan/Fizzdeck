@@ -115,7 +115,7 @@ struct FirstRunScanView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             if let saveError {
-                Label(saveError, systemImage: "exclamationmark.circle")
+                Label(saveError, fizzSymbol: "exclamationmark.circle")
                     .font(FizzTypography.caption)
                     .padding(.horizontal, FizzSpacing.page)
                     .padding(.bottom, FizzSpacing.row)
@@ -273,9 +273,9 @@ struct FirstRunScanView: View {
                 .padding(FizzSpacing.card).fizzCard(radius: FizzRadius.card)
 
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                    LocalSessionsPermissionRow()
+                    LocalSessionsPermissionRow(showsIcon: true)
                     Divider()
-                    ProjectNotificationPermissionRow()
+                    ProjectNotificationPermissionRow(showsIcon: true)
                 }
                 .padding(FizzSpacing.card).fizzCard(radius: FizzRadius.card)
 

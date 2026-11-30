@@ -170,6 +170,8 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             let stroke = FizzTheme.stroke.resolve(in: environment)
             XCTAssertLessThan(stroke.opacity, 0.15)
             XCTAssertEqual(stroke.linearRed, scheme == .dark ? 1 : 0, accuracy: 0.0001)
+            let divider = FizzTheme.hairline.resolve(in: environment)
+            XCTAssertLessThan(divider.opacity, stroke.opacity)
             let button = luminance(FizzTheme.primaryButtonTint.resolve(in: environment))
             let label = luminance(FizzTheme.primaryButtonInk.resolve(in: environment))
             XCTAssertGreaterThanOrEqual((label + 0.05) / (button + 0.05), 4.5)
@@ -183,6 +185,27 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         }
     }
 
+    @MainActor func testNavigationAndStatusSymbolsStayDistinctAndReadableInBothAppearances() {
+        let symbols = ["house", "bubble.left.and.bubble.right", "stethoscope", "calendar", "gearshape", "exclamationmark.circle"]
+        let colors = symbols.map(FizzIcon.color(for:))
+        var appearances: [[Color.Resolved]] = []
+        for scheme: ColorScheme in [.light, .dark] {
+            var environment = EnvironmentValues()
+            environment.colorScheme = scheme
+            let resolved = colors.map { $0.resolve(in: environment) }
+            appearances.append(resolved)
+            XCTAssertEqual(Set(resolved).count, symbols.count)
+            for fill in [FizzTheme.sidebar, FizzTheme.cardFill, FizzTheme.elevatedFill] {
+                let background = luminance(fill.resolve(in: environment))
+                for color in resolved {
+                    let foreground = luminance(color)
+                    XCTAssertGreaterThanOrEqual((max(background, foreground) + 0.05) / (min(background, foreground) + 0.05), 3)
+                }
+            }
+        }
+        XCTAssertTrue(zip(appearances[0], appearances[1]).allSatisfy { $0 != $1 })
+    }
+
     func testNativeSourceUsesNamedColorTokens() throws {
         let colorNames = "red|orange|yellow|green|mint|teal|cyan|blue|indigo|purple|pink|brown|magenta"
         try assertNoSourceModifiers(#"\.\s*(?i:(?:system)?(?:"# + colorNames + #")|accentColor)\b"#,
@@ -191,13 +214,12 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Support/TagColor+UI.swift": #"\bcase\s+\.(?:red|green|blue)\s*:"#,
         ])
         let rawColor = #"(?i)\b0x[0-9a-f]{6,8}\b|#colorLiteral\b|\b(?:Color|NSColor)\s*\(\s*(?:(?:\.\w+\s*,\s*)?(?:red|srgbRed|deviceRed|calibratedRed|displayP3Red|hue|hex|white)\s*:|\")"#
-        let surfaces = "statusDanger|statusWarning|statusSuccess|page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|primaryButtonInk"
+        let surfaces = "statusDanger|statusWarning|statusSuccess|page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|primaryButtonTint|primaryButtonInk|slateInk|blueInk|greenInk|amberInk|violetInk"
         let projects = "mauve|slate|sage|olive|ochre|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #")\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
         let accent = #"\baccent(?:Light|Dark)\s*=\s*fizzHexColor\(0x[\dA-F]{6}\)"#
-        let buttonTint = #"\bprimaryButtonTint\s*=\s*fizzAdaptiveColor\(light: accentLight, dark: fizzHexColor\(0x[\dA-F]{6}\)\)"#
         let converter = #"\bNSColor\(\s*srgbRed:\s*CGFloat\(\(hex >> 16\)"#
-        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, accent, buttonTint, converter].joined(separator: "|")])
+        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, accent, converter].joined(separator: "|")])
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
     }
 
@@ -206,7 +228,6 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Views/FirstRunScanView.swift": #"\.stroke\(FizzTheme\.accent, style: StrokeStyle\(lineWidth: 2, lineCap: \.round\)\)"#,
             "Views/DiscoveryMapView.swift": #"\bfocused\s*\?\s*FizzTheme\.accent\b"#,
             "Views/OverviewTabView.swift": #"\bisDropTargeted \? FizzTheme\.accent : FizzTheme\.stroke\b"#,
-            "Views/CommitHeatmapCard.swift": #"\b(?:case [123]|default): FizzTheme\.accent(?:\.opacity\(0\.(?:48|65|82)\))?(?=\s|$)"#,
         ])
     }
 

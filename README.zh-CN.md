@@ -12,7 +12,7 @@ FizzDeck 在一个原生窗口里展示本地项目、AI 对话和运行检查�
 
 [English](README.md)
 
-**[v0.9.9（Build 33）](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9)。** 对话页可查看本地用量与右侧会话详情；首次发现展示本机与所选目录的关系。修复深色模式字色，工作台提交热力图独立成卡。[发行说明](docs/releases/v0.9.9.md)。
+**[v0.9.9.7（Build 40）](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.7)。** Agent 可只读查询已授权项目、脱敏会话摘要和项目状态。Codex、Claude Code 的会话原文，以及你选中的项目文档，均由你单独开启或添加。[MCP 接入](docs/AGENT_CONTEXT_MCP.md) · [发行说明](docs/releases/v0.9.9.7.md)。
 
 系统「快捷指令」要求构建使用带 Apple Team ID 的签名。默认 ad-hoc 签名的 DMG 没有 Team ID。在 FizzDeck 内仍可打开项目、复制接力卡和查看体检。详见[签名与验收](docs/SYSTEM_INTEGRATION.md)。
 
@@ -105,10 +105,10 @@ sudo xcodebuild -license accept
 ./macos/script/build_and_run.sh --verify
 ```
 
-默认版本为 `0.9.9.2`、Build `35`，也可以在构建时覆盖：
+默认版本为 `0.9.9.7`、Build `40`，也可以在构建时覆盖：
 
 ```sh
-VERSION=0.9.9.2 BUILD_NUM=35 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.7 BUILD_NUM=40 ./macos/script/build_and_run.sh --build-only
 ```
 
 产物在 `macos/dist/FizzDeck.app`。用 Xcode 调试时直接打开 `macos/Package.swift`。
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-默认输出 `macos/dist/FizzDeck-0.9.9.2-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.2-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
+默认输出 `macos/dist/FizzDeck-0.9.9.7-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.7-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
 
 ### 本地网页版
 

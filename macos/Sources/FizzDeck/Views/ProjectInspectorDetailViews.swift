@@ -669,7 +669,7 @@ struct ProjectSessionInspector: View {
         let usage = session.usage
         let cost = session.conversationCost
         if (usage?.totalTokens ?? 0) > 0 || cost != nil {
-            ProjectInspectorCard(title: FizzL10n.text("用量", "Usage"), symbol: "chart.bar") {
+            ProjectInspectorCard(title: FizzL10n.text("用量", "Usage"), symbol: (usage?.totalTokens ?? 0) > 0 ? "number" : "creditcard") {
                 if let usage, usage.totalTokens > 0 {
                     tokenFact(FizzL10n.text("总 Tokens", "Total tokens"), usage.totalTokens)
                     if usage.inputTokens > 0 { tokenFact(FizzL10n.text("输入", "Input"), usage.inputTokens) }

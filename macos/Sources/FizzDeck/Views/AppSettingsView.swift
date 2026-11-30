@@ -12,7 +12,7 @@ struct AppSettingsView: View {
         VStack(spacing: 0) {
             settingsBody
 
-            Divider()
+            FizzSectionDivider()
             FizzSheetFooter {
                 FizzActionButton(title: FizzL10n.text("完成", "Done"), prominence: .primary, keyboardNavigation: true) { dismissWindow() }
             }
@@ -45,7 +45,7 @@ struct AppSettingsView: View {
             .frame(width: 170)
             .background(FizzTheme.sidebar)
 
-            Divider()
+            FizzSectionDivider(axis: .vertical)
 
             Group {
                 switch page {
@@ -102,7 +102,7 @@ private struct SettingsNavigationRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: FizzSpacing.row) {
-                FizzIcon(.md, symbol: page.symbol)
+                FizzIcon(.md, symbol: page.symbol, navigation: true)
                     .frame(width: 17)
 
                 Text(page.title)
@@ -132,6 +132,7 @@ private struct SettingsNavigationRow: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
         .onHover { hovering = $0 }
         .fizzKeyboardAction(action: action)
+        .fizzQuietFocus()
     }
 }
 
@@ -147,61 +148,29 @@ private struct GeneralSettingsPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: FizzSpacing.section) {
                 SettingsCard {
-                    SettingsPickerRow(symbol: "globe", title: FizzL10n.text("界面语言", "Interface language")) {
-                        Picker(FizzL10n.text("界面语言", "Interface language"), selection: $language) {
-                            ForEach(FizzLanguage.allCases) { choice in
-                                Text(verbatim: choice.title).tag(choice)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.small)
-                        .fixedSize()
+                    SettingsPickerRow(title: FizzL10n.text("界面语言", "Interface language"),
+                                      selection: $language, choices: FizzLanguage.allCases, name: \.title)
                         .onChange(of: language) { _, choice in FizzL10n.use(choice) }
-                    }
 
-                    Divider().padding(.leading, 34)
+                    FizzSectionDivider()
 
                     SettingsPickerRow(
-                        symbol: "circle.lefthalf.filled",
                         title: FizzL10n.text("外观", "Appearance"),
-                        detail: FizzL10n.text("跟随系统，或固定浅色 / 低饱和炭黑暗色。", "Match your Mac or choose Light or Dark.")
-                    ) {
-                        Picker("", selection: appearanceBinding) {
-                            ForEach(AppAppearance.allCases) { item in
-                                Text(item.title).tag(item)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
+                        detail: FizzL10n.text("跟随系统，或固定浅色 / 低饱和炭黑暗色。", "Match your Mac or choose Light or Dark."),
+                        selection: appearanceBinding, choices: AppAppearance.allCases, name: \.title
+                    )
 
-                    Divider()
-                        .padding(.leading, 34)
+                    FizzSectionDivider()
 
                     SettingsPickerRow(
-                        symbol: "text.bubble",
                         title: FizzL10n.text("界面术语", "Terminology"),
-                        detail: FizzL10n.text("默认使用人话描述版本与运行状态，悬停可看对应专业术语；熟悉 Git 可切换专业模式。", "Use plain language or Git terms. Hover over a label to see its Git equivalent.")
-                    ) {
-                        Picker("", selection: $copyMode) {
-                            ForEach(CopyMode.allCases) { mode in
-                                Text(mode.title).tag(mode)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
+                        detail: FizzL10n.text("默认使用人话描述版本与运行状态，悬停可看对应专业术语；熟悉 Git 可切换专业模式。", "Use plain language or Git terms. Hover over a label to see its Git equivalent."),
+                        selection: $copyMode, choices: CopyMode.allCases, name: \.title
+                    )
                 }
 
                 SettingsCard {
                     HStack(spacing: FizzSpacing.grid) {
-                        SettingsIcon(symbol: "power")
-
                         VStack(alignment: .leading, spacing: 3) {
                             Text(FizzL10n.text("登录时启动", "Open at login"))
                                 .font(FizzTypography.body(.medium))
@@ -234,14 +203,12 @@ private struct GeneralSettingsPage: View {
 
                 SettingsCard {
                     LocalSessionsPermissionRow()
-                    Divider().padding(.leading, 34)
+                    FizzSectionDivider()
                     ProjectNotificationPermissionRow()
 
-                    Divider()
-                        .padding(.leading, 34)
+                    FizzSectionDivider()
 
                     SettingsPermissionRow(
-                        symbol: "lock.shield",
                         title: FizzL10n.text("完整磁盘访问", "Full Disk Access"),
                         detail: FizzL10n.text("用于扫描受保护目录中的项目。", "Scan projects in protected folders."),
                         status: fullDiskAccessStatus,
@@ -339,26 +306,14 @@ private struct SessionsSettingsPage: View {
             VStack(alignment: .leading, spacing: FizzSpacing.section) {
                 SettingsCard {
                     SettingsPickerRow(
-                        symbol: "terminal",
                         title: FizzL10n.text("默认终端", "Default terminal"),
-                        detail: FizzL10n.text("打开项目目录和继续会话时使用，只显示已安装项。", "Open project folders and resume sessions in an installed terminal.")
-                    ) {
-                        Picker("", selection: terminalBinding) {
-                            ForEach(availableTerminals) { terminal in
-                                Text(terminal.title).tag(terminal)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
+                        detail: FizzL10n.text("打开项目目录和继续会话时使用，只显示已安装项。", "Open project folders and resume sessions in an installed terminal."),
+                        selection: terminalBinding, choices: availableTerminals, name: \.title
+                    )
 
-                    Divider()
-                        .padding(.leading, 34)
+                    FizzSectionDivider()
 
                     SettingsPermissionRow(
-                        symbol: "hand.raised",
                         title: FizzL10n.text("自动化权限", "Automation"),
                         detail: automationDetail,
                         status: automationStatusText,
@@ -371,20 +326,10 @@ private struct SessionsSettingsPage: View {
 
                 SettingsCard {
                     SettingsPickerRow(
-                        symbol: "arrow.uturn.backward",
                         title: FizzL10n.text("Codex 默认继续方式", "Resume Codex in"),
-                        detail: FizzL10n.text("自动会优先 CLI；也可固定使用 CLI 或 Codex Desktop。", "Automatic tries the CLI first. You can also choose Codex Desktop.")
-                    ) {
-                        Picker("", selection: codexTargetBinding) {
-                            ForEach(ResumeTarget.allCases) { target in
-                                Text(target.title).tag(target)
-                            }
-                        }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .controlSize(.small)
-                        .fixedSize()
-                    }
+                        detail: FizzL10n.text("自动会优先 CLI；也可固定使用 CLI 或 Codex Desktop。", "Automatic tries the CLI first. You can also choose Codex Desktop."),
+                        selection: codexTargetBinding, choices: ResumeTarget.allCases, name: \.title
+                    )
                 }
 
                 Spacer(minLength: 0)
@@ -481,8 +426,6 @@ private struct AboutSettingsPage: View {
                 SettingsCard {
                     VStack(alignment: .leading, spacing: FizzSpacing.row) {
                         HStack(spacing: FizzSpacing.grid) {
-                            SettingsIcon(symbol: "arrow.triangle.2.circlepath")
-
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(FizzL10n.text("检查更新", "Software Update"))
                                     .font(FizzTypography.body(.medium))
@@ -520,27 +463,22 @@ private struct AboutSettingsPage: View {
 
                 SettingsCard {
                     AboutLinkRow(
-                        symbol: "house",
                         title: FizzL10n.text("主页", "Website"),
                         value: "koroo.top/fizzdeck",
                         url: URL(string: "https://koroo.top/fizzdeck")!
                     )
 
-                    Divider()
-                        .padding(.leading, 34)
+                    FizzSectionDivider()
 
                     AboutLinkRow(
-                        symbol: "at",
                         title: FizzL10n.text("关注 @koroo", "Follow @koroo"),
                         value: "koroo.top",
                         url: URL(string: "https://koroo.top")!
                     )
 
-                    Divider()
-                        .padding(.leading, 34)
+                    FizzSectionDivider()
 
                     AboutLinkRow(
-                        symbol: "chevron.left.forwardslash.chevron.right",
                         title: "GitHub",
                         value: "CClishan/Fizzdeck",
                         url: URL(string: "https://github.com/CClishan/Fizzdeck")!
@@ -664,18 +602,8 @@ private struct SettingsCard<Content: View>: View {
     }
 }
 
-private struct SettingsIcon: View {
-    let symbol: String
-
-    var body: some View {
-        FizzIcon(.md, symbol: symbol)
-            .foregroundStyle(.secondary)
-            .frame(width: 22, height: 22)
-    }
-}
-
 private struct SettingsPermissionRow: View {
-    let symbol: String
+    var symbol: String? = nil
     let title: String
     let detail: String
     let status: String
@@ -685,8 +613,10 @@ private struct SettingsPermissionRow: View {
 
     var body: some View {
         HStack(spacing: FizzSpacing.grid) {
-            SettingsIcon(symbol: symbol)
-
+            if let symbol {
+                FizzIcon(.md, symbol: symbol)
+                    .frame(width: 22, height: 22).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(FizzTypography.body(.medium))
@@ -709,11 +639,12 @@ private struct SettingsPermissionRow: View {
 }
 
 struct LocalSessionsPermissionRow: View {
+    var showsIcon = false
     @Environment(RepositoryStore.self) private var store
 
     var body: some View {
         SettingsPermissionRow(
-            symbol: "bubble.left.and.bubble.right",
+            symbol: showsIcon ? "bubble.left.and.bubble.right" : nil,
             title: FizzL10n.text("关联本机 AI 对话", "Link local AI conversations"),
             detail: FizzL10n.text("读取本机工具记录，找回项目最近的对话。", "Read local tool records to find your projects’ recent conversations."),
             status: store.localSessionsLinked ? FizzL10n.text("已关联", "Linked") : "",
@@ -725,6 +656,7 @@ struct LocalSessionsPermissionRow: View {
 }
 
 struct ProjectNotificationPermissionRow: View {
+    var showsIcon = false
     @State private var permission: NotificationPermission = .unknown
     @State private var requesting = false
 
@@ -746,7 +678,7 @@ struct ProjectNotificationPermissionRow: View {
 
     var body: some View {
         SettingsPermissionRow(
-            symbol: "bell", title: FizzL10n.text("项目通知", "Project notifications"),
+            symbol: showsIcon ? "bell" : nil, title: FizzL10n.text("项目通知", "Project notifications"),
             detail: FizzL10n.text("测试失败等项目动态可显示为系统通知。", "Show system notifications for events such as failed tests."),
             status: status, statusColor: permission == .allowed ? FizzTheme.statusSuccess : FizzTheme.statusWarning,
             actionTitle: actionTitle
@@ -774,28 +706,15 @@ struct ProjectNotificationPermissionRow: View {
     }
 }
 
-private struct SettingsPickerRow<Content: View>: View {
-    let symbol: String
+private struct SettingsPickerRow<Choice: Hashable>: View {
     let title: String
-    let detail: String
-    @ViewBuilder let picker: Content
-
-    init(
-        symbol: String,
-        title: String,
-        detail: String = "",
-        @ViewBuilder picker: () -> Content
-    ) {
-        self.symbol = symbol
-        self.title = title
-        self.detail = detail
-        self.picker = picker()
-    }
+    var detail = ""
+    @Binding var selection: Choice
+    let choices: [Choice]
+    let name: (Choice) -> String
 
     var body: some View {
         HStack(spacing: FizzSpacing.grid) {
-            SettingsIcon(symbol: symbol)
-
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
                     .font(FizzTypography.body(.medium))
@@ -808,7 +727,12 @@ private struct SettingsPickerRow<Content: View>: View {
 
             Spacer(minLength: FizzSpacing.grid)
 
-            picker.accessibilityLabel(title)
+            FizzMenuPicker(title: title, value: name(selection), selection: $selection) {
+                ForEach(choices, id: \.self) { choice in
+                    Text(verbatim: name(choice)).tag(choice)
+                }
+            }
+            .fixedSize()
         }
     }
 }
@@ -816,7 +740,6 @@ private struct SettingsPickerRow<Content: View>: View {
 private struct AboutLinkRow: View {
     @Environment(\.openURL) private var openURL
 
-    let symbol: String
     let title: String
     let value: String
     let url: URL
@@ -826,8 +749,6 @@ private struct AboutLinkRow: View {
             openURL(url)
         } label: {
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: symbol)
-
                 Text(title)
                     .font(FizzTypography.body(.medium))
 
@@ -836,9 +757,6 @@ private struct AboutLinkRow: View {
                 Text(value)
                     .font(FizzTypography.caption)
                     .foregroundStyle(.secondary)
-
-                FizzIcon(.xs, symbol: "arrow.up.right")
-                    .foregroundStyle(.tertiary)
             }
             .contentShape(Rectangle())
         }
@@ -919,7 +837,6 @@ private struct AIAndMarksSettingsPage: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "bookmark.circle")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(FizzL10n.text("AI 完成或出错时自动做一次轻量记录点", "Create a checkpoint when AI finishes or fails"))
                         .font(FizzTypography.body(.medium))
@@ -934,11 +851,9 @@ private struct AIAndMarksSettingsPage: View {
                     .accessibilityLabel(FizzL10n.text("自动记录对话标记", "Create session checkpoints"))
             }
 
-            Divider()
-                .padding(.leading, 34)
+            FizzSectionDivider()
 
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "checkmark.bubble")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(FizzL10n.text("自动弹出「建议存个版本」提示", "Remind me to save a version"))
                         .font(FizzTypography.body(.medium))
@@ -961,7 +876,6 @@ private struct AIAndMarksSettingsPage: View {
     private var aiSummarySection: some View {
         SettingsCard {
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "sparkles")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(FizzL10n.text("AI 总结", "AI summaries"))
                         .font(FizzTypography.body(.medium))
@@ -985,11 +899,9 @@ private struct AIAndMarksSettingsPage: View {
                 .accessibilityLabel(FizzL10n.text("AI 总结", "AI summaries"))
             }
 
-            Divider()
-                .padding(.leading, 34)
+            FizzSectionDivider()
 
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "eye.slash")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(FizzL10n.text("发送给模型的信息", "Data sent to the model"))
                         .font(FizzTypography.body(.medium))
@@ -1008,41 +920,20 @@ private struct AIAndMarksSettingsPage: View {
     private var providerSection: some View {
         SettingsCard {
             SettingsPickerRow(
-                symbol: "cpu",
                 title: FizzL10n.text("总结引擎", "Summary provider"),
-                detail: FizzL10n.text("可使用已登录的本机 CLI，不用另填 API 密钥。", "Use a CLI you’ve signed in to without entering an API key.")
-            ) {
-                Picker("", selection: $providerKind) {
-                    ForEach(SummaryProviderKind.allCases) { item in
-                        Text(item.shortTitle).tag(item)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .controlSize(.small)
-                .fixedSize()
-            }
+                detail: FizzL10n.text("可使用已登录的本机 CLI，不用另填 API 密钥。", "Use a CLI you’ve signed in to without entering an API key."),
+                selection: $providerKind, choices: SummaryProviderKind.allCases, name: \.shortTitle
+            )
 
-            Divider()
-                .padding(.leading, 34)
+            FizzSectionDivider()
 
             switch providerKind {
             case .agentCLI:
                 SettingsPickerRow(
-                    symbol: "terminal",
                     title: FizzL10n.text("CLI 工具", "CLI tool"),
-                    detail: FizzL10n.text("CLI 在 ~/.repodeck/llm-workdir 中生成摘要，不会写入项目的对话记录。", "The CLI writes summaries in ~/.repodeck/llm-workdir, outside your project's conversation history.")
-                ) {
-                    Picker("", selection: $agentCLI) {
-                        ForEach(AgentCLIKind.allCases) { item in
-                            Text(item.title).tag(item)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                    .controlSize(.small)
-                    .fixedSize()
-                }
+                    detail: FizzL10n.text("CLI 在 ~/.repodeck/llm-workdir 中生成摘要，不会写入项目的对话记录。", "The CLI writes summaries in ~/.repodeck/llm-workdir, outside your project's conversation history."),
+                    selection: $agentCLI, choices: AgentCLIKind.allCases, name: \.title
+                )
             case .openAICompatible:
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     TextField(FizzL10n.text("Base URL（如 https://api.openai.com/v1）", "Base URL (e.g. https://api.openai.com/v1)"), text: $apiBaseURL)
@@ -1083,7 +974,6 @@ private struct AIAndMarksSettingsPage: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.leading, 34)
             case .localModel:
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     TextField(FizzL10n.text("本地服务地址（如 http://127.0.0.1:11434/v1）", "Local server URL (e.g. http://127.0.0.1:11434/v1)"), text: $localBaseURL)
@@ -1091,18 +981,15 @@ private struct AIAndMarksSettingsPage: View {
                     TextField(FizzL10n.text("本地模型名称（如 qwen2.5:7b）", "Local model (e.g. qwen2.5:7b)"), text: $localModel)
                         .textFieldStyle(.roundedBorder)
                 }
-                .padding(.leading, 34)
             }
 
-            Divider()
-                .padding(.leading, 34)
+            FizzSectionDivider()
 
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "bolt.horizontal")
                 VStack(alignment: .leading, spacing: 2) {
                     if let testFeedback {
                         Text(testFeedback)
-                            .font(FizzTypography.body)
+                            .font(FizzTypography.caption)
                             .fizzStatus(testSucceeded ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
                     } else {
                         Text(FizzL10n.text("发送极短的「回复 OK」测试，验证配置是否畅通。", "Send a short prompt to check the connection."))
@@ -1137,7 +1024,6 @@ private struct AIAndMarksSettingsPage: View {
     private var diagnosticsSection: some View {
         SettingsCard {
             HStack(spacing: FizzSpacing.grid) {
-                SettingsIcon(symbol: "chart.pie")
                 VStack(alignment: .leading, spacing: 3) {
                     Text(FizzL10n.text("近 30 天 FizzDeck 自身汇总消耗", "FizzDeck summary usage · last 30 days"))
                         .font(FizzTypography.body(.medium))
@@ -1154,10 +1040,8 @@ private struct AIAndMarksSettingsPage: View {
             }
 
             if let lastError = summaryEngine.lastError, !lastError.isEmpty {
-                Divider()
-                    .padding(.leading, 34)
+                FizzSectionDivider()
                 HStack(spacing: FizzSpacing.grid) {
-                    SettingsIcon(symbol: "exclamationmark.circle")
                     Text(FizzL10n.text("最近一次静默回退原因：\(lastError)", "Last fallback: \(lastError)"))
                         .font(FizzTypography.caption)
                         .fizzStatus(FizzTheme.statusWarning)
@@ -1179,23 +1063,23 @@ private struct SummaryConsentSheet: View {
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
+            FizzSectionDivider()
 
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 Text(FizzL10n.text("FizzDeck 会用你选择的模型总结对话和改动。", "FizzDeck will use your chosen model to summarize sessions and changes."))
                     .foregroundStyle(.secondary)
 
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                    Label(FizzL10n.text("仅发送项目名、文件名、变更计数和脱敏后的起始意图", "Sends project and file names, change counts, and a redacted task description."), systemImage: "checkmark.circle")
-                    Label(FizzL10n.text("绝不发送完整代码、环境变量或完整聊天记录", "Never sends full source code, environment variables, or chat histories."), systemImage: "checkmark.circle")
-                    Label(FizzL10n.text("会过滤常见密钥和令牌。请求失败时使用本地摘要。", "FizzDeck filters common keys and tokens. If the request fails, it uses a local summary."), systemImage: "checkmark.circle")
+                    Label(FizzL10n.text("仅发送项目名、文件名、变更计数和脱敏后的起始意图", "Sends project and file names, change counts, and a redacted task description."), fizzSymbol: "checkmark.circle")
+                    Label(FizzL10n.text("绝不发送完整代码、环境变量或完整聊天记录", "Never sends full source code, environment variables, or chat histories."), fizzSymbol: "checkmark.circle")
+                    Label(FizzL10n.text("会过滤常见密钥和令牌。请求失败时使用本地摘要。", "FizzDeck filters common keys and tokens. If the request fails, it uses a local summary."), fizzSymbol: "checkmark.circle")
                 }
             }
             .font(FizzTypography.body)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(FizzSpacing.page)
 
-            Divider()
+            FizzSectionDivider()
 
             FizzSheetFooter {
                 FizzActionButton(title: FizzL10n.text("暂不开启", "Not Now"), role: .cancel, action: cancel)
@@ -1227,7 +1111,7 @@ private struct PromptPreviewSheet: View {
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
+            FizzSectionDivider()
 
             ScrollView {
                 Text(verbatim: SummaryPromptBuilder.sampleRedactedPromptPreview())
@@ -1243,7 +1127,7 @@ private struct PromptPreviewSheet: View {
             .frame(height: 220)
             .padding(FizzSpacing.page)
 
-            Divider()
+            FizzSectionDivider()
 
             FizzSheetFooter {
                 FizzActionButton(title: FizzL10n.text("关闭", "Close"), prominence: .primary, role: .cancel) { dismiss() }

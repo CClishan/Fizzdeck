@@ -68,7 +68,7 @@ struct AttentionQueueView: View {
 
     var body: some View {
         let rows = visibleItems
-        Panel(title: FizzCopy.attentionTitle(copyMode), symbol: "exclamationmark.circle", fillHeight: fillHeight) {
+        Panel(title: FizzCopy.attentionTitle(copyMode), symbol: "checklist", fillHeight: fillHeight) {
             if showsTabs && copyMode == .pro && availableKinds.count > 1 {
                 categoryTabs
             }

@@ -87,6 +87,34 @@ struct FizzMenuButton<Items: View>: View {
     }
 }
 
+struct FizzMenuPicker<Selection: Hashable, Options: View>: View {
+    let title: String
+    let value: String
+    @Binding var selection: Selection
+    @ViewBuilder let options: Options
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { options }
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            Text(value)
+                .font(FizzTypography.caption(.medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        // The native menu bezel reads the tertiary foreground style.
+        .foregroundStyle(FizzTheme.controlInk, FizzTheme.slateInk, FizzTheme.selectedFill)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .help(value)
+    }
+}
+
 private extension FizzControlHeight {
     var glassControlSize: ControlSize { self == .standard ? .regular : .small }
 
@@ -118,7 +146,8 @@ private struct FizzGlassLabelInk: ViewModifier {
     func body(content: Content) -> some View {
         if prominent {
             // Native glass loses its tint in inactive windows and on disabled buttons.
-            content.foregroundStyle(!isEnabled ? FizzTheme.tertiaryInk : appearsActive ? FizzTheme.primaryButtonInk : FizzTheme.controlInk)
+            let ink = !isEnabled ? FizzTheme.tertiaryInk : appearsActive ? FizzTheme.primaryButtonInk : FizzTheme.controlInk
+            content.foregroundStyle(ink).environment(\.fizzIconInk, ink)
         } else if colorScheme == .dark {
             content.foregroundStyle(FizzTheme.controlInk)
         } else {
@@ -365,8 +394,7 @@ struct GlassStatCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                FizzIcon(.sm, symbol: symbol)
-                    .foregroundStyle(tint)
+                FizzIcon(.sm, symbol: symbol, ink: tint == .secondary ? nil : tint)
                 if emphasizesValue {
                     FizzEyebrow(title: title)
                 } else {
@@ -434,7 +462,6 @@ struct Panel<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
             HStack(spacing: 7) {
                 FizzIcon(.md, symbol: symbol)
-                    .foregroundStyle(.secondary)
                     .frame(width: 16)
                     .accessibilityHidden(true)
                 Text(title)
@@ -534,13 +561,15 @@ private struct FizzScrollPastTopModifier: ViewModifier {
 }
 
 struct FizzSectionDivider: View {
+    @Environment(\.displayScale) private var scale
     var axis: Axis = .horizontal
 
     var body: some View {
+        let pixel = 1 / max(scale, 1)
         Rectangle()
             .fill(FizzTheme.hairline)
-            .frame(width: axis == .vertical ? FizzTheme.hairlineWidth : nil,
-                   height: axis == .horizontal ? FizzTheme.hairlineWidth : nil)
+            .frame(width: axis == .vertical ? pixel : nil,
+                   height: axis == .horizontal ? pixel : nil)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -751,7 +780,7 @@ struct CopyButton: View {
         Button {
             SystemActions.copy(value)
         } label: {
-            Label(title, systemImage: symbol)
+            Label(title, fizzSymbol: symbol)
         }
         .buttonStyle(.glass)
         .controlSize(.small)

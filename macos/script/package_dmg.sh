@@ -4,8 +4,8 @@ set -euo pipefail
 APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.9.2}"
-BUILD_NUM="${BUILD_NUM:-35}"
+VERSION="${VERSION:-0.9.9.7}"
+BUILD_NUM="${BUILD_NUM:-40}"
 CONFIG="release"
 SKIP_FINDER_LAYOUT=0
 OUTPUT_DMG=""
@@ -64,8 +64,8 @@ usage: package_dmg.sh [options]
 
 Options:
   --output <path>          Custom DMG output path
-  --version <ver>          App version (default: 0.9.9.2, env: VERSION)
-  --build-num <num>        Bundle build number (default: 35, env: BUILD_NUM)
+  --version <ver>          App version (default: 0.9.9.7, env: VERSION)
+  --build-num <num>        Bundle build number (default: 40, env: BUILD_NUM)
   --sign-identity <id>     Developer ID Application identity
                            (or set DEVELOPER_ID_APP)
   --notarize               Submit the signed DMG with notarytool and staple it
@@ -134,22 +134,19 @@ if [[ "${SWIFT_DISABLE_SANDBOX:-0}" == "1" ]]; then
 fi
 
 swift build "${SWIFT_FLAGS[@]}"
-BUILD_BINARY="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)/$APP_NAME"
+BUILD_BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 
 APP_CONTENTS="$STAGE_APP/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 
-cp "$BUILD_BINARY" "$APP_MACOS/$APP_NAME"
+cp "$BUILD_BIN_DIR/$APP_NAME" "$APP_MACOS/$APP_NAME"
+cp "$BUILD_BIN_DIR/fizzdeck-mcp" "$APP_MACOS/fizzdeck-mcp"
 chmod +x "$APP_MACOS/$APP_NAME"
-cp "$ROOT_DIR/Resources/FizzDeck_logo.png" "$APP_RESOURCES/FizzDeck_logo.png"
-cp "$ROOT_DIR/Resources/FizzDeck_logo_light.svg" "$APP_RESOURCES/FizzDeck_logo_light.svg"
-cp "$ROOT_DIR/Resources/FizzDeck_logo_dark.svg" "$APP_RESOURCES/FizzDeck_logo_dark.svg"
-cp "$ROOT_DIR/Resources/FizzDeck.icns" "$APP_RESOURCES/FizzDeck.icns"
-cp -R "$ROOT_DIR/Resources/Icons" "$APP_RESOURCES/Icons"
+bash "$ROOT_DIR/script/bundle_icons.sh" "$APP_RESOURCES" "$MIN_SYSTEM_VERSION"
 cp -R "$ROOT_DIR/Resources/en.lproj" "$ROOT_DIR/Resources/zh-Hans.lproj" "$APP_RESOURCES/"
-"$ROOT_DIR/script/bundle_intents.sh" "$APP_RESOURCES"
+"$ROOT_DIR/script/bundle_intents.sh" "$APP_RESOURCES" "$BUILD_BIN_DIR"
 
 cat >"$APP_CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -165,7 +162,9 @@ cat >"$APP_CONTENTS/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key>
   <string>$APP_NAME</string>
   <key>CFBundleIconFile</key>
-  <string>FizzDeck.icns</string>
+  <string>FizzDeck</string>
+  <key>CFBundleIconName</key>
+  <string>FizzDeck</string>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundlePackageType</key>
@@ -193,6 +192,8 @@ PLIST
 if [[ -n "$SIGN_IDENTITY" ]]; then
   echo "Signing $APP_NAME.app with Developer ID (Hardened Runtime)..."
   codesign --force --options runtime --timestamp \
+    --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID.mcp" "$APP_MACOS/fizzdeck-mcp"
+  codesign --force --options runtime --timestamp \
     --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$STAGE_APP"
   codesign --verify --deep --strict "$STAGE_APP"
 else
@@ -208,7 +209,7 @@ mkdir -p "$DMG_ROOT/.background"
 cp -R "$STAGE_APP" "$DMG_ROOT/$APP_NAME.app"
 ln -s /Applications "$DMG_ROOT/Applications"
 cp "$BG_TMP/background.tiff" "$DMG_ROOT/.background/background.tiff"
-cp "$ROOT_DIR/Resources/FizzDeck.icns" "$DMG_ROOT/.VolumeIcon.icns"
+cp "$APP_RESOURCES/FizzDeck.icns" "$DMG_ROOT/.VolumeIcon.icns"
 if command -v SetFile >/dev/null 2>&1; then
   SetFile -a C "$DMG_ROOT" || true
 fi

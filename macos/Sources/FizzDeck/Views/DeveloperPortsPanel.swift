@@ -130,8 +130,7 @@ struct DeveloperPortList: View {
             if wide {
                 let count = Set(rows.map(\.conflict.port)).count
                 VStack(spacing: 5) {
-                    Image(systemName: "desktopcomputer").font(FizzTypography.font(26, weight: .regular))
-                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                    FizzIcon(.lg, symbol: "desktopcomputer").accessibilityHidden(true)
                     Text(FizzL10n.text("本机", "This Mac")).font(FizzTypography.cardTitle)
                     Text(FizzL10n.text("\(count) 个监听端口", "\(SessionSummaryText.englishCount(count, "listening port"))"))
                         .font(FizzTypography.caption).foregroundStyle(.secondary)

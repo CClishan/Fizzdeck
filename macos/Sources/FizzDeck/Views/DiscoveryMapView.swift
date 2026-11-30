@@ -100,7 +100,7 @@ struct DiscoveryMapView: View {
                     Image(nsImage: artwork).resizable().interpolation(.high).scaledToFit()
                 } else {
                     Image(systemName: "desktopcomputer").resizable().scaledToFit().padding(size * 0.18)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(FizzTheme.blueInk)
                 }
             }
             .frame(width: size, height: size)

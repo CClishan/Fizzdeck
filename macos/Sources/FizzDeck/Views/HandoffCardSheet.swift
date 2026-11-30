@@ -275,7 +275,6 @@ struct HandoffCardSheet: View {
         } else if canUseAI && aiReadyBanner {
             HStack(spacing: FizzSpacing.row) {
                 FizzIcon(.sm, symbol: "sparkles")
-                    .foregroundStyle(Color.secondary)
                 Text(FizzL10n.text("AI 版已就绪", "The AI version is ready."))
                     .font(FizzTypography.caption(.medium))
                 Spacer()

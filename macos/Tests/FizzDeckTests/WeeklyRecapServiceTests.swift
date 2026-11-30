@@ -284,6 +284,8 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertNil(analysis.projects[0].buckets[6]?.value(.agentTime))
         XCTAssertEqual(analysis.samples(.agentTime), [nil, nil, nil, nil, nil, 120, nil])
         XCTAssertEqual(analysis.samples(.cost), [nil, nil, nil, nil, nil, 0.12, nil])
+        XCTAssertEqual(RecapMetricReading(.agentTime, analysis: analysis, range: recap.range).runs, [5..<6])
+        XCTAssertEqual(RecapMetricReading(.sessions, analysis: analysis, range: recap.range).runs, [0..<7])
         XCTAssertEqual(analysis.totals.value(.tokens), 200)
         XCTAssertEqual(analysis.totals.cost.unpriced, 2)
         XCTAssertEqual(analysis.totals.averageSeconds, 60)

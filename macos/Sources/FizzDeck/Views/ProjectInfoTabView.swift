@@ -22,6 +22,7 @@ struct ProjectInfoTabView: View {
                     infoAndNotePanel
                     stackAndSizePanel
                 }
+                AgentAccessPanel(project: project.path)
                 documentsListPanel
             }
             .projectBentoInsets()
@@ -131,7 +132,6 @@ struct ProjectInfoTabView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     FizzIcon(.md, symbol: "doc.plaintext")
-                                        .foregroundStyle(Color.secondary)
                                         .frame(width: 18)
 
                                     VStack(alignment: .leading, spacing: 2) {

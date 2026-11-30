@@ -53,7 +53,7 @@ struct ContentView: View {
                     Button {
                         sidebarCollapsed.toggle()
                     } label: {
-                        FizzIcon(.md, symbol: "sidebar.left")
+                        FizzIcon(.md, symbol: "sidebar.left", navigation: true)
                     }
                     .help(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
                     .accessibilityLabel(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
@@ -61,7 +61,7 @@ struct ContentView: View {
                         Button {
                             store.openDashboard()
                         } label: {
-                            FizzIcon(.md, symbol: "chevron.left")
+                            FizzIcon(.md, symbol: "chevron.left", navigation: true)
                         }
                         .help(FizzL10n.text("返回工作台", "Back to Workbench"))
                         .accessibilityLabel(FizzL10n.text("返回工作台", "Back to Workbench"))
@@ -72,7 +72,7 @@ struct ContentView: View {
                                 announceProjectRescan(project)
                             }
                         } label: {
-                            FizzIcon(.md, symbol: "arrow.clockwise")
+                            FizzIcon(.md, symbol: "arrow.clockwise", navigation: true)
                                 .symbolEffect(
                                     .rotate,
                                     options: .repeating,
@@ -92,7 +92,7 @@ struct ContentView: View {
                             Label {
                                 Text(FizzL10n.text("重新扫描", "Rescan"))
                             } icon: {
-                                FizzIcon(.md, symbol: "arrow.clockwise")
+                                FizzIcon(.md, symbol: "arrow.clockwise", navigation: true)
                                     .symbolEffect(
                                         .rotate,
                                         options: .repeating,
@@ -109,7 +109,7 @@ struct ContentView: View {
                             Label {
                                 Text(FizzL10n.text("文件夹", "Folders"))
                             } icon: {
-                                FizzIcon(.md, symbol: "folder")
+                                FizzIcon(.md, symbol: "folder", navigation: true)
                             }
                         }
                         .help(FizzL10n.text("查看已加入文件夹，或扫描新目录", "View added folders or scan a new one"))
@@ -122,7 +122,7 @@ struct ContentView: View {
                     Button {
                         store.toggleCommandPalette()
                     } label: {
-                        FizzIcon(.md, symbol: "magnifyingglass")
+                        FizzIcon(.md, symbol: "magnifyingglass", navigation: true)
                     }
                     .help(FizzL10n.text("搜索项目、分支、远程或动作（⌘K）", "Search projects, branches, remotes, or actions (⌘K)"))
                     .accessibilityLabel(FizzL10n.text("搜索", "Search"))
@@ -256,7 +256,7 @@ private struct WelcomeView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(FizzL10n.text("把本地项目收进 FizzDeck", "Add local projects to FizzDeck"), systemImage: "square.stack.3d.up")
+            Label(FizzL10n.text("把本地项目收进 FizzDeck", "Add local projects to FizzDeck"), fizzSymbol: "square.stack.3d.up", size: .lg)
         } description: {
             Text(FizzL10n.text("扫描常用目录，查看体积、Git 状态、AI 会话和可清理项。文件不会被修改。", "Scan your folders to see project sizes, Git status, AI sessions, and reclaimable space. Your files stay unchanged."))
         } actions: {

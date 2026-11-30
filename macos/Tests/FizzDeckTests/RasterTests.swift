@@ -54,18 +54,24 @@ final class RasterTests: XCTestCase {
         XCTAssertEqual(pixelHeights, [7, 7, 7, 0, 0, 0, 14, 14, 14, 0, 0, 0, 10, 10, 10, 0, 0, 0, 16, 16, 16])
     }
 
-    @MainActor func testHeatCellsGrowFromTheSameBaselineWithoutFillingTheGaps() {
+    @MainActor func testHeatDotsGrowWithActivityAndStayCenteredInTheirHitArea() {
         let rect = CGRect(x: 8, y: 12, width: 9, height: 10)
-        for (sessions, level) in [(0, 0), (1, 1), (25, 1), (26, 2), (70, 3), (100, 4), (.max, 4)] {
-            XCTAssertEqual(FizzRasterHeatCell.level(count: sessions, peak: 100), level)
-            let path = FizzRasterHeatCell(level: level).path(in: rect)
-            XCTAssertEqual(path.boundingRect.height, 4 + CGFloat(level) * 1.5, accuracy: 0.001)
-            XCTAssertEqual(path.boundingRect.maxY, rect.maxY)
-            XCTAssertTrue(path.contains(CGPoint(x: rect.minX + 0.5, y: rect.maxY - 1)), "The ink should stay legible on 1× displays")
-            XCTAssertFalse(path.contains(CGPoint(x: rect.minX + 3, y: rect.maxY - 1)))
+        let levels = [0, 1, 25, 26, 70, 100, .max].map { FizzHeatmapDot.level(count: $0, peak: 100) }
+        XCTAssertEqual(levels, [0, 1, 1, 2, 3, 4, 4])
+        var previous: CGFloat = 0
+        for level in 0...4 {
+            let dot = FizzHeatmapDot(level: level).path(in: rect)
+            let bounds = dot.boundingRect
+            XCTAssertEqual(bounds.width, bounds.height, accuracy: 0.001)
+            XCTAssertEqual(bounds.midX, rect.midX, accuracy: 0.001)
+            XCTAssertEqual(bounds.midY, rect.midY, accuracy: 0.001)
+            XCTAssertGreaterThan(bounds.width, previous)
+            XCTAssertLessThanOrEqual(bounds.width, rect.width)
+            XCTAssertFalse(dot.contains(CGPoint(x: bounds.minX + 0.1, y: bounds.minY + 0.1)))
+            previous = bounds.width
         }
-        XCTAssertEqual(FizzRasterHeatCell.level(count: 1, peak: 0), 0)
-        XCTAssertTrue(FizzRasterHeatCell(level: 4).path(in: .zero).isEmpty)
+        XCTAssertEqual(FizzHeatmapDot.level(count: 1, peak: 0), 0)
+        XCTAssertTrue(FizzHeatmapDot(level: 4).path(in: .zero).isEmpty)
     }
 
     func testHeatDaySpeechIncludesYearAndAllProjectsInBothLanguages() {

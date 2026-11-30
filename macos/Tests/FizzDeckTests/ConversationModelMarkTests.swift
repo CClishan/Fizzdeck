@@ -29,6 +29,16 @@ final class ConversationModelMarkTests: XCTestCase {
         }
     }
 
+    func testConversationMarkUsesTheRecordedModelBeforeTheAgent() {
+        XCTAssertEqual(ConversationModelMark(model: "gateway/deepseek-v4", tool: .codex), .deepSeek)
+        XCTAssertEqual(ConversationModelMark(model: nil, tool: .claude), .claude)
+        XCTAssertEqual(ConversationModelMark(model: "private-alias", tool: .codex), .codex)
+        XCTAssertEqual(ConversationModelMark(model: "gemini-3", tool: .opencode), .gemini)
+        XCTAssertEqual(ConversationModelMark(model: "openai/private-alias", tool: .opencode), .opencode)
+        XCTAssertNil(ConversationModelMark(model: nil, tool: nil))
+        for agent in DetectedTool.allCases { XCTAssertNotNil(ConversationModelMark(model: nil, tool: agent), agent.title) }
+    }
+
     @MainActor func testAllBundledMarksRenderAsVisibleShapes() throws {
         for mark in ConversationModelMark.allCases {
             let image = try XCTUnwrap(mark.image, mark.rawValue)

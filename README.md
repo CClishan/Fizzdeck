@@ -12,7 +12,7 @@ No account, no telemetry, and no FizzDeck-hosted backend. Project metadata, sess
 
 [中文说明](README.zh-CN.md)
 
-**[v0.9.9 (Build 33)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9).** Browse local conversation usage and open a session in the right-side inspector. First-run discovery maps selected folders to your Mac. Dark-mode controls are readable and the Workbench has a separate commit heatmap. [Release notes](docs/releases/v0.9.9.md).
+**[v0.9.9.7 (Build 40)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.7).** Give connected agents read-only access to selected local projects, redacted conversation summaries, and project status. Original Codex and Claude Code text and selected project documents are optional. [MCP setup](docs/AGENT_CONTEXT_MCP.md) · [Release notes](docs/releases/v0.9.9.7.md).
 
 System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](docs/SYSTEM_INTEGRATION.md).
 
@@ -105,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.2`, Build `35`. Override it when needed:
+The default version is `0.9.9.7`, Build `40`. Override it when needed:
 
 ```sh
-VERSION=0.9.9.2 BUILD_NUM=35 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.7 BUILD_NUM=40 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.9.2-arm64.dmg`, plus a matching `FizzDeck-0.9.9.2-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.9.7-arm64.dmg`, plus a matching `FizzDeck-0.9.9.7-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 

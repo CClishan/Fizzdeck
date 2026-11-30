@@ -8,6 +8,7 @@ struct FizzDeckApp: App {
     @AppStorage(FizzLanguage.key) private var language: FizzLanguage = .system
     @AppStorage(AppearancePreferences.key) private var appearance: AppAppearance = .system
     @AppStorage(SidebarLayout.collapsedKey) private var sidebarCollapsed = false
+    @AppStorage(SummaryPreferences.enabledKey) private var aiSummariesEnabled = false
     @FocusedBinding(\.fizzProjectTab) private var projectTab
     @State private var store = RepositoryStore()
     @State private var actions = ProjectActions()
@@ -29,8 +30,10 @@ struct FizzDeckApp: App {
                 .background(WindowFrameGuard())
                 .task {
                     ShortcutProjectData.liveStore = store
+                    store.agentContext.attach(actions)
                     await store.prepare()
                 }
+                .onChange(of: agentSummaryState) { _, _ in store.agentContext.schedule(store) }
         }
         .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1320, height: 860)
@@ -104,6 +107,11 @@ struct FizzDeckApp: App {
             MenuBarLabel(store: store, actions: actions)
         }
         .menuBarExtraStyle(.menu)
+    }
+
+    private var agentSummaryState: [String: SessionAISummary]? {
+        guard !store.agentContext.sharedProjects.isEmpty, aiSummariesEnabled else { return nil }
+        return SummaryEngine.shared.sessionSummaries
     }
 }
 

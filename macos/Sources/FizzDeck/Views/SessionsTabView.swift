@@ -46,10 +46,10 @@ struct SessionsTabView: View {
                     VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                         Panel(title: FizzL10n.text("会话概况", "Session overview"), symbol: "bubble.left.and.bubble.right") {
                             HStack(alignment: .top, spacing: FizzSpacing.grid) {
-                                ProjectBentoMetric(title: FizzL10n.text("会话总数", "Total sessions"), value: String(project.sessions.sessionCount))
+                                ProjectBentoMetric(title: FizzL10n.text("会话总数", "Total sessions"), value: String(project.sessions.sessionCount), ink: WeeklyRecapMetric.sessions.ink)
                                 ProjectBentoMetric(title: FizzL10n.text("最近会话", "Latest session"), value: Format.relative(project.sessions.lastSessionAt))
                                 if project.sessions.totalTokens > 0 {
-                                    ProjectBentoMetric(title: "Tokens", value: Format.tokens(project.sessions.totalTokens))
+                                    ProjectBentoMetric(title: "Tokens", value: Format.tokens(project.sessions.totalTokens), ink: WeeklyRecapMetric.tokens.ink)
                                         .help(costDetail)
                                 }
                             }
@@ -57,7 +57,7 @@ struct SessionsTabView: View {
 
                         if let sessionFeedback {
                             HStack(spacing: 8) {
-                                Label(sessionFeedback.message, systemImage: sessionFeedback.failed
+                                Label(sessionFeedback.message, fizzSymbol: sessionFeedback.failed
                                     ? "exclamationmark.triangle"
                                     : "checkmark.circle")
                                     .font(FizzTypography.font(12))
@@ -101,7 +101,7 @@ struct SessionsTabView: View {
                                     ) { index, session in
                                         sessionRow(session)
                                         if index < sessions.count - 1 {
-                                            Divider()
+                                            FizzSectionDivider()
                                         }
                                     }
                                 }
@@ -157,11 +157,9 @@ struct SessionsTabView: View {
                     .font(FizzTypography.caption(selected ? .semibold : .medium))
             }
             .fixedSize()
-            Picker(FizzL10n.text("会话工具筛选", "Filter sessions by tool"), selection: $toolFilter) {
+            FizzMenuPicker(title: FizzL10n.text("会话工具筛选", "Filter sessions by tool"), value: toolFilter.title, selection: $toolFilter) {
                 ForEach(availableFilters) { option in Text(option.title).tag(option) }
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(FizzL10n.text("会话工具筛选", "Filter sessions by tool"))
@@ -174,9 +172,7 @@ struct SessionsTabView: View {
         let isResuming = resumingSessionID == session.stableID
 
         return HStack(alignment: .top, spacing: 10) {
-            FizzIcon(.md, symbol: toolSymbol(session.tool))
-                .foregroundStyle(.secondary)
-                .frame(width: 16, height: 20)
+            ConversationSessionIcon(record: session)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
@@ -320,10 +316,6 @@ struct SessionsTabView: View {
 
     private func toolName(_ tool: String) -> String {
         DetectedTool(rawValue: tool)?.title ?? tool.capitalized
-    }
-
-    private func toolSymbol(_ tool: String) -> String {
-        DetectedTool(rawValue: tool)?.symbol ?? "sparkles"
     }
 
 }

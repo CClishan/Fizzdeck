@@ -2,6 +2,38 @@
 
 更新：2026-11-30。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## v0.9.9.7 / Build 40 · Agent 项目上下文 · 发布候选
+
+- 六个只读 MCP 工具。[接入指南](docs/AGENT_CONTEXT_MCP.md)说明精确根路径、消息分页和授权范围。项目枚举只列已授权项；查询 `cwd` 时，最深的受管项目未授权便拒绝。原文单独开启，仅保存 Codex 与 Claude Code 的用户和助手可见文本。项目记忆只复制手选文档，重新添加会替换副本；关闭整个项目会撤销全部访问。
+- App 只在原文授权开启、索引更新时读取受支持的源文件。单项目最多 30 条原文、2 MiB 文本；最终分页按 Unicode 码位。新授权使用独立 ID，撤销先更新授权再删副本，避免已连接客户端继续读旧数据。会话来源需核对 ID 与 CWD；项目记忆选择禁止越过已入库的子项目。
+- [验收](progress.md#v0997--build-40-agent-上下文)确认中英文严格回归各 466 通过、1 项既有压测跳过，官方 MCP SDK 实测 22 页重组 Codex 原文、Claude Code 原文、两项目枚举、项目记忆分页和独立撤销。Build 34–39 的原生改动一并进入此版。
+
+## v0.9.9.6 / Build 39 · Agent 项目上下文 · 本地候选
+
+- 在「项目信息 → Agent 访问」按项目开启，默认关闭。App 合并已有的索引、Git、Doctor、端口和标记更新，在 `~/.repodeck/agent-context/` 写入权限为 `0600` 的脱敏快照；目录为 `0700`。每个项目最多最近 120 条，单次最多返回 30 条。`fizzdeck-mcp` 由客户端经 `stdio` 按需启动；不读取会话原文、SQLite 或运行日志，不执行项目操作。撤销先更新授权再删旧快照，重新开启使用新的授权 ID。
+- `fizzdeck_list_sessions`、`fizzdeck_search`、`fizzdeck_get_project_status` 已接通。[接入指南](docs/AGENT_CONTEXT_MCP.md)包含 Codex / Claude Desktop 配置。只有带同一项目归属的 AI 总结缓存才会导出。缺数据、部分体检和过期各有独立状态；端口有监听与 App 跟踪到的启动进程分别记录。
+- 路径按 `realpath` 与 `pwd -P` 对齐。Foundation 在临时目录可能输出 `/tmp`，终端输出 `/private/tmp`；配置菜单可复制查询接受的物理根路径。提取 App Intents 时，Xcode 驱动把模块放在可执行文件同级，SwiftPM 原生驱动放在 `Modules`，两条路径都传给元数据编译器。
+- [本地候选](output/agent-context-20261130/candidate/FizzDeck.app)保留原有三个 App Intents。[验收](progress.md#agent-项目上下文--build-39-本地候选)记录 462 项通过、1 项既有压测跳过，官方 MCP SDK、原生授权开关、同一连接即时拒绝和历史协议回退均已验证。本机安装仍为 Build 37；未修改真实授权或客户端配置，未提交、推送或公开发版。
+
+## v0.9.9.5 / Build 38 · 项目进度与会话统一 · 本地候选
+
+- 「做到哪了」上方取已启用的项目 AI 总结，有缓存时保留建议；否则取按活动时间最新的真实对话，优先显示其中最后一条用户消息。下方列其余近期对话与项目状态，各行可进入原有详情。项目活动左列是费用、右列是提交，共用 14/30 天选择。
+- 时间线、全部会话和全局对话共用模型优先、Agent 兜底的标识。复盘、对话统计和项目会话复用相同指标色；工作台周历的项目识别色保留。Codex 的彩色资源带白色 App 底板，改用同一上游的透明单色标识。费用图的一般说明应挂在未计价图例；挂到整列会盖住每一天的悬停读数。隔离验收的摘要缓存键使用 Foundation 实际返回的标准路径，macOS 的 `/tmp` 可能与 Python `resolve()` 得到的 `/private/tmp` 不同。
+- [原生实窗与全量回归](progress.md#项目进度与会话统一--build-38-本地候选)：457 通过、1 跳过、0 失败。[本地候选](output/project-progress-20261130/candidate/FizzDeck.app)通过构建时版本覆盖生成；[包核对](output/project-progress-20261130/candidate.json)确认 18 枚图标与源码逐字节一致、原安装仍为 Build 37。没有提交、推送或公开发版。
+- [同端口的现有行为](docs/CAPABILITIES_AND_ROADMAP.md#7-项目库git服务与安全边界)：临时本机监听验证第二个同端口项目被启动前检查拦下，原进程继续运行。常规端口徽章只反映是否有监听。未更改启动、停进程或端口分配策略。
+
+## v0.9.9.4 / Build 37 · 深浅配色、复盘与本机换装 · 2026-11-30
+
+- 原生下拉会把第三层前景色作为按钮底。在 `FizzMenuPicker` 内显式指定三层样式并保留原生选项和勾选；单改 `.buttonStyle` 仍会得到暗色亮底、浅色深底。设置横竖分割线共用单物理像素的 `FizzSectionDivider`，「完成」使用蓝色主按钮。功能图标走随外观切换的语义色，主侧栏、设置导航和窗口工具栏的图标放大 10%。
+- 复盘的蓝、绿、橙、紫四张指标卡在底部画真实趋势，缺记录断开。活跃节奏左侧为日历和天数，右侧为摘要，最近 7 天横向一排。提交热力图的嵌入卡、完整视图和图例共用圆点，选日期仍进入项目库。
+- 严格编译无诊断，455 项通过、1 项既有交互压测跳过。用独立 App 和数据目录验证深浅实窗、对话筛选、复盘周期与键盘读数、完整热力图及日期筛选。19:06（上海时间）换装到 `/Applications/FizzDeck.app` 并确认主窗口。项目库记录、项目设置和首选外观核对一致。[验收索引](progress.md#v0994--build-37-深浅配色复盘与本机换装--2026-11-30) · [安装记录](output/local-v0.9.9.4/install/installed.json) · [Build 36 回退包](output/local-v0.9.9.4/install/FizzDeck-0.9.9.3-build36-rollback.zip)。只做本机换装，未提交、推送、公开发版或部署。
+
+## v0.9.9.3 / Build 36 · 品牌、设置与本机安装 · 2026-11-30
+
+- 原生的关于、首次发现和复盘分享使用新黑白标志，菜单栏空闲态用同一轮廓。两套 SVG 都是 SwiftPM 资源，不依赖当前目录。`FizzDeck.icon` 由 `bundle_icons.sh` 调 `actool` 编译；`Assets.car` 保存系统外观变体，`FizzDeck.icns` 用于系统回退和 DMG 卷图标。启动后从已安装的 App 直接读取并核对系统图标。
+- 26 枚随包界面 SVG 优先于 Kubai，缺项仍由旧图标兜底。设置右侧列表移除图标，标题 12.5pt、说明 11pt；首次发现的权限页保留图标。XCTest 独立进程无 UserNotifications 应用标识；窗口验收只在隔离拷贝屏蔽该查询，不进生产。Chrome 核对 1440px 中文、390px 英文的横版 Logo，官网本地导出包含同一 HTML 和 7 个依赖。
+- 上海时间 18:20 从 `0.9.9.2 / 35` 换到 `0.9.9.3 / 36`，验证已安装 App 的新进程和主窗口。DMG 为本地 ad-hoc 签名。[验收索引](progress.md#v0993--build-36-品牌与设置--2026-11-30) · [安装记录](output/branding-v0.9.9.3/install/installed.json) · [Build 35 回退包](output/branding-v0.9.9.3/install/FizzDeck-0.9.9.2-build35-rollback.zip)。本轮改动保留在本地，未提交、发版或部署官网。
+
 ## v0.9.9.2 / Build 35 · 深炭灰与本机安装 · 2026-11-30
 
 - 暗色页底用中性深炭灰 `#1B1B1B`，卡片 `#252525`，浮层 `#303030`；浅色和原有强调色沿用。合入前两轮原生候选的体检、项目详情 Bento、工作台分类、复盘和字体调整。[深色实窗与验收](progress.md#v0992--build-35-深炭灰与本机换装--2026-11-30)

@@ -80,8 +80,7 @@ struct SidebarView: View {
             Button {
                 store.toggleCommandPalette()
             } label: {
-                FizzIcon(.sm, symbol: "magnifyingglass")
-                    .foregroundStyle(sidebarLabelInk)
+                FizzIcon(.sm, symbol: "magnifyingglass", navigation: true)
                     .frame(width: 36, height: 30)
                     .fizzCard(radius: FizzRadius.control, fill: FizzTheme.mutedFill)
                     .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
@@ -191,8 +190,7 @@ struct SidebarView: View {
             store.toggleCommandPalette()
         } label: {
             HStack(spacing: 6) {
-                FizzIcon(.sm, symbol: "magnifyingglass")
-                    .foregroundStyle(sidebarLabelInk)
+                FizzIcon(.sm, symbol: "magnifyingglass", navigation: true)
 
                 Text(FizzL10n.text("搜索", "Search"))
                     .font(FizzTypography.font(12))
@@ -291,7 +289,6 @@ struct SidebarView: View {
         return VStack(alignment: .leading, spacing: 1) {
             SidebarSectionHeader(title: sectionTitle) {
                 FizzIcon(.xs, symbol: copyMode == .plain ? "pin.fill" : "star.fill")
-                    .foregroundStyle(sidebarLabelInk)
             }
 
             ForEach(manualEntries) { entry in
@@ -398,7 +395,6 @@ struct SidebarView: View {
                     toggleGroup(group.name)
                 } label: {
                     FizzIcon(.xs, symbol: "chevron.right")
-                        .foregroundStyle(sidebarDetailInk)
                         .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
@@ -411,7 +407,6 @@ struct SidebarView: View {
                     Task { await store.addRoot() }
                 } label: {
                     FizzIcon(.xs, symbol: "plus")
-                        .foregroundStyle(sidebarLabelInk)
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
@@ -622,7 +617,7 @@ private struct SidebarSignalRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                FizzIcon(.sm, symbol: symbol)
+                FizzIcon(.sm, symbol: symbol, navigation: true)
                     .frame(width: 16)
 
                 Text(title)
@@ -771,7 +766,7 @@ private struct SidebarRailButton: View {
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                FizzIcon(.sm, symbol: symbol)
+                FizzIcon(.sm, symbol: symbol, navigation: true)
                     .foregroundStyle(selected ? FizzTheme.controlInk : sidebarLabelInk)
                     .frame(width: 34, height: 30)
                     .background {
@@ -865,7 +860,7 @@ private struct SidebarSettingsRow: View {
     var body: some View {
         SettingsLink {
             HStack(spacing: 8) {
-                FizzIcon(.sm, symbol: "gearshape")
+                FizzIcon(.sm, symbol: "gearshape", navigation: true)
                     .frame(width: 16)
 
                 Text(FizzL10n.text("设置", "Settings"))
@@ -900,8 +895,7 @@ private struct SidebarRailSettingsButton: View {
 
     var body: some View {
         SettingsLink {
-            FizzIcon(.sm, symbol: "gearshape")
-                .foregroundStyle(sidebarLabelInk)
+            FizzIcon(.sm, symbol: "gearshape", navigation: true)
                 .frame(width: 34, height: 30)
                 .background {
                     if hovering {

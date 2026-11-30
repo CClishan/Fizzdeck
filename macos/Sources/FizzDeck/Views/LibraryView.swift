@@ -139,7 +139,7 @@ struct LibraryView: View {
                             }
 
                             if selectionMode, let message = batchFeedback?.message {
-                                Label(message, systemImage: "info.circle")
+                                Label(message, fizzSymbol: "info.circle")
                                     .font(FizzTypography.micro)
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -421,7 +421,7 @@ struct LibraryView: View {
 
     private var emptyResults: some View {
         ContentUnavailableView {
-            Label(FizzL10n.text("没有匹配项目", "No matching projects"), systemImage: "square.grid.2x2")
+            Label(FizzL10n.text("没有匹配项目", "No matching projects"), fizzSymbol: "square.grid.2x2", size: .lg)
         } description: {
             Text(localQuery.hasActiveFilters
                 ? FizzL10n.text("当前筛选条件下没有项目，清除筛选后再试。", "No projects match these filters. Clear the filters to try again.")
@@ -447,7 +447,7 @@ struct LibraryView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ContentUnavailableView {
-                Label(FizzL10n.text("还没有项目", "No projects yet"), systemImage: "square.stack.3d.up")
+                Label(FizzL10n.text("还没有项目", "No projects yet"), fizzSymbol: "square.stack.3d.up", size: .lg)
             } description: {
                 Text(FizzL10n.text("扫描常用目录或手动添加文件夹，FizzDeck 会分析 Git、AI 会话和体积。", "Scan for projects or add a folder to see Git status, AI sessions, and disk usage."))
             } actions: {

@@ -262,6 +262,8 @@ enum RepositoryScanner {
         updated.changes = git?.changes ?? .zero
         updated.ahead = git?.ahead ?? 0
         updated.behind = git?.behind ?? 0
+        updated.gitChangesAvailable = git?.changesAvailable
+        updated.gitTrackingAvailable = git?.trackingAvailable
         updated.weekly = weekly ?? [:]
         updated.sessions = sessions
         updated.recent = latestDate(git?.lastCommit?.date, sessions.lastSessionAt) ?? project.recent

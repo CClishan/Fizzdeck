@@ -1,4 +1,5 @@
 import CryptoKit
+import FizzDeckContext
 import Foundation
 import Observation
 
@@ -9,6 +10,7 @@ struct SessionAISummary: Codable, Sendable, Equatable {
     let isAIGenerated: Bool
     let generatedAt: Date
     let fingerprint: String
+    var sourceProjectPath: String? = nil
 }
 
 struct ProjectStatusAISummary: Codable, Sendable, Equatable {
@@ -556,6 +558,7 @@ final class SummaryEngine {
             projectName: projectName,
             copyMode: copyMode
         )
+        let sourceProjectPath = session.cwd.flatMap(ProjectContextDisk.canonical)
 
         do {
             let response = try await execute(request)
@@ -569,7 +572,8 @@ final class SummaryEngine {
                 blockerOrNext: parsed.secondary,
                 isAIGenerated: true,
                 generatedAt: Date(),
-                fingerprint: fingerprint
+                fingerprint: fingerprint,
+                sourceProjectPath: sourceProjectPath
             )
             SummaryCacheStore.saveSession(summary, directory: cacheDirectory)
             guard fingerprint == SummaryCacheStore.sessionFingerprint(for: session) else {

@@ -43,7 +43,7 @@ struct TestsTabView: View {
                                 }
                             } else {
                                 ContentUnavailableView {
-                                    Label(FizzL10n.text("还没有测试输出", "No test output yet"), systemImage: "terminal")
+                                    Label(FizzL10n.text("还没有测试输出", "No test output yet"), fizzSymbol: "terminal", size: .lg)
                                 } description: {
                                     Text(project.test == nil ? FizzL10n.text("这个项目没有 test / check / typecheck 脚本。", "This project has no test, check or typecheck script.") : FizzL10n.text("底栏「运行测试」会在项目目录执行命令，并实时回显输出。", "Use “Run tests” in the bottom bar to run the command in the project folder and see live output."))
                                 }

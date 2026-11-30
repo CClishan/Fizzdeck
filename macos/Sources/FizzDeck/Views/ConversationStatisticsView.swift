@@ -8,15 +8,15 @@ struct ConversationMetricBand: View {
         let totals = selection.totals
         let unknownCosts = totals.sessions - totals.priced
         let sessions = metric(FizzL10n.text("对话", "Sessions"), Format.count(totals.sessions),
-                              FizzL10n.text("\(selection.projectPaths.count) 个项目", SessionSummaryText.englishCount(selection.projectPaths.count, "project")))
+                              FizzL10n.text("\(selection.projectPaths.count) 个项目", SessionSummaryText.englishCount(selection.projectPaths.count, "project")), ink: WeeklyRecapMetric.sessions.ink)
         let tokens = metric("Tokens", totals.withUsage > 0 ? Format.compactCount(totals.tokens) : "—",
-                            coverage(totals.withUsage, total: totals.sessions))
+                            coverage(totals.withUsage, total: totals.sessions), ink: WeeklyRecapMetric.tokens.ink)
         let cache = metric(FizzL10n.text("缓存读取", "Cache read"), totals.withCacheReads > 0 ? Format.compactCount(totals.cacheRead) : "—",
-                           totals.withCacheReads > 0 ? FizzL10n.text("\(totals.withCacheReads) 次有缓存读记录", "\(totals.withCacheReads) with cache reads") : nil)
+                           totals.withCacheReads > 0 ? FizzL10n.text("\(totals.withCacheReads) 次有缓存读记录", "\(totals.withCacheReads) with cache reads") : nil, ink: FizzTheme.slateInk)
         let cost = metric(FizzL10n.text("费用 · USD", "Cost · USD"), Format.cost(totals.value(.cost), estimated: totals.estimated) ?? "—",
-                          unknownCosts > 0 ? FizzL10n.text("\(unknownCosts) 次未计价", SessionSummaryText.englishCount(unknownCosts, "unpriced session")) : totals.estimated ? FizzL10n.text("含估算", "Includes estimates") : nil)
+                          unknownCosts > 0 ? FizzL10n.text("\(unknownCosts) 次未计价", SessionSummaryText.englishCount(unknownCosts, "unpriced session")) : totals.estimated ? FizzL10n.text("含估算", "Includes estimates") : nil, ink: WeeklyRecapMetric.cost.ink)
         let time = metric(WeeklyRecapMetric.agentTime.title, WeeklyRecapMetric.agentTime.label(totals.value(.agentTime)),
-                          coverage(totals.timed, total: totals.sessions))
+                          coverage(totals.timed, total: totals.sessions), ink: WeeklyRecapMetric.agentTime.ink)
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 0) {
                 sessions
@@ -56,9 +56,9 @@ struct ConversationMetricBand: View {
         return FizzL10n.text("\(known)/\(total) 次有记录", "\(known)/\(total) recorded")
     }
 
-    private func metric(_ name: String, _ value: String, _ detail: String?) -> some View {
+    private func metric(_ name: String, _ value: String, _ detail: String?, ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(FizzTypography.caption).foregroundStyle(.secondary)
+            Text(name).fizzStatus(ink).font(FizzTypography.caption).foregroundStyle(.secondary)
             Text(value).font(FizzTypography.codeFont(19, weight: .semibold))
             Text(detail ?? " ").font(FizzTypography.micro).foregroundStyle(.secondary).accessibilityHidden(detail == nil)
         }
@@ -113,8 +113,8 @@ struct ConversationStatisticsView: View {
         }
     }
 
-    private var metricLabel: String {
-        switch metric {
+    private func metricLabel(_ item: WeeklyRecapMetric) -> String {
+        switch item {
         case .agentTime: FizzL10n.text("时长", "Agent time")
         case .cost: FizzL10n.text("费用", "Cost")
         case .sessions: FizzL10n.text("对话", "Sessions")
@@ -131,21 +131,19 @@ struct ConversationStatisticsView: View {
                         ? FizzL10n.text("趋势 · 每 \(statistics.daysPerBucket) 天", "Trend · every \(statistics.daysPerBucket) days")
                         : FizzL10n.text("每日趋势", "Daily trend"))
                 Spacer(minLength: 0)
-                Picker(FizzL10n.text("趋势指标", "Trend metric"), selection: $metric) {
-                    Text("Tokens").tag(WeeklyRecapMetric.tokens)
-                    Text(FizzL10n.text("对话", "Sessions")).tag(WeeklyRecapMetric.sessions)
-                    Text(FizzL10n.text("费用", "Cost")).tag(WeeklyRecapMetric.cost)
-                    Text(FizzL10n.text("时长", "Agent time")).tag(WeeklyRecapMetric.agentTime)
+                FizzSegmentedCapsule(items: [.tokens, .sessions, .cost, .agentTime], selection: $metric, height: .compact) { item, _ in
+                    Text(metricLabel(item)).fizzStatus(item.ink).font(FizzTypography.caption)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 255)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(FizzL10n.text("趋势指标", "Trend metric"))
             }
             if measured {
                 Chart {
                     ForEach(statistics.buckets) { bucket in
                         // A missing measurement has no bar. The time domain still includes that bucket.
                         if let value = bucket.totals.value(metric) {
-                            BarMark(x: .value(FizzL10n.text("日期", "Date"), bucket.id, unit: .day), y: .value(metricLabel, value))
-                                .foregroundStyle(Color.primary.opacity(reading?.id == bucket.id ? 0.86 : 0.48))
+                            BarMark(x: .value(FizzL10n.text("日期", "Date"), bucket.id, unit: .day), y: .value(metricLabel(metric), value))
+                                .foregroundStyle(metric.ink.opacity(reading?.id == bucket.id ? 1 : 0.67))
                                 .cornerRadius(2)
                                 .accessibilityLabel(Format.monthDay(bucket.id))
                                 .accessibilityValue(label(bucket.totals))
@@ -196,7 +194,7 @@ struct ConversationStatisticsView: View {
                         }
                         if rank.totals.withUsage > 0, peak > 0 {
                             GeometryReader { proxy in
-                                Capsule().fill((byProject ? ProjectAccentColor.color(for: rank.id) : Color.secondary).opacity(0.76)).frame(width: proxy.size.width * (rank.totals.tokens / peak))
+                                Capsule().fill((byProject ? ProjectAccentColor.color(for: rank.id) : WeeklyRecapMetric.tokens.ink).opacity(0.76)).frame(width: proxy.size.width * (rank.totals.tokens / peak))
                             }
                             .frame(height: 3).background(FizzTheme.recessedFill, in: Capsule()).accessibilityHidden(true)
                         }
@@ -222,7 +220,7 @@ struct ConversationStatisticsView: View {
                 let labels = ["1–5", "6–15", "16–30", "31–60", "61–120", "121+"]
                 Chart(Array(labels.enumerated()), id: \.offset) { index, label in
                     BarMark(x: .value(FizzL10n.text("轮次", "Turns"), label), y: .value(FizzL10n.text("对话", "Sessions"), statistics.turnCounts[index]))
-                        .foregroundStyle(Color.secondary.opacity(0.74)).cornerRadius(2)
+                        .foregroundStyle(WeeklyRecapMetric.sessions.ink.opacity(0.74)).cornerRadius(2)
                 }
                 .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) }
                 .frame(height: 99)
@@ -241,6 +239,7 @@ struct ConversationStatisticsView: View {
             ForEach(items) { item in
                 Button { selectSession(item) } label: {
                     HStack(spacing: FizzSpacing.row) {
+                        ConversationSessionIcon(record: item.record)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.record.primaryIntent ?? HomeDashboardModel.toolTitle(item.record.tool))
                                 .font(FizzTypography.caption(.semibold)).lineLimit(1)

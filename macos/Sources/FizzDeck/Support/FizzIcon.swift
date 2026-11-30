@@ -2,25 +2,43 @@ import AppKit
 import SwiftUI
 
 struct FizzIcon: View {
+    @Environment(\.fizzIconInk) private var inheritedInk
     let symbol: String
     private let side: CGFloat
+    private let ink: Color?
 
-    init(_ size: FizzIconSize, symbol: String) {
+    init(_ size: FizzIconSize, symbol: String, navigation: Bool = false, ink: Color? = nil) {
         self.symbol = symbol
-        self.side = size.rawValue
+        self.side = size.rawValue * (navigation ? 1.1 : 1)
+        self.ink = ink
     }
 
     var body: some View {
-        if let image = FizzIconAsset.image(for: symbol) {
-            Image(nsImage: image)
-                .resizable()
-                .interpolation(.high)
-                .renderingMode(.template)
-                .frame(width: side, height: side)
-        } else {
-            Image(systemName: symbol)
-                .font(.system(size: side, weight: .medium))
-                .frame(width: side, height: side)
+        Group {
+            if let image = FizzIconAsset.image(for: symbol) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .renderingMode(.template)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: side, weight: .medium))
+                    .symbolRenderingMode(.monochrome)
+            }
+        }
+        .frame(width: side, height: side)
+        .foregroundStyle(ink ?? inheritedInk ?? Self.color(for: symbol))
+    }
+
+    static func color(for symbol: String) -> Color {
+        switch symbol.prefix(while: { $0 != "." }) {
+        case "bubble", "text", "sparkles", "wand", "atom", "cpu", "brain", "point", "paintpalette", "square", "number": FizzTheme.violetInk
+        case "terminal", "play", "checkmark", "checklist", "stethoscope", "lock", "bolt", "power": FizzTheme.greenInk
+        case "calendar", "clock", "star", "pin", "bookmark", "folder", "shippingbox", "archivebox", "bell", "key", "diamond", "creditcard": FizzTheme.amberInk
+        case "exclamationmark": symbol.contains("triangle") ? FizzTheme.statusWarning : FizzTheme.statusDanger
+        case "trash", "stop": FizzTheme.statusDanger
+        case "house", "doc", "chart", "globe", "magnifyingglass", "info", "slider", "network", "link", "photo", "desktopcomputer", "book", "plus": FizzTheme.blueInk
+        default: FizzTheme.slateInk
         }
     }
 
@@ -29,8 +47,26 @@ struct FizzIcon: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var fizzIconInk: Color? = nil
+}
+
+extension Label where Title == Text, Icon == FizzIcon {
+    @MainActor init(_ title: String, fizzSymbol: String, size: FizzIconSize = .md) {
+        self.init { Text(title) } icon: { FizzIcon(size, symbol: fizzSymbol) }
+    }
+}
+
 private enum FizzIconAsset {
     nonisolated(unsafe) private static let cache = NSCache<NSString, NSImage>()
+
+    private static let productAliases: [String: String] = [
+        "book": "reading", "book.closed": "reading",
+        "bubble.left": "message", "bubble.left.and.exclamationmark.bubble.right": "feedback",
+        "checklist": "todos", "doc": "file", "list.bullet.rectangle": "form",
+        "questionmark.bubble": "question", "questionmark.circle": "question",
+        "sparkles.rectangle.stack": "progress", "square.and.arrow.down": "save", "square.and.arrow.up": "share",
+    ]
 
     private static let aliases: [String: String] = [
         "archivebox": "archive",
@@ -163,17 +199,18 @@ private enum FizzIconAsset {
     ]
 
     static func image(for symbol: String) -> NSImage? {
-        let name = aliases[symbol]
-            ?? aliases[symbol.replacingOccurrences(of: ".fill", with: "")]
-            ?? symbol
-        let key = name as NSString
+        let base = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
+        let name = aliases[symbol] ?? aliases[base] ?? base
+        let productName = productAliases[symbol] ?? productAliases[base] ?? name
+        let key = symbol as NSString
         if let cached = cache.object(forKey: key) {
             return cached
         }
-        guard let url = assetURL(named: name),
-              let image = NSImage(contentsOf: url) else {
-            return nil
-        }
+        let bundle = FizzAsset.usesAppBundle ? Bundle.main : Bundle.module
+        let folder = FizzAsset.usesAppBundle ? "Icons/Product" : "Product"
+        let product = bundle.url(forResource: productName, withExtension: "svg", subdirectory: folder)
+        guard let image = product.flatMap({ NSImage(contentsOf: $0) })
+            ?? assetURL(named: name).flatMap({ NSImage(contentsOf: $0) }) else { return nil }
         image.isTemplate = true
         cache.setObject(image, forKey: key)
         return image

@@ -179,7 +179,9 @@ enum GitService {
             lastCommit: parseLastCommit(log),
             changes: changes,
             ahead: counts.ahead,
-            behind: counts.behind
+            behind: counts.behind,
+            changesAvailable: status != nil,
+            trackingAvailable: tracking != nil
         )
     }
 
