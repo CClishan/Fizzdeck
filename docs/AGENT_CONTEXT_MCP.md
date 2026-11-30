@@ -45,4 +45,4 @@ Claude Desktop：将 `fizzdeck` 合并到现有 `mcpServers`，然后重启客�
 
 把会话列表中的 `ref` 交给 `fizzdeck_get_session`。默认从第 1 条开始，每页最多 20 条、6,000 个 Unicode 码位；`max_messages` 和 `max_chars` 可提高至 30 和 16,000。长消息可跨页，直接传回 `next_cursor` 里的序号、位置和版本；内容刷新导致版本变化时，重新从第一页读取。每个项目最多保存 30 条受支持的近期会话，原文总量最多 2 MiB；单会话最多 1,000 条消息、256 KiB。`source_truncated` 表示快照只包含部分原文，未验证到归属的日志也不提供原文。
 
-结果附 `snapshot_at` 和各来源自己的时间。会话索引及 Git 数据超过 1 小时、完整体检超过 15 分钟、端口和启动进程观测超过 5 分钟，会标为 `stale`。`not_observed` 表示没有观测，`partial` 表示只记录了部分检查；没有发现项不等于完成体检。`port_is_open` 只表示该端口当时有监听；`app_launch_running` 只表示 App 当时仍跟踪本项目的启动进程，不能据此确定监听归属。快照标记来自现有记录，助手不会再验证 Git 对象是否可还原。
+结果附 `snapshot_at` 和各来源自己的时间。会话索引及 Git 数据超过 1 小时、完整体检超过 15 分钟、端口和启动进程观测超过 5 分钟，会标为 `stale`。`not_observed` 表示没有观测，`partial` 表示只记录了部分检查；没有发现项不等于完成体检。v0.9.9.8 起，若本次受管启动顺延了端口，`preview_port` 返回实际分配的端口。`port_is_open` 只表示该端口当时有监听；`app_launch_running` 只表示 App 当时仍跟踪本项目的启动进程，不能据此确定监听归属。快照标记来自现有记录，助手不会再验证 Git 对象是否可还原。

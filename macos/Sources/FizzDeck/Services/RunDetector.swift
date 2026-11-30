@@ -91,6 +91,20 @@ struct ProjectScriptPreferences: Codable, Sendable, Equatable {
 }
 
 enum RunDetector {
+    enum PortOverride {
+        case environment
+        case arguments(separator: String, strict: Bool)
+        case springBoot
+
+        func command(_ original: String, port: Int) -> String {
+            switch self {
+            case .environment: original
+            case .arguments(let separator, let strict): "\(original)\(separator) --port \(port)\(strict ? " --strictPort" : "")"
+            case .springBoot: "\(original) -Dspring-boot.run.arguments=--server.port=\(port)"
+            }
+        }
+    }
+
     static func runConfig(_ directory: URL) -> RunConfig? {
         let packageURL = directory.appendingPathComponent("package.json")
         if FileTools.exists(packageURL), let package = FileTools.json(packageURL) {
@@ -107,7 +121,8 @@ enum RunDetector {
             let envText = FileTools.readFileIfExists(directory.appendingPathComponent(".env"))
                 + FileTools.readFileIfExists(directory.appendingPathComponent(".dev.vars"))
             let envPort = firstPort(in: envText)
-            let port = envPort ?? defaultPort(for: directory, package: package)
+            let script = scripts[name] as? String ?? ""
+            let port = declaredPort(in: script) ?? envPort ?? defaultPort(for: directory, package: package)
             return RunConfig(
                 command: "\(manager) run \(name)",
                 port: port,
@@ -126,6 +141,46 @@ enum RunDetector {
             return RunConfig(command: "gradle assembleDebug", port: 0, previewURL: nil)
         }
         return nil
+    }
+
+    static func portOverride(for run: RunConfig, in directory: URL) -> PortOverride? {
+        if ["mvn spring-boot:run", "mvn spring-boot:run -pl ruoyi-admin"].contains(run.command) {
+            return .springBoot
+        }
+        let manager = manager(for: directory)
+        let scripts = FileTools.json(directory.appendingPathComponent("package.json"))?["scripts"] as? [String: String]
+        let script = ["dev", "dev:pages"].first { run.command == "\(manager) run \($0)" }
+            .flatMap { scripts?[$0] } ?? run.command
+
+        // Forward flags only to simple invocations. A shell pipeline can route them to a different command.
+        guard script.rangeOfCharacter(from: CharacterSet(charactersIn: ";&|<>`\r\n")) == nil,
+              !script.contains("$(") else { return nil }
+        let words = script.split(whereSeparator: \.isWhitespace)
+        let arguments = Array(words.drop(while: { $0 == "cross-env" || ($0.contains("=") && !$0.hasPrefix("-")) }))
+        guard let executable = arguments.first else { return nil }
+        if !words.contains(where: { $0.hasPrefix("PORT=") }),
+           script.range(of: #"\$(?:PORT\b|\{PORT(?:\}|[:+-]))"#, options: .regularExpression) != nil {
+            return .environment
+        }
+        guard script != run.command else { return nil }
+        let subcommand = arguments.dropFirst().first
+        let fixedFlag = script.range(of: #"(?:^|\s)(?:--port|-p)(?:=|\s|$)"#, options: .regularExpression) != nil
+        if executable == "react-scripts", subcommand == "start", !words.contains(where: { $0.hasPrefix("PORT=") }) {
+            return fixedFlag ? nil : .environment
+        }
+        let vite = executable == "vite" && (subcommand == nil || subcommand == "dev" || subcommand == "serve" || subcommand?.hasPrefix("-") == true)
+        let next = executable == "next" && subcommand == "dev"
+        let dev = ["next", "nuxt", "nuxi", "astro", "wrangler"].contains(String(executable)) && subcommand == "dev"
+        let pages = executable == "wrangler" && Array(arguments.dropFirst().prefix(2)) == ["pages", "dev"]
+        // Vite and Next use the last port flag. Keep fixed arguments for other CLIs untouched.
+        guard vite || dev || pages, !fixedFlag || vite || next else { return nil }
+        return .arguments(separator: manager == "npm" ? " --" : "", strict: vite && !arguments.contains("--strictPort"))
+    }
+
+    private static func declaredPort(in script: String) -> Int? {
+        guard let match = script.firstMatch(of: #/(?:^|\s)(?:--port(?:=|\s+)|-p(?:=|\s+)|PORT=)["']?(\d{1,5})(?=["'\s]|$)/#),
+              let port = Int(match.1), (1...65535).contains(port) else { return nil }
+        return port
     }
 
     private static func defaultPort(for directory: URL, package: [String: Any]) -> Int {
@@ -300,7 +355,8 @@ enum RunDetector {
               match.numberOfRanges > 1,
               let valueRange = Range(match.range(at: 1), in: text)
         else { return nil }
-        return Int(text[valueRange])
+        guard let port = Int(text[valueRange]), (1...65535).contains(port) else { return nil }
+        return port
     }
 
     private static func sourceOrder(_ source: ProjectScriptSource) -> Int {

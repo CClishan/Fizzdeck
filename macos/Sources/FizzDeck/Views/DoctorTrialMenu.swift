@@ -18,16 +18,7 @@ struct DoctorTrialMenu: View {
     }
 }
 
-struct ProjectTrialPanel: View {
-    let project: RepoProject
-    var body: some View {
-        Panel(title: FizzL10n.text("项目试跑", "Project trial run"), symbol: "project-trial", fillHeight: true) {
-            TrialControls(project: project).id(project.path)
-        }
-    }
-}
-
-private struct TrialControls: View {
+struct TrialControls: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(ProjectActions.self) private var actions
     let project: RepoProject
@@ -47,6 +38,7 @@ private struct TrialControls: View {
                     HStack(spacing: FizzSpacing.row) {
                         Text(verbatim: choice.command)
                             .font(FizzTypography.mono)
+                            .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                         Spacer(minLength: 0)
                         FizzActionButton(title: FizzL10n.text("试跑 \(choice.kind.rawValue)", "Run \(choice.kind.rawValue)"), height: .compact) {
@@ -62,10 +54,9 @@ private struct TrialControls: View {
             }
             if let run {
                 Divider()
-                HStack(spacing: FizzSpacing.row) {
+                FlowLayout(spacing: FizzSpacing.row) {
                     Text("\(run.choice.kind.rawValue) · \(run.summary)")
                         .font(FizzTypography.body(.medium))
-                    Spacer()
                     FizzActionButton(title: FizzL10n.text("完整日志", "Full log"), height: .compact) { SystemActions.open(run.logURL.path) }
                         .disabled(!FileTools.exists(run.logURL))
                     if run.status == .running {

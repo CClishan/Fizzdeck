@@ -111,8 +111,8 @@ FizzDeck 是一个**面向小白 Vibe Coder 的本地优先 macOS 项目与 AI �
 | 页签 | 内容 |
 | :--- | :--- |
 | **进度** | 「做到哪了」、按天对话时间线、对话标记、改动文件与还原入口；可切换查看全部原始会话。 |
-| **运行** | 体检问题、服务启动/停止、脚本、测试、实时日志、报错解释与求助 prompt。 |
-| **版本** | 分支、改动、Diff、暂存、内联「存个版本」、推送；Stash / 分支 / Worktree 收在同一页的进阶区。 |
+| **运行** | 左侧列体检、服务、试跑和日志状态；点击条目后在右侧启动服务、运行命令、读日志或处理问题。 |
+| **版本** | 左侧列状态、改动和历史；右侧查看 Diff、暂存、保存、同步及管理并行工作区。 |
 | **项目信息** | 项目简介、备注、技术栈、占用空间与清理入口、精简文档列表（点击弹窗预览）。 |
 
 ### 7. 项目库、Git、服务与安全边界
@@ -121,7 +121,7 @@ FizzDeck 是一个**面向小白 Vibe Coder 的本地优先 macOS 项目与 AI �
 - **Git**：[GitTabView.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Views/GitTabView.swift) 支持内嵌 Diff、单文件暂存、Stash、切换分支前脏检查、fetch / fast-forward pull / push、Worktree 感知。
 - **开发服务**：[RunDetector.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/RunDetector.swift) 读取 npm、Makefile、justfile；启动/停止、测试、端口探测与日志尾部读取。
 - **端口冲突**：[PortConflictService.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/PortConflictService.swift) 只读探测 PID，确认后仅发送 `SIGTERM`，排除 FizzDeck 自身与系统关键进程。
-  两个项目配置同一预览端口时，先启动的服务继续运行。第二个项目在执行开发命令前会被拦下，不会自动改用下一端口。常规扫描只检查端口是否有监听，同端口的运行徽章不能证明由哪个项目启动。要并行运行，请给第二个服务指定独立的实际监听端口；Node 项目在 `.env` 或 `.dev.vars` 的 `PORT` 也应与之相同，再重新扫描。
+  受管启动优先使用默认端口。若已占用且命令支持传入端口，FizzDeck 从下一位起找最多 32 个端口，跳过已有监听和正在分配的端口。不改变项目配置或停止占用进程。运行页、预览、停止和 Agent 状态使用本次实际分配的端口；确认监听属于本次启动后才显示就绪。支持常见的 Vite、Next 等开发脚本；无法传入端口的自定义命令仍会提示去核对占用或修改命令。普通扫描的端口观测仍只表示有监听。
 - **安全移除**：[ProjectRemovalService.swift](file:///Users/a003/dsh-workspace/repo-dashboard/macos/Sources/FizzDeck/Services/ProjectRemovalService.swift) 只接受受管目录，拒绝过浅/受保护路径，运行中的服务或测试不允许删除，永久删除前复制到 `~/.repodeck/trash`。
 
 ### 8. 分发、应用内更新与打包

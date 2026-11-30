@@ -99,7 +99,7 @@ struct ProjectListRow: View {
             }
             .frame(width: 62, alignment: .trailing)
             if project.port == .running {
-                PortStatusBadge(state: project.port, port: project.run?.port)
+                PortStatusBadge(state: project.port, port: store.developmentPort(for: project))
             }
         }
         .font(FizzTypography.micro)

@@ -67,6 +67,92 @@ final class PortConflictServiceTests: ChineseInterfaceTestCase {
     }
 
     @MainActor
+    func testConcurrentProjectsReserveSeparatePortsAndStoppingOneKeepsTheOtherLive() async throws {
+        let base = try directory()
+        let port = try XCTUnwrap((52_000..<54_000).first { PortProbe.canBind($0) && PortProbe.canBind($0 + 1) })
+        let store = RepositoryStore(marksFile: base.appendingPathComponent("marks.json"))
+        let actions = ProjectActions(logs: base.appendingPathComponent("logs"))
+        func makeProject(_ name: String) throws -> RepoProject {
+            let dir = base.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try """
+            import socket, sys, pathlib, time
+            with socket.socket() as server:
+                server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                server.bind(('127.0.0.1', int(sys.argv[1])))
+                server.listen()
+                server.settimeout(.25)
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and pathlib.Path.cwd().exists():
+                    try:
+                        connection, _ = server.accept()
+                        with connection:
+                            connection.settimeout(.5)
+                            if connection.recv(4096):
+                                body = pathlib.Path.cwd().name.encode()
+                                connection.sendall(b'HTTP/1.0 200 OK\\r\\n\\r\\n' + body)
+                    except OSError:
+                        pass
+            """.write(to: dir.appendingPathComponent("listen.py"), atomically: true, encoding: .utf8)
+            return RepoProject(path: dir.path, name: name, displayName: name, group: "", recent: nil,
+                               branch: nil, lastCommit: nil, dirtyCount: 0, changes: .zero, ahead: 0, behind: 0,
+                               weekly: [:], stacks: [], size: .empty, cleanup: .empty,
+                               run: RunConfig(command: #"exec /usr/bin/python3 -I listen.py "$PORT""#, port: port, previewURL: nil),
+                               sessions: .empty, intro: .empty, artwork: nil, test: nil, starred: false, color: nil, note: "", port: .stopped)
+        }
+        let first = try makeProject("First")
+        let second = try makeProject("Second")
+        store.projects = [first, second]
+        defer { if let toast = ToastCenter.shared.current { ToastCenter.shared.dismiss(id: toast.id) } }
+
+        async let launchFirst: Void = actions.launch(first, store: store)
+        async let launchSecond: Void = actions.launch(second, store: store)
+        _ = await (launchFirst, launchSecond)
+        let firstLaunch = try XCTUnwrap(actions.developmentLaunches[first.path])
+        let secondLaunch = try XCTUnwrap(actions.developmentLaunches[second.path])
+        XCTAssertEqual(Set([firstLaunch.port, secondLaunch.port]), Set([port, port + 1]))
+        XCTAssertEqual(store.projects.map(\.port), [.running, .running])
+        XCTAssertEqual(store.projects.map { $0.run?.port }, [port, port])
+        let assigned = firstLaunch.port > port ? first : second
+        let defaulted = firstLaunch.port == port ? first : second
+        for project in [assigned, defaulted] {
+            let url = try XCTUnwrap(actions.developmentLaunches[project.path]?.previewURL)
+            let result = await Shell.run("/usr/bin/curl", ["--noproxy", "*", "-fsS", url], timeout: 3)
+            XCTAssertEqual(result?.text, project.name)
+        }
+
+        await actions.stop(assigned, store: store, confirm: { owner, occupant in
+            owner.port == port + 1 && owner.path == assigned.path && owner.owns(listener: occupant.pid)
+        })
+        XCTAssertFalse(PortProbe.isOpen(port + 1))
+        XCTAssertTrue(PortProbe.isOpen(port), FileTools.tail(URL(fileURLWithPath: actions.logPath(for: defaulted)), bytes: 2_000))
+        XCTAssertEqual(store.projects.first { $0.path == assigned.path }?.port, .stopped)
+        await actions.stop(defaulted, store: store, confirm: { owner, _ in owner.port == port })
+        XCTAssertFalse(PortProbe.isOpen(port))
+    }
+
+    func testDetectedFrameworkPortOverridePreservesThePackageManagerAndRejectsUnknownOrChainedCommands() throws {
+        let dir = try directory()
+        let package = dir.appendingPathComponent("package.json")
+        func configure(_ script: String) throws -> RunConfig {
+            try JSONSerialization.data(withJSONObject: ["scripts": ["dev": script], "dependencies": ["vite": "*"]]).write(to: package)
+            return try XCTUnwrap(RunDetector.runConfig(dir))
+        }
+        let npm = try configure("vite --host 127.0.0.1")
+        XCTAssertEqual(RunDetector.portOverride(for: npm, in: dir)?.command(npm.command, port: 5174), "npm run dev -- --port 5174 --strictPort")
+        try Data().write(to: dir.appendingPathComponent("pnpm-lock.yaml"))
+        let pnpm = try configure("next dev")
+        XCTAssertEqual(RunDetector.portOverride(for: pnpm, in: dir)?.command(pnpm.command, port: 3001), "pnpm run dev --port 3001")
+        let fixed = try configure("vite --port 4200")
+        XCTAssertEqual(fixed.port, 4200)
+        XCTAssertEqual(RunDetector.portOverride(for: fixed, in: dir)?.command(fixed.command, port: 4201), "pnpm run dev --port 4201 --strictPort")
+        let custom = try configure("node server.mjs --port 4200")
+        XCTAssertNil(RunDetector.portOverride(for: custom, in: dir))
+        let chain = try configure("vite && npm run check")
+        XCTAssertNil(RunDetector.portOverride(for: chain, in: dir))
+    }
+
+    @MainActor
     func testSharedStopRoutesUntrackedListenerToDoctorAndOnlyStopsTheRecordedLaunch() async throws {
         let dir = try directory()
         let (external, port) = try await startListener(in: dir, log: "dev.log").waitUntilReady()
@@ -79,7 +165,7 @@ final class PortConflictServiceTests: ChineseInterfaceTestCase {
         let actions = ProjectActions()
         store.projects = [project]
         var presented = false
-        await actions.stop(project, store: store) { presented = true }
+        await actions.stop(project, store: store, presentNotice: { presented = true })
         XCTAssertTrue(presented)
         XCTAssertTrue(actions.message(for: dir.path)?.contains("逐个核对 PID") == true)
         let notice = try XCTUnwrap(ToastCenter.shared.current)

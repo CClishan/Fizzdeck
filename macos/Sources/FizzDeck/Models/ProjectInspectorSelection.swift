@@ -4,6 +4,11 @@ enum ProjectServiceSelection: Hashable {
     case development
     case tests
     case script(ProjectScript)
+    case scripts
+    case trial
+    case logs
+    case check(String)
+    case checkSettings
 
     var id: String {
         switch self {
@@ -13,8 +18,17 @@ enum ProjectServiceSelection: Hashable {
             "tests"
         case .script(let script):
             "script:\(script.id)"
+        case .scripts: "scripts"
+        case .trial: "trial"
+        case .logs: "logs"
+        case .check(let id): "check:\(id)"
+        case .checkSettings: "check-settings"
         }
     }
+}
+
+enum ProjectVersionSelection: String, Hashable {
+    case status, save, changes, worktrees, protection
 }
 
 enum ProjectInspectorSelection: Identifiable, Hashable {
@@ -25,6 +39,7 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
     case mark(SessionMark, file: String? = nil)
     case document(DocFile)
     case service(ProjectServiceSelection)
+    case version(ProjectVersionSelection)
 
     var id: String {
         switch self {
@@ -42,6 +57,8 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
             "document:\(doc.file)"
         case .service(let service):
             "service:\(service.id)"
+        case .version(let page):
+            "version:\(page.rawValue)"
         }
     }
 

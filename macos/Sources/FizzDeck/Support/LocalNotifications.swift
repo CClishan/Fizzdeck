@@ -2,6 +2,7 @@ import UserNotifications
 
 enum LocalNotifications {
     static func requestAuthorization() async {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .notDetermined else { return }
@@ -14,6 +15,7 @@ enum LocalNotifications {
         projectPath: String? = nil,
         tab: ProjectTab? = nil
     ) async {
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized

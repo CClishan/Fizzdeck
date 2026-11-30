@@ -50,7 +50,7 @@ struct PreviewProject: Equatable, Sendable {
     let logPath: String
 
     @MainActor static func from(_ project: RepoProject, actions: ProjectActions) -> Self? {
-        guard let port = project.run?.port, (1...65535).contains(port) else { return nil }
+        guard let port = actions.developmentPort(for: project), (1...65535).contains(port) else { return nil }
         return Self(path: project.path, title: project.displayName, port: port, logPath: actions.logPath(for: project))
     }
 

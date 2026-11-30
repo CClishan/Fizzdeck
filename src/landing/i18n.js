@@ -7,7 +7,7 @@ export const COPY = {
     meta: {
       title: 'FizzDeck — 记得住、回得去、跑得起。',
       description:
-        '给 AI 项目的原生 Mac 工作台。接上进度、退回改坏、本机跑起。v0.9.3（Build 26）支持中英文界面。',
+        '在 Mac 上接着上次的工作、查看文件改动、并行启动开发服务。也可以通过只读 MCP 查询你授权的项目。',
     },
     nav: {
       skip: '跳到主要内容',
@@ -16,6 +16,7 @@ export const COPY = {
       features: '能力',
       shortcut: '快捷键',
       faq: '常见问题',
+      docs: 'MCP 文档',
       download: '下载公开版',
       langSwitch: 'EN',
       langAria: 'Switch to English',
@@ -25,7 +26,7 @@ export const COPY = {
       rest: '给 AI 项目的原生 Mac 工作台。',
       primaryCta: '下载 macOS 公开版',
       secondaryCta: 'GitHub 源码',
-      note: 'v0.9.3（Build 26） · Apple Silicon · macOS 26+',
+      note: 'v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+',
       stageCaption: 'FizzDeck 工作台动态界面示意',
       stage: {
         nav: { workbench: '工作台', chats: '对话', library: '项目库', doctor: '体检' },
@@ -57,7 +58,7 @@ export const COPY = {
         attentionRows: [
           { project: 'Studio Atlas', warning: '项目依赖未安装', detail: '检测到 package.json，但还没有安装依赖' },
           { project: 'Field Notes', warning: '项目依赖未安装', detail: '检测到 package.json，但还没有安装依赖' },
-          { project: 'Rendu Process', warning: '端口 4770 被占用', detail: 'node 正在使用，试跑前先释放' },
+          { project: 'Rendu Process', warning: '默认端口 4770 已占用', detail: '启动时会尝试下一个可用端口' },
         ],
         weekTitle: '这周做了什么',
         weekMeta: '对话 · 版本',
@@ -92,9 +93,9 @@ export const COPY = {
         },
         {
           id: 'services',
-          alt: '示意图：运行页的体检结果，Node、Git 和密钥检查通过，端口 4770 需要释放后启动。',
+          alt: '示意图：运行页显示默认端口 4770 已占用，开发服务改用 4771。',
           lead: '跑得起。',
-          rest: '体检盯依赖、端口、密钥和版本保护；跑不起来时先给能点的一步，而不是一串报错。',
+          rest: '体检先查依赖、端口和密钥。支持切换端口的项目可以并行启动。',
         },
       ],
       scenes: {
@@ -146,24 +147,24 @@ export const COPY = {
         },
         run: {
           heading: '运行前检查',
-          summary: '3 项通过 · 1 项需处理',
+          summary: '3 项通过 · 1 项提醒',
           recheck: '重新检查',
           checks: [
             { label: 'Node', value: '22.14' },
             { label: 'Git 身份', value: '已配置' },
             { label: '.env 保护', value: '已开启' },
           ],
-          portLabel: '端口 :4770',
-          portBadge: '需处理',
+          portLabel: '默认端口 :4770',
+          portBadge: '会顺延',
           portTitle: '被 node · PID 4821 占用',
-          portBody: '试跑前先释放端口，再启动开发服务。',
-          action: '释放并启动',
+          portBody: '启动时会查找下一个可用端口。',
+          action: '启动服务',
           headerCta: '试跑一下',
           terminal: {
             title: '上次运行',
             meta: '3 分钟前 · 仅本机',
             command: 'npm run dev',
-            state: '等待端口',
+            state: '运行中 · :4771',
           },
         },
       },
@@ -193,7 +194,7 @@ export const COPY = {
           rest: '本地 FTS5 覆盖跨项目对话，短词也有回退；搜到哪条就直达哪个节点。',
         },
         {
-          icon: 'shield',
+          icon: 'copy',
           lead: '纯剪贴板接力卡。',
           rest: '把项目状态和最近对话整理成 Markdown，复制给任意 Agent；不写项目文件，发送前脱敏。',
         },
@@ -208,19 +209,19 @@ export const COPY = {
           rest: '比较对话前后差异，按文件还原；对话后新建的文件默认保留，不替你做删除决定。',
         },
         {
-          icon: 'play',
+          icon: 'shield',
           lead: '存个版本 + 密钥拦截。',
           rest: '在项目里直接存版本；推送前检查 .env 和已跟踪文件里的密钥，先拦住再解释。',
         },
         {
-          icon: 'hard-drive',
+          icon: 'doctor',
           lead: 'Doctor 体检。',
           rest: '依赖或环境文件变化时重新体检；工作台也会提醒关注仓库有新的云端改动。',
         },
         {
-          icon: 'menubar',
+          icon: 'trial',
           lead: '运行页先体检。',
-          rest: '看清哪个进程占着开发端口。自己点「试跑一下」才会构建、检查类型或运行测试，日志里随时可停。',
+          rest: '左侧看状态，右侧启动服务、试跑和查日志。端口被占用时，支持的命令会自动找空位。',
         },
         {
           icon: 'layers',
@@ -344,7 +345,7 @@ export const COPY = {
     meta: {
       title: 'FizzDeck — Remember, rewind, and run.',
       description:
-        'A native Mac workbench for AI-built projects. Resume context, undo mistakes, and run locally. FizzDeck v0.9.3 (Build 26), in English and Chinese.',
+        'Pick up where you left off, review file changes, and run development services side by side. Read shared projects through MCP.',
     },
     nav: {
       skip: 'Skip to content',
@@ -353,6 +354,7 @@ export const COPY = {
       features: 'Features',
       shortcut: 'Shortcut',
       faq: 'FAQ',
+      docs: 'MCP docs',
       download: 'Download release',
       langSwitch: '中文',
       langAria: '切换为中文',
@@ -362,7 +364,7 @@ export const COPY = {
       rest: 'A native Mac workbench for AI-built projects.',
       primaryCta: 'Download for Mac',
       secondaryCta: 'View on GitHub',
-      note: 'v0.9.3 (Build 26) · Apple Silicon · macOS 26+',
+      note: 'v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+',
       stageCaption: 'Animated FizzDeck workbench illustration',
       stage: {
         nav: { workbench: 'Workbench', chats: 'Chats', library: 'Library', doctor: 'Doctor' },
@@ -429,9 +431,9 @@ export const COPY = {
         },
         {
           id: 'services',
-          alt: 'Illustration: preflight checks in the Run tab, with Node, Git, and secrets passing and port 4770 needing action.',
+          alt: 'Illustration: the Run tab shows that default port 4770 is in use and the development service is running on 4771.',
           lead: 'Run.',
-          rest: 'Doctor watches dependencies, ports, secrets, and version protection before errors pile up.',
+          rest: 'Check dependencies, ports, and secrets. Supported dev services can start side by side.',
         },
       ],
       scenes: {
@@ -483,24 +485,24 @@ export const COPY = {
         },
         run: {
           heading: 'Preflight',
-          summary: '3 passed · 1 needs attention',
+          summary: '3 passed · 1 notice',
           recheck: 'Check again',
           checks: [
             { label: 'Node', value: '22.14' },
             { label: 'Git identity', value: 'Configured' },
             { label: '.env guard', value: 'Enabled' },
           ],
-          portLabel: 'Port :4770',
-          portBadge: 'Needs action',
+          portLabel: 'Default port :4770',
+          portBadge: 'Can switch',
           portTitle: 'Held by node · PID 4821',
-          portBody: 'Free the port before starting the dev server.',
-          action: 'Free & start',
+          portBody: 'The service will try the next free port when it starts.',
+          action: 'Start service',
           headerCta: 'Try a run',
           terminal: {
             title: 'Last run',
             meta: '3 min ago · Local only',
             command: 'npm run dev',
-            state: 'Waiting for port',
+            state: 'Running · :4771',
           },
         },
       },
@@ -530,7 +532,7 @@ export const COPY = {
           rest: 'Find conversations across projects with local FTS5, even for short queries.',
         },
         {
-          icon: 'shield',
+          icon: 'copy',
           lead: 'Clipboard-only handoff.',
           rest: 'Turn project state and recent conversations into Markdown for any agent—no project writes, secrets redacted.',
         },
@@ -545,19 +547,19 @@ export const COPY = {
           rest: 'Compare before and after, restore selected files; files created after the conversation stay by default.',
         },
         {
-          icon: 'play',
+          icon: 'shield',
           lead: 'Save a version + secret guard.',
           rest: 'Commit in place; before push, check .env and tracked files for secret patterns and explain the risk.',
         },
         {
-          icon: 'hard-drive',
+          icon: 'doctor',
           lead: 'Doctor.',
           rest: 'Doctor rechecks a project when dependencies or environment files change. The workbench shows when a focused repository has new remote commits.',
         },
         {
-          icon: 'menubar',
+          icon: 'trial',
           lead: 'Run-tab preflight.',
-          rest: 'See which process holds a development port. Builds, type checks, and tests run only when you start a trial; watch the log or stop it there.',
+          rest: 'See status on the left. Start a service, run a check, or read logs on the right. Supported commands try the next free port.',
         },
         {
           icon: 'layers',

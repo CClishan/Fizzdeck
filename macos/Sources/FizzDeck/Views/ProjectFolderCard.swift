@@ -65,7 +65,7 @@ struct ProjectFolderCard: View {
                     .frame(width: 18, height: 18)
                     .accessibilityHidden(true)
                 } else if project.port == .running {
-                    PortStatusBadge(state: project.port, port: project.run?.port)
+                    PortStatusBadge(state: project.port, port: store.developmentPort(for: project))
                 } else if !showsCoverPreview, let artwork = project.artwork, !artwork.isEmpty {
                     LibraryCoverMiniThumbnail(path: artwork)
                 }

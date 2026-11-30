@@ -36,7 +36,7 @@ System Shortcuts require a build signed with an Apple Team ID. The default ad-ho
 - Pre-conversation marks use temporary Git objects without moving branches or adding to branch history
 - Conversation diff review, per-file or whole-worktree restore, and undo feedback
 - New files created after a conversation are kept by default during restore
-- Inline "save a version" with rule-based or optional AI commit messages
+- Save a version in the right pane with rule-based or optional AI commit messages
 - Pre-push checks for unignored `.env` files and tracked-file secret patterns
 
 ### Run
@@ -45,6 +45,7 @@ System Shortcuts require a build signed with an Apple Team ID. The default ad-ho
 - Idle-project cleanup that defaults to moving reclaimable directories to the system Trash
 - Inline local-environment and Git-identity checks
 - Run-tab preflight with install, port-conflict, `.env`, and version-protection actions
+- Automatic port selection for supported development commands, with previews and stop actions tied to the assigned port
 - Log-error explanations and a copyable agent-help prompt
 
 ### Optional AI summaries
@@ -61,7 +62,7 @@ Four tabs, shared by plain-language and professional modes:
 |---|---|
 | **Progress** | Where you left off, conversation timeline and marks, touched files, restore actions |
 | **Run** | Doctor issues, services, scripts, tests, logs, error help |
-| **Version** | Branch, changes, diffs, staging, inline version save, push, advanced Git |
+| **Version** | Branch, changes and history. Stage, save or sync in the right pane. |
 | **Project info** | Intro, note, stack, disk usage, cleanup entry, compact document list with preview |
 
 ## Build and run
@@ -80,10 +81,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.7`, Build `40`. Override these values as needed:
+The default version is `0.9.9.8`, Build `41`. Override these values as needed:
 
 ```sh
-VERSION=0.9.9.7 BUILD_NUM=40 ./script/build_and_run.sh --build-only
+VERSION=0.9.9.8 BUILD_NUM=41 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift tests:
@@ -118,8 +119,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.9.7-arm64.dmg
-dist/FizzDeck-0.9.9.7-arm64.dmg.sha256
+dist/FizzDeck-0.9.9.8-arm64.dmg
+dist/FizzDeck-0.9.9.8-arm64.dmg.sha256
 ```
 
 The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:

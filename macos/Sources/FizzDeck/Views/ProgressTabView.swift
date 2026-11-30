@@ -171,9 +171,7 @@ struct ProgressTabView: View {
     private var whereWeLeftOffCard: some View {
         let cached = aiSummaryEnabled ? summaryEngine.cachedOrRuleBasedProjectSummary(for: project, copyMode: copyMode) : nil
         let projectSummary = cached?.isAIGenerated == true ? cached : nil
-        let recent = conversations.prefix(3)
-        let latest = recent.first
-        let previous = projectSummary == nil ? recent.dropFirst() : recent
+        let latest = conversations.first
 
         return Panel(title: FizzL10n.text("做到哪了", "Where you left off"), symbol: "sparkles.rectangle.stack", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
@@ -199,7 +197,7 @@ struct ProgressTabView: View {
                         in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                     )
                 } else if let latest {
-                    recentConversation(latest, featured: true)
+                    latestConversation(latest)
                 } else if project.sessionLoadState != .ready && store.localSessionsLinked {
                     ProgressView(FizzL10n.text("正在读取对话…", "Reading conversations…"))
                         .controlSize(.small)
@@ -213,27 +211,7 @@ struct ProgressTabView: View {
                     }
                 }
 
-                FizzSectionDivider()
-                VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                    ForEach(previous, id: \.stableID) { session in
-                        recentConversation(session)
-                    }
-
-                    if let latest, latest.endedWithError, let err = latest.lastError, !err.isEmpty {
-                        HStack(spacing: 6) {
-                            FizzIcon(.sm, symbol: "exclamationmark.triangle.fill")
-                            Text(FizzL10n.text("最近报错：\(err)", "Latest error: \(err)"))
-                                .font(FizzTypography.mono)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
-                    }
-
+                if projectSummary == nil && (project.changes.total > 0 || project.ahead > 0 || project.behind > 0) {
                     Text(FizzCopy.projectStatusSummary(
                         dirtyCount: project.changes.total,
                         ahead: project.ahead,
@@ -277,9 +255,9 @@ struct ProgressTabView: View {
         }
     }
 
-    private func recentConversation(_ session: SessionRecord, featured: Bool = false) -> some View {
+    private func latestConversation(_ session: SessionRecord) -> some View {
         let tool = HomeDashboardModel.toolTitle(session.tool)
-        let lastMessage = featured ? session.lastUser?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        let lastMessage = session.lastUser?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = lastMessage.flatMap { $0.isEmpty ? nil : $0 } ?? session.primaryIntent
             ?? FizzL10n.text("\(tool) 会话", "\(tool) session")
         let activity = Format.relative(session.modified)
@@ -291,18 +269,16 @@ struct ProgressTabView: View {
                 ConversationSessionIcon(record: session)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: title)
-                        .font(featured ? FizzTypography.cardTitle : FizzTypography.body(.medium))
-                        .lineLimit(featured ? 2 : 1)
-                    if featured {
-                        Text(tool).font(FizzTypography.caption).foregroundStyle(.secondary)
-                    }
+                        .font(FizzTypography.cardTitle)
+                        .lineLimit(2)
+                    Text(tool).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
                 }
                 Spacer(minLength: 0)
                 Text(activity).font(FizzTypography.micro).foregroundStyle(.secondary).fixedSize()
             }
-            .padding(featured ? FizzSpacing.row : 0)
+            .padding(FizzSpacing.row)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(selected ? FizzTheme.selectedFill : featured ? FizzTheme.mutedFill : .clear,
+            .background(selected ? FizzTheme.selectedFill : FizzTheme.mutedFill,
                         in: RoundedRectangle(cornerRadius: FizzRadius.control))
             .contentShape(Rectangle())
         }
@@ -422,7 +398,6 @@ struct ProgressTabView: View {
     private func sessionTimelineRow(_ session: SessionRecord) -> some View {
         let tool = HomeDashboardModel.toolTitle(session.tool)
         let title = session.primaryIntent ?? FizzL10n.text("\(tool) 会话", "\(tool) session")
-        let summary = summaryEngine.cachedOrRuleBasedSessionSummary(for: session, projectName: project.displayName, copyMode: copyMode)
         let live = store.activeAISessionIDs.contains(session.stableID)
         let highlighted = highlightedSessionID == session.id
         let selected = inspector?.isSameSelection(as: .session(session)) == true
@@ -438,27 +413,21 @@ struct ProgressTabView: View {
             HStack(alignment: .top, spacing: FizzSpacing.row) {
                 ConversationSessionIcon(record: session)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 5) {
                         if status != nil {
                             FizzStatusDot(tint: live ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
                         }
-                        Text(verbatim: title).font(FizzTypography.body(.medium)).lineLimit(2)
+                        Text(verbatim: title).font(FizzTypography.body(.medium)).lineLimit(1)
                     }
-                    Text(verbatim: metadata).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
-                    if summary.isAIGenerated, summary.headline != title {
-                        Text(verbatim: summary.headline).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
-                    }
-                    if session.endedWithError, let error = session.lastError, !error.isEmpty {
-                        Text(verbatim: error).font(FizzTypography.monoSmall).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                    Text(verbatim: metadata).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(Format.relative(session.modified)).font(FizzTypography.caption).foregroundStyle(.secondary).fixedSize()
                 FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
                     .padding(.top, 3)
             }
-            .padding(.horizontal, FizzSpacing.row).padding(.vertical, FizzSpacing.row)
+            .padding(.horizontal, FizzSpacing.row).padding(.vertical, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -492,13 +461,6 @@ struct ProgressTabView: View {
     private func loadSummaries() async {
         guard aiSummaryEnabled else { return }
         _ = await summaryEngine.summarizeProjectStatusIfNeeded(project, copyMode: copyMode)
-        for session in conversations.prefix(3) {
-            _ = await summaryEngine.summarizeSessionIfNeeded(
-                session,
-                projectName: project.displayName,
-                copyMode: copyMode
-            )
-        }
     }
 
     private func createManualMark() async {

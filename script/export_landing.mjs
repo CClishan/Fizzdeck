@@ -2,9 +2,10 @@
 // The dashboard's server, project data, and JS entry are never published.
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-const publicDir = new URL('../public/', import.meta.url);
-const output = process.argv[2];
-if (!output) throw new Error('Usage: node script/export_landing.mjs /path/to/koroo-blog');
+import { pathToFileURL } from 'node:url';
+const [output, buildDir] = process.argv.slice(2);
+if (!output) throw new Error('Usage: node script/export_landing.mjs /path/to/koroo-blog [vite-output-dir]');
+const publicDir = buildDir ? pathToFileURL(path.resolve(buildDir) + path.sep) : new URL('../public/', import.meta.url);
 await readFile(path.join(output, 'app/fizzdeck/route.ts'));
 const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', publicDir), 'utf8'));
 const files = new Set(), visited = new Set();

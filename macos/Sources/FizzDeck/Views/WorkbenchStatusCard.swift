@@ -192,9 +192,9 @@ struct WorkbenchStatusCard: View {
                     Task { await actions.stop(project, store: store) }
                 }
                 .disabled(actions.isBusy(project.path))
-                if let preview = previewURL(project) {
+                if actions.developmentLaunches[project.path]?.previewURL != nil {
                     FizzIconButton(title: FizzL10n.text("预览", "Preview"), symbol: "arrow.up.right", height: .compact) {
-                        SystemActions.openURL(preview)
+                        Task { await actions.openDevelopmentPreview(for: project) }
                     }
                 }
             }
@@ -202,9 +202,4 @@ struct WorkbenchStatusCard: View {
         .frame(minHeight: 36)
     }
 
-    private func previewURL(_ project: RepoProject) -> String? {
-        if let url = project.run?.previewURL { return url }
-        guard let port = project.run?.port, port > 0 else { return nil }
-        return "http://127.0.0.1:\(port)"
-    }
 }

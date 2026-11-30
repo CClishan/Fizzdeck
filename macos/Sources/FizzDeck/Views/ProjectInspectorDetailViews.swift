@@ -467,6 +467,9 @@ struct ProjectSessionInspector: View {
     let onOpenProject: (() -> Void)?
 
     @Environment(RepositoryStore.self) private var store
+    @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
+    @AppStorage(SummaryPreferences.enabledKey) private var aiSummaryEnabled = false
+    @State private var summaryEngine = SummaryEngine.shared
     @State private var resuming = false
     @State private var markAvailable: Bool?
     @State private var restoreMark: SessionMark?
@@ -488,6 +491,7 @@ struct ProjectSessionInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+            sessionSummary
             ProjectInspectorCard(
                 title: FizzL10n.text("会话", "Session"),
                 symbol: "bubble.left.and.bubble.right"
@@ -601,6 +605,10 @@ struct ProjectSessionInspector: View {
             }
 
         }
+        .task(id: aiSummaryEnabled) {
+            guard aiSummaryEnabled, onOpenProject == nil else { return }
+            _ = await summaryEngine.summarizeSessionIfNeeded(session, projectName: project.displayName, copyMode: copyMode)
+        }
         .task(id: mark?.id) {
             guard let mark else {
                 markAvailable = nil
@@ -618,6 +626,30 @@ struct ProjectSessionInspector: View {
                 await onGitChanged()
             }
         }
+    }
+
+    @ViewBuilder private var sessionSummary: some View {
+        let summary = aiSummaryEnabled
+            ? summaryEngine.cachedOrRuleBasedSessionSummary(for: session, projectName: project.displayName, copyMode: copyMode)
+            : nil
+        if let summary, summary.isAIGenerated, summary.headline != session.primaryIntent {
+            ProjectInspectorCard(title: FizzL10n.text("AI 总结", "AI summary"), symbol: "sparkles") {
+                summaryText(summary.headline)
+            }
+        } else if let request = session.lastUser?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !request.isEmpty, request != session.primaryIntent {
+            ProjectInspectorCard(title: FizzL10n.text("最近请求", "Latest request"), symbol: "text.bubble") {
+                summaryText(request)
+            }
+        }
+    }
+
+    private func summaryText(_ value: String) -> some View {
+        Text(verbatim: value)
+            .font(FizzTypography.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 
     @ViewBuilder private var sessionActions: some View {
@@ -977,6 +1009,7 @@ struct ProjectDocumentInspector: View {
 struct ProjectServiceInspector: View {
     let project: RepoProject
     let service: ProjectServiceSelection
+    let onSelect: ((ProjectInspectorSelection) -> Void)?
 
     var body: some View {
         switch service {
@@ -986,6 +1019,16 @@ struct ProjectServiceInspector: View {
             ProjectTestInspector(project: project)
         case .script(let script):
             ProjectScriptInspector(project: project, script: script)
+        case .scripts:
+            ProjectScriptsInspector(project: project, onSelect: onSelect)
+        case .trial:
+            TrialControls(project: project)
+        case .logs:
+            ProjectRunLogsInspector(project: project)
+        case .check(let id):
+            ProjectRunCheckInspector(project: project, issueID: id)
+        case .checkSettings:
+            ProjectRunCheckInspector(project: project, issueID: nil)
         }
     }
 }
@@ -998,8 +1041,10 @@ private struct ProjectDevelopmentInspector: View {
     @State private var logText = ""
 
     private var running: Bool {
-        project.port == .running
+        launch?.previewURL != nil
     }
+
+    private var launch: DevelopmentLaunch? { actions.developmentLaunches[project.path] }
 
     private var busy: Bool {
         actions.isBusy(project.path)
@@ -1024,12 +1069,12 @@ private struct ProjectDevelopmentInspector: View {
                         )
                         ProjectInspectorFactRow(
                             label: FizzL10n.text("命令", "Command"),
-                            value: run.command,
+                            value: launch?.command ?? run.command,
                             mono: true
                         )
                         ProjectInspectorFactRow(
                             label: FizzL10n.text("端口", "Port"),
-                            value: run.port > 0 ? ":\(run.port)" : "—",
+                            value: run.port > 0 ? ":\(launch?.port ?? run.port)" : "—",
                             mono: true
                         )
                         if let message = actions.message(for: project.path) {
@@ -1066,17 +1111,17 @@ private struct ProjectDevelopmentInspector: View {
                             }
                         }
                         .frame(maxWidth: .infinity)
-                        .disabled(busy)
+                        .disabled(busy || (!running && (launch != nil || (project.run?.port ?? 0) == 0)))
                     }
 
                     HStack(spacing: FizzSpacing.row) {
-                        if let url = previewURL {
+                        if running {
                             FizzActionButton(
                                 title: FizzL10n.text("打开页面", "Open page"),
                                 symbol: "safari",
                                 height: .compact
                             ) {
-                                SystemActions.openURL(url.absoluteString)
+                                Task { await actions.openDevelopmentPreview(for: project) }
                             }
                         }
                         FizzActionButton(
@@ -1088,6 +1133,15 @@ private struct ProjectDevelopmentInspector: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            if let conflict = actions.portConflict(for: project.path), !running {
+                ProjectInspectorCard(title: FizzL10n.text("端口 :\(conflict.port) 不可用", "Port :\(conflict.port) unavailable"), symbol: "exclamationmark.triangle") {
+                    Text(conflict.occupantSummary).font(FizzTypography.caption).textSelection(.enabled)
+                    FizzActionButton(title: FizzL10n.text("核对占用进程", "Check listening processes"), height: .compact) {
+                        store.openCleanup()
+                    }
                 }
             }
 
@@ -1112,13 +1166,41 @@ private struct ProjectDevelopmentInspector: View {
         }
     }
 
-    private var previewURL: URL? {
-        guard let run = project.run else { return nil }
-        if let value = run.previewURL {
-            return URL(string: value)
+}
+
+private struct ProjectScriptsInspector: View {
+    @Environment(ProjectActions.self) private var actions
+    let project: RepoProject
+    let onSelect: ((ProjectInspectorSelection) -> Void)?
+    @State private var scripts: [ProjectScript] = []
+    @State private var pinned: [String] = []
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(scripts) { script in
+                HStack(spacing: FizzSpacing.row) {
+                    ProjectInspectRow(action: { onSelect?(.service(.script(script))) }) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(verbatim: script.name).font(FizzTypography.body(.medium)).lineLimit(1)
+                            Text(verbatim: script.source.label).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
+                        }
+                    }
+                    let fixed = pinned.contains(script.id)
+                    FizzIconButton(title: fixed ? FizzL10n.text("取消固定 \(script.name)", "Unpin \(script.name)") : FizzL10n.text("固定 \(script.name)", "Pin \(script.name)"),
+                                   symbol: fixed ? "pin.fill" : "pin", height: .compact) {
+                        pinned = actions.setPinnedScripts(fixed ? pinned.filter { $0 != script.id } : pinned + [script.id], for: project)
+                    }
+                }
+                FizzSectionDivider()
+            }
         }
-        guard run.port > 0 else { return nil }
-        return URL(string: "http://localhost:\(run.port)")
+        .task(id: project.path) {
+            let dir = URL(fileURLWithPath: project.path)
+            let available = await Task.detached(priority: .utility) { RunDetector.scripts(dir) }.value
+            guard !Task.isCancelled else { return }
+            scripts = available
+            pinned = ProjectScriptPreferences.load().pinnedIDs(for: project.path)
+        }
     }
 }
 

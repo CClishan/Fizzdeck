@@ -12,7 +12,7 @@ No account, no telemetry, and no FizzDeck-hosted backend. Project metadata, sess
 
 [中文说明](README.zh-CN.md)
 
-**[v0.9.9.7 (Build 40)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.7).** Give connected agents read-only access to selected local projects, redacted conversation summaries, and project status. Original Codex and Claude Code text and selected project documents are optional. [MCP setup](docs/AGENT_CONTEXT_MCP.md) · [Release notes](docs/releases/v0.9.9.7.md).
+**[v0.9.9.8 (Build 41)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.8).** Project timelines show less detail, Run and Version actions open in the right pane, and supported services can move to the next free port. [MCP setup](docs/AGENT_CONTEXT_MCP.md) · [Release notes](docs/releases/v0.9.9.8.md).
 
 System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](docs/SYSTEM_INTEGRATION.md).
 
@@ -54,7 +54,7 @@ System Shortcuts require a build signed with an Apple Team ID. The default ad-ho
 |---|---|
 | **Progress** | “Where did I leave off?”, the daily conversation timeline, conversation marks, touched files, and restore actions; switch to all raw sessions when needed. |
 | **Run** | Doctor issues, start/stop controls, scripts, tests, and live logs; errors can be explained or copied as an agent prompt. |
-| **Version** | Branch, changes, diffs, staging, inline “save a version,” push, and branch actions; advanced Git stays on the same tab. |
+| **Version** | Branch, changes, diffs, and history. Open the right pane for staging, saving a version, or syncing. |
 | **Project info** | Intro, note, stack, disk usage, cleanup entry, and a compact list of README / AGENTS / HANDOFF docs with preview. |
 
 ## Install
@@ -63,7 +63,7 @@ System Shortcuts require a build signed with an Apple Team ID. The default ad-ho
 
 The repository's default package uses an ad-hoc signature and has no Apple notarization. Verify the download before installing:
 
-1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.9-arm64.dmg.sha256` and check for `OK`.
+1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.9.8-arm64.dmg.sha256` and check for `OK`.
 2. Open the DMG, drag FizzDeck to Applications, then try opening the app.
 3. If macOS blocks it and you trust the download, open **System Settings → Privacy & Security** and choose **Open Anyway** for FizzDeck.
 
@@ -105,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.7`, Build `40`. Override it when needed:
+The default version is `0.9.9.8`, Build `41`. Override it when needed:
 
 ```sh
-VERSION=0.9.9.7 BUILD_NUM=40 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.8 BUILD_NUM=41 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.9.7-arm64.dmg`, plus a matching `FizzDeck-0.9.9.7-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.9.8-arm64.dmg`, plus a matching `FizzDeck-0.9.9.8-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 

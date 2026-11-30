@@ -223,7 +223,7 @@ struct CommandPaletteView: View {
         }
 
         if let run = project.run {
-            let isRunning = project.port == .running
+            let isRunning = actions.developmentLaunches[project.path]?.previewURL != nil
             result.append(
                 PaletteEntry(
                     id: "action.server.\(project.path)",

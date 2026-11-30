@@ -110,17 +110,11 @@ button:not(:where(.ss-stage *)) {
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ink-strong);
 }
 
 .brand-link img {
-  width: 24px;
+  width: auto;
   height: 24px;
-  object-fit: contain;
 }
 
 /* Scroll-revealed Frosted Pill Nav */
@@ -188,6 +182,40 @@ button:not(:where(.ss-stage *)) {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.hero-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fizzdeck-mark {
+  display: inline-block;
+  flex: none;
+  background: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+.docs-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.docs-link:hover {
+  color: var(--ink-strong);
+  background: var(--surface-soft);
 }
 
 .lang-pill,
@@ -653,10 +681,21 @@ button:not(:where(.ss-stage *)) {
 
   .pill-nav {
     height: 54px;
-    padding: 0 16px;
+    padding: 0 12px;
+    gap: 10px;
   }
 
-  .pill-cta span {
+  .pill-nav-wrap {
+    padding-inline: 12px;
+  }
+
+  .pill-actions,
+  .hero-links {
+    gap: 6px;
+  }
+
+  .pill-cta span,
+  .pill-actions .docs-link-label {
     display: none;
   }
 

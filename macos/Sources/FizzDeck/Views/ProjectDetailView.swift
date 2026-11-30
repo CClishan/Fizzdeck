@@ -16,25 +16,7 @@ struct ProjectDetailView: View {
     @State private var gitRefreshToken = 0
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ProjectHero(project: project, onShowHandoff: { showingHandoffSheet = true })
-                tabContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .top) { FizzScrollTopHairline(visible: scrolledPastTop) }
-            }
-            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-
-            if let inspector {
-                ProjectInspectorPanel(
-                    project: project, detail: detail, selection: inspector,
-                    onClose: { self.inspector = nil }, onGitChanged: refreshAfterInspectorGitChange
-                )
-                .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
-                .padding([.vertical, .trailing], FizzSpacing.page)
-            }
-        }
+        workspace
         .task(id: project.path) {
             inspector = nil
             store.startWatchingGit(for: project.path)
@@ -98,6 +80,29 @@ struct ProjectDetailView: View {
         }
     }
 
+    @ViewBuilder private var workspace: some View {
+        if tab == .version {
+            GitTabView(project: project, detail: detail, loading: loadingDetail, inspector: $inspector,
+                       refreshToken: gitRefreshToken, scrolledPastTop: scrolledPastTop,
+                       onInspectorGitChanged: refreshAfterInspectorGitChange, onSyncCompleted: {
+                await store.refreshGit(for: project.path)
+                await reloadDetail()
+            }, header: { hero })
+            .id(project.path)
+        } else {
+            let panel = inspector.map { selection in
+                ProjectInspectorPanel(project: project, detail: detail, selection: selection,
+                                      onClose: { inspector = nil }, onGitChanged: refreshAfterInspectorGitChange,
+                                      onSelect: { inspector = $0 })
+            }
+            ProjectDetailColumns(scrolledPastTop: scrolledPastTop, inspector: panel, header: { hero }, main: { tabContent })
+        }
+    }
+
+    private var hero: some View {
+        ProjectHero(project: project, onShowHandoff: { showingHandoffSheet = true })
+    }
+
     @ViewBuilder private var tabContent: some View {
         switch tab {
         case .progress:
@@ -105,11 +110,7 @@ struct ProjectDetailView: View {
         case .run:
             RunTabView(project: project, inspector: $inspector)
         case .version:
-            GitTabView(project: project, detail: detail, loading: loadingDetail, inspector: $inspector, refreshToken: gitRefreshToken) {
-                await store.refreshGit(for: project.path)
-                await reloadDetail()
-            }
-            .id(project.path)
+            EmptyView()
         case .info:
             ProjectInfoTabView(project: project, docs: detail.docs, noteDraft: $noteDraft, saveNote: {
                 store.setNote(noteDraft, for: project)
@@ -146,6 +147,32 @@ struct ProjectDetailView: View {
         await store.refreshGit(for: project.path)
         await reloadDetail()
         gitRefreshToken &+= 1
+    }
+}
+
+struct ProjectDetailColumns<Header: View, Main: View>: View {
+    let scrolledPastTop: Bool
+    let inspector: ProjectInspectorPanel?
+    @ViewBuilder var header: Header
+    @ViewBuilder var main: Main
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                main
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) { FizzScrollTopHairline(visible: scrolledPastTop) }
+            }
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+
+            if let inspector {
+                inspector
+                    .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
+                    .padding([.vertical, .trailing], FizzSpacing.page)
+            }
+        }
     }
 }
 

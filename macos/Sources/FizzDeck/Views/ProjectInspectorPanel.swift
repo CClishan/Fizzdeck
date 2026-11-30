@@ -9,6 +9,8 @@ struct ProjectInspectorPanel: View {
     let onClose: () -> Void
     let onGitChanged: () async -> Void
     var onOpenProject: (() -> Void)? = nil
+    var onSelect: ((ProjectInspectorSelection) -> Void)? = nil
+    var versionContent: AnyView? = nil
 
     var body: some View {
         content
@@ -36,7 +38,12 @@ struct ProjectInspectorPanel: View {
 
     private var header: some View {
         let selection = resolvedSelection
-        let title = selection.title(project: project)
+        let title: String = if case .service(.check(let id)) = selection {
+            store.doctorReports[project.path]?.issues.first { $0.id == id }?.title(for: CopyModePreferences.mode())
+                ?? FizzL10n.text("运行前体检", "Run checks")
+        } else {
+            selection.title(project: project)
+        }
         let subtitle = selection.subtitle(project: project)
         let titleLineLimit = if case .file = selection { 1 } else { 2 }
         return HStack(alignment: .top, spacing: 10) {
@@ -124,8 +131,11 @@ struct ProjectInspectorPanel: View {
                 .id(doc.id)
 
         case .service(let service):
-            ProjectServiceInspector(project: project, service: service)
+            ProjectServiceInspector(project: project, service: service, onSelect: onSelect)
                 .id(service.id)
+
+        case .version:
+            versionContent.id(selection.id)
         }
     }
 
@@ -136,6 +146,32 @@ struct ProjectInspectorPanel: View {
             return selection
         }
         return .mark(current, file: file)
+    }
+}
+
+struct ProjectInspectRow<Content: View>: View {
+    var selected = false
+    let action: () -> Void
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                content
+                Spacer(minLength: 0)
+                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .frame(minHeight: FizzControlHeight.standard.rawValue)
+            .contentShape(Rectangle())
+            .background(selected ? FizzTheme.selectedFill : .clear, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: action)
+        .fizzQuietFocus()
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(FizzCopy.openInspectorHint)
     }
 }
 
@@ -219,10 +255,11 @@ struct ProjectInspectorCodeSurface: View {
     var height: CGFloat = 220
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
+        ScrollView(.vertical) {
             Text(verbatim: text.isEmpty ? emptyText : text)
                 .font(FizzTypography.monoSmall)
                 .foregroundStyle(text.isEmpty ? Color.secondary : Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(9)
@@ -253,6 +290,20 @@ extension ProjectInspectorSelection {
             "checkmark.seal"
         case .service(.script):
             "terminal"
+        case .service(.scripts), .service(.logs):
+            "terminal"
+        case .service(.trial):
+            "project-trial"
+        case .service(.check), .service(.checkSettings):
+            "stethoscope"
+        case .version(.status), .version(.protection):
+            "arrow.triangle.branch"
+        case .version(.save):
+            "bookmark"
+        case .version(.changes):
+            "square.and.pencil"
+        case .version(.worktrees):
+            "rectangle.stack"
         }
     }
 
@@ -279,6 +330,26 @@ extension ProjectInspectorSelection {
             project.test?.label ?? FizzL10n.text("测试", "Tests")
         case .service(.script(let script)):
             script.name
+        case .service(.scripts):
+            FizzL10n.text("脚本", "Scripts")
+        case .service(.trial):
+            FizzL10n.text("项目试跑", "Project trial run")
+        case .service(.logs):
+            FizzL10n.text("日志", "Logs")
+        case .service(.check):
+            FizzL10n.text("运行前体检", "Run checks")
+        case .service(.checkSettings):
+            FizzL10n.text("体检例外", "Check exemptions")
+        case .version(.status):
+            FizzL10n.text("当前版本状态", "Version status")
+        case .version(.save):
+            FizzL10n.text("存个版本", "Save a version")
+        case .version(.changes):
+            FizzCopy.uncommittedChanges(mode: CopyModePreferences.mode()).text
+        case .version(.worktrees):
+            FizzL10n.text("并行工作区", "Git worktrees")
+        case .version(.protection):
+            FizzL10n.text("版本保护", "Version protection")
         }
     }
 
@@ -302,6 +373,8 @@ extension ProjectInspectorSelection {
             project.test?.command ?? project.path
         case .service(.script(let script)):
             script.command
+        case .service, .version:
+            project.displayName
         }
     }
 }

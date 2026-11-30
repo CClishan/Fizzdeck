@@ -30,7 +30,7 @@ struct FizzDeckApp: App {
                 .background(WindowFrameGuard())
                 .task {
                     ShortcutProjectData.liveStore = store
-                    store.agentContext.attach(actions)
+                    store.attachProjectActions(actions)
                     await store.prepare()
                 }
                 .onChange(of: agentSummaryState) { _, _ in store.agentContext.schedule(store) }

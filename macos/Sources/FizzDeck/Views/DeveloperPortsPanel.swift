@@ -32,7 +32,7 @@ struct DeveloperPortList: View {
     var body: some View {
         let query = Query(
             projects: store.projects.compactMap { PreviewProject.from($0, actions: actions) },
-            port: project?.run?.port, activity: actions.busy.keys.sorted(), revision: revision
+            port: project.flatMap { actions.developmentPort(for: $0) }, activity: actions.busy.keys.sorted(), revision: revision
         )
         Group {
             if let project {
@@ -41,11 +41,11 @@ struct DeveloperPortList: View {
                         scanStatus
                         Spacer(minLength: 4)
                         refreshButton
-                        if rows.isEmpty, !refreshing, scanError == nil {
+                        if !rows.contains(where: { $0.owner?.path == project.path }), !refreshing, scanError == nil {
                             FizzActionButton(title: FizzL10n.text("启动", "Start"), height: .compact) {
                                 Task { await actions.launch(project, store: store); revision += 1 }
                             }
-                            .disabled(actions.isBusy(project.path))
+                            .disabled(actions.isBusy(project.path) || actions.hasTrackedDevelopmentLaunch(at: project.path))
                         }
                     }
                     listenerRows

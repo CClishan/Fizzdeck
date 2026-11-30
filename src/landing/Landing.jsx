@@ -1,23 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
-  AppWindow,
   Download,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
-  HardDrive,
   Image as ImageIcon,
   Layers,
-  Play,
   Plus,
-  ShieldCheck,
   Sparkles,
   TerminalSquare,
   X,
 } from 'lucide-react';
-import fizzDeckLogo from '../assets/fizzdeck-logo-light.svg';
+import fizzDeckWordmark from '../assets/fizzdeck-wordmark.svg';
 import studioDisplay from '../assets/studio-display.webp';
+import copyIcon from '../assets/fizzdeck-icons/copy.svg';
+import doctorIcon from '../assets/fizzdeck-icons/doctor.svg';
+import documentIcon from '../assets/fizzdeck-icons/document.svg';
+import shieldIcon from '../assets/fizzdeck-icons/shield.svg';
+import trialIcon from '../assets/fizzdeck-icons/trial.svg';
 import { COPY, DMG_URL, REPO_URL } from './i18n.js';
 import { HeroStage } from './stages/HeroStage.jsx';
 import { SHOWCASE_STAGES } from './stages/ShowcaseStages.jsx';
@@ -83,16 +84,27 @@ const FEATURE_ICONS = {
   terminal: TerminalSquare,
   'git-commit': GitCommitHorizontal,
   'git-branch': GitBranch,
-  shield: ShieldCheck,
-  play: Play,
   activity: Activity,
   image: ImageIcon,
-  menubar: AppWindow,
-  'hard-drive': HardDrive,
   layers: Layers,
 };
 
-function FloatingPillNav({ t, onToggleLang }) {
+const PRODUCT_MARKS = { copy: copyIcon, doctor: doctorIcon, shield: shieldIcon, trial: trialIcon };
+
+function ProductMark({ source, size }) {
+  return <span className="fizzdeck-mark" aria-hidden="true" style={{ width: size, height: size, maskImage: `url("${source}")` }} />;
+}
+
+function DocsLink({ href, label }) {
+  return (
+    <a className="docs-link" href={href} aria-label={label}>
+      <ProductMark source={documentIcon} size={16} />
+      <span className="docs-link-label">{label}</span>
+    </a>
+  );
+}
+
+function FloatingPillNav({ t, onToggleLang, docsHref }) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -106,8 +118,7 @@ function FloatingPillNav({ t, onToggleLang }) {
     <div className="pill-nav-wrap" data-visible={visible ? 'true' : 'false'}>
       <header className="pill-nav">
         <a className="brand-link" href="#top">
-          <img src={fizzDeckLogo} alt="" />
-          <span>FizzDeck</span>
+          <img src={fizzDeckWordmark} alt="FizzDeck" width={125} height={24} />
         </a>
         <nav className="pill-links" aria-label={t.nav.label}>
           <a href="#views">{t.nav.views}</a>
@@ -116,6 +127,7 @@ function FloatingPillNav({ t, onToggleLang }) {
           <a href="#faq">{t.nav.faq}</a>
         </nav>
         <div className="pill-actions">
+          <DocsLink href={docsHref} label={t.nav.docs} />
           <button
             type="button"
             className="lang-pill"
@@ -134,7 +146,7 @@ function FloatingPillNav({ t, onToggleLang }) {
   );
 }
 
-function Hero({ t, onToggleLang }) {
+function Hero({ t, onToggleLang, docsHref }) {
   const zoomRef = useRef(null);
 
   useEffect(() => {
@@ -222,17 +234,19 @@ function Hero({ t, onToggleLang }) {
     <section className="hero container" id="top">
       <div className="hero-brand-bar">
         <a className="brand-link" href="#top">
-          <img src={fizzDeckLogo} alt="" />
-          <span>FizzDeck</span>
+          <img src={fizzDeckWordmark} alt="FizzDeck" width={125} height={24} />
         </a>
-        <button
-          type="button"
-          className="lang-quiet"
-          onClick={onToggleLang}
-          aria-label={t.nav.langAria}
-        >
-          {t.nav.langSwitch}
-        </button>
+        <div className="hero-links">
+          <DocsLink href={docsHref} label={t.nav.docs} />
+          <button
+            type="button"
+            className="lang-quiet"
+            onClick={onToggleLang}
+            aria-label={t.nav.langAria}
+          >
+            {t.nav.langSwitch}
+          </button>
+        </div>
       </div>
 
       <div className="hero-editorial">
@@ -307,10 +321,13 @@ function FeatureGrid({ t }) {
       <div className="bento-features">
         {t.grid.items.map((item) => {
           const Icon = FEATURE_ICONS[item.icon] || FolderGit2;
+          const mark = PRODUCT_MARKS[item.icon];
           return (
             <div className="feature-cell" key={item.lead}>
               <div className="feature-icon-row">
-                <Icon className="feature-icon" size={20} strokeWidth={1.65} aria-hidden="true" />
+                {mark ? <ProductMark source={mark} size={21} /> : (
+                  <Icon className="feature-icon" size={20} strokeWidth={1.65} aria-hidden="true" />
+                )}
                 {item.badge && <span className="spot-badge">{item.badge}</span>}
               </div>
               <p className="feature-copy">
@@ -383,14 +400,13 @@ function FAQ({ t }) {
   );
 }
 
-function Footer({ t, onToggleLang }) {
+function Footer({ t, onToggleLang, docsHref }) {
   return (
     <footer className="site-footer container">
       <div className="footer-grid">
         <div className="footer-brand-col">
           <a className="brand-link" href="#top">
-            <img src={fizzDeckLogo} alt="" />
-            <span>FizzDeck</span>
+            <img src={fizzDeckWordmark} alt="FizzDeck" width={125} height={24} />
           </a>
           <p className="footer-made">
             <AppleMark size={12} />
@@ -402,6 +418,7 @@ function Footer({ t, onToggleLang }) {
         <div className="footer-links-col">
           <h3>{t.footer.colProduct}</h3>
           <ul>
+            <li><a href={docsHref}>{t.nav.docs}</a></li>
             {t.footer.linksProduct.map((link) => (
               <li key={link.label}>
                 <a href={link.href} target="_blank" rel="noreferrer">
@@ -439,22 +456,24 @@ function Footer({ t, onToggleLang }) {
 }
 
 export function Landing() {
-  const { t, toggleLang } = useLang();
+  const { lang, t, toggleLang } = useLang();
+  const siteLanding = window.location.pathname.replace(/\/+$/, '') === '/fizzdeck';
+  const docsHref = `${siteLanding ? '' : 'https://koroo.top'}/fizzdeck/docs/mcp${lang === 'en' ? '/en' : ''}`;
 
   return (
     <div className="landing-page">
       <a className="skip-link" href="#main">
         {t.nav.skip}
       </a>
-      <FloatingPillNav t={t} onToggleLang={toggleLang} />
+      <FloatingPillNav t={t} onToggleLang={toggleLang} docsHref={docsHref} />
       <main id="main" tabIndex={-1}>
-        <Hero t={t} onToggleLang={toggleLang} />
+        <Hero t={t} onToggleLang={toggleLang} docsHref={docsHref} />
         <Showcase t={t} />
         <FeatureGrid t={t} />
         <ShortcutCallout t={t} />
         <FAQ t={t} />
       </main>
-      <Footer t={t} onToggleLang={toggleLang} />
+      <Footer t={t} onToggleLang={toggleLang} docsHref={docsHref} />
     </div>
   );
 }

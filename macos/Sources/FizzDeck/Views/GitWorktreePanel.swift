@@ -23,7 +23,7 @@ struct GitWorktreePanel: View {
     private var branchName: String { branchDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Panel(title: FizzL10n.text("并行工作区（Worktree）", copyMode == .plain ? "Parallel folders" : "Git worktrees"), symbol: "rectangle.stack") {
+        ProjectInspectorCard(title: FizzL10n.text("并行目录", "Folders"), symbol: "rectangle.stack") {
             if let statusError {
                 Text(statusError)
                     .font(FizzTypography.body)
@@ -45,8 +45,7 @@ struct GitWorktreePanel: View {
                     }
                 }
             }
-        } accessory: {
-            HStack(spacing: FizzSpacing.row) {
+            FlowLayout(spacing: FizzSpacing.row) {
                 if isRefreshing || isWriting {
                     ProgressView()
                         .controlSize(.mini)
@@ -67,7 +66,6 @@ struct GitWorktreePanel: View {
                 }
                 .disabled(mutationsDisabled)
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
         .task(id: RefreshRequest(directory: directory, git: gitRefresh, manual: manualRefresh)) {
             await loadStatus()
@@ -104,11 +102,9 @@ struct GitWorktreePanel: View {
                 controls
             }
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                HStack(spacing: FizzSpacing.grid) {
-                    identity
-                    controls
-                }
+                identity
                 badges
+                controls
             }
         }
         .padding(.vertical, FizzSpacing.row)

@@ -6,6 +6,7 @@ struct ServicesPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: RepoProject
     var hasTrialPanel = false
+    var activeSelection: ProjectInspectorSelection?
     var onInspectService: ((ProjectServiceSelection) -> Void)?
     @State private var scripts: [ProjectScript] = []
     @State private var checkIsTypecheck = false
@@ -49,11 +50,74 @@ struct ServicesPanel: View {
 
     var body: some View {
         Group {
-            if project.run != nil || showTestCard || !scripts.isEmpty {
+            if let onInspectService {
+                summary(onInspectService)
+            } else if project.run != nil || showTestCard || !scripts.isEmpty {
                 services
             }
         }
         .task(id: project.path) { await loadScripts() }
+        .onChange(of: actions.scriptPinsRevision) {
+            pinnedIDs = ProjectScriptPreferences.load().pinnedIDs(for: project.path)
+        }
+    }
+
+    private func summary(_ inspect: @escaping (ProjectServiceSelection) -> Void) -> some View {
+        let launch = actions.developmentLaunches[project.path]
+        let live = launch?.previewURL != nil
+        let conflict = actions.portConflict(for: project.path)
+        return Panel(title: FizzL10n.text("服务", "Services"), symbol: "bolt.horizontal", fillHeight: true) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let run = project.run {
+                    summaryRow(.development, inspect: inspect) {
+                        serviceStatus(active: live, busy: busy)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(FizzL10n.text("开发服务", "Development service")).font(FizzTypography.body(.medium))
+                            Text(busy ? FizzL10n.text("正在处理", "In progress") : live ? FizzL10n.text("运行中", "Running")
+                                 : conflict == nil ? FizzL10n.text("未运行", "Stopped") : FizzL10n.text("端口不可用", "Port unavailable"))
+                                .font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
+                        }
+                        Spacer(minLength: 0)
+                        if run.port > 0 {
+                            Text(verbatim: ":\(launch?.port ?? run.port)").font(FizzTypography.mono).foregroundStyle(FizzTheme.secondaryInk)
+                        }
+                    }
+                }
+                if showTestCard, let test = project.test {
+                    summaryRow(.tests, inspect: inspect) {
+                        serviceStatus(active: testRunning, busy: false)
+                        Text(verbatim: test.label).font(FizzTypography.body(.medium)).lineLimit(1)
+                        if let testRun, let text = testStatusText(testRun) {
+                            Text(text).font(FizzTypography.caption).fizzStatus(testStatusColor(testRun.status))
+                        }
+                    }
+                }
+                if !scripts.isEmpty {
+                    summaryRow(.scripts, inspect: inspect) {
+                        Text(FizzL10n.text("脚本", "Scripts")).font(FizzTypography.body(.medium))
+                        Text(Format.count(scripts.count)).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
+                    }
+                    ForEach(pinnedScripts) { script in
+                        summaryRow(.script(script), inspect: inspect) {
+                            FizzIcon(.xs, symbol: "pin").foregroundStyle(FizzTheme.tertiaryInk)
+                            Text(verbatim: script.name).font(FizzTypography.body(.medium)).lineLimit(1)
+                            if let run = actions.scriptRun(for: project, script: script), let text = scriptStatusText(run) {
+                                Text(text).font(FizzTypography.caption).fizzStatus(scriptStatusColor(run.status))
+                            }
+                        }
+                    }
+                }
+                if project.run == nil && !showTestCard && scripts.isEmpty {
+                    Text(FizzL10n.text("未识别到开发命令或脚本", "No development command or script found"))
+                        .font(FizzTypography.body).foregroundStyle(FizzTheme.secondaryInk)
+                }
+            }
+        }
+    }
+
+    private func summaryRow<Content: View>(_ service: ProjectServiceSelection, inspect: @escaping (ProjectServiceSelection) -> Void, @ViewBuilder content: () -> Content) -> some View {
+        ProjectInspectRow(selected: activeSelection?.isSameSelection(as: .service(service)) == true,
+                          action: { inspect(service) }, content: content)
     }
 
     private var showTestCard: Bool {
@@ -153,8 +217,8 @@ struct ServicesPanel: View {
             serviceStatus(active: devRunning, busy: busy)
             Text(FizzL10n.text("开发服务", "Development service")).font(FizzTypography.body(.medium))
             Spacer(minLength: 4)
-            if run.port > 0 {
-                Text(verbatim: ":\(run.port)").font(FizzTypography.mono).foregroundStyle(.secondary)
+            if let port = actions.developmentPort(for: project), port > 0 {
+                Text(verbatim: ":\(port)").font(FizzTypography.mono).foregroundStyle(.secondary)
             }
             if showsChevron {
                 FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
@@ -707,31 +771,26 @@ struct ProjectLogsPanel: View {
     }
 
     private func errorCallout(_ match: LogErrorMatch) -> some View {
-        HStack(spacing: 10) {
-            FizzStatusDot(tint: FizzTheme.statusWarning)
-
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(match.matchedLine)
                     .font(FizzTypography.mono(.medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .lineLimit(2)
                 Text(match.plainExplanation)
                     .font(FizzTypography.micro)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
             }
-
-            Spacer(minLength: 8)
-
-            FizzActionButton(title: FizzL10n.text("这是什么意思", "What does this mean?"), height: .compact) {
-                showingErrorSheet = true
-            }
-
-            FizzActionButton(title: FizzL10n.text("复制求助 prompt", "Copy help prompt"), height: .compact, prominence: .primary) {
-                copyHelpPrompt(match)
+            FlowLayout(spacing: FizzSpacing.row) {
+                FizzActionButton(title: FizzL10n.text("这是什么意思", "What does this mean?"), height: .compact) {
+                    showingErrorSheet = true
+                }
+                FizzActionButton(title: FizzL10n.text("复制求助 prompt", "Copy help prompt"), height: .compact, prominence: .primary) {
+                    copyHelpPrompt(match)
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))

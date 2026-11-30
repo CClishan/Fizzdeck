@@ -8,7 +8,7 @@
     <title>FizzDeck — 记得住、回得去、跑得起。</title>
     <meta
       name="description"
-      content="给 AI 项目的原生 Mac 工作台。接上进度、退回改坏、本机跑起。v0.9.3（Build 26）支持中英文界面。"
+      content="在 Mac 上接着上次的工作、查看文件改动、并行启动开发服务。也可以通过只读 MCP 查询你授权的项目。"
     />
     <link rel="canonical" href="https://koroo.top/fizzdeck" />
     <meta property="og:type" content="website" />
@@ -16,30 +16,35 @@
     <meta property="og:title" content="FizzDeck — 记得住、回得去、跑得起。" />
     <meta
       property="og:description"
-      content="给 AI 项目的原生 Mac 工作台。接上进度、退回改坏、本机跑起。v0.9.3（Build 26）支持中英文界面。"
+      content="在 Mac 上接着上次的工作、查看文件改动、并行启动开发服务。也可以通过只读 MCP 查询你授权的项目。"
     />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="FizzDeck — 记得住、回得去、跑得起。" />
     <meta
       name="twitter:description"
-      content="给 AI 项目的原生 Mac 工作台。接上进度、退回改坏、本机跑起。v0.9.3（Build 26）支持中英文界面。"
+      content="在 Mac 上接着上次的工作、查看文件改动、并行启动开发服务。也可以通过只读 MCP 查询你授权的项目。"
     />
     <link rel="icon" type="image/svg+xml" href="/src/assets/fizzdeck-logo-light.svg" />
+    <link rel="icon" type="image/svg+xml" media="(prefers-color-scheme: dark)" href="/src/assets/fizzdeck-logo-dark.svg" />
     <link rel="preload" as="image" type="image/webp" href="/src/assets/studio-display.webp" fetchpriority="high" />
   </head>
   <body>
     <div id="root">
-      <main class="hero container">
-        <div class="hero-brand-bar">FizzDeck</div>
+      <main class="hero container" id="top">
+        <div class="hero-brand-bar">
+          <a class="brand-link" href="#top"><img src="/src/assets/fizzdeck-wordmark.svg" alt="FizzDeck" width="125" height="24" /></a>
+          <a class="docs-link" href="/fizzdeck/docs/mcp">MCP 文档</a>
+        </div>
         <h1 class="two-tone-h1"><span class="ink-strong">记得住、回得去、跑得起。</span> <span class="ink-faint">给 AI 项目的原生 Mac 工作台。</span></h1>
         <div class="hero-ctas"><a class="btn-solid" href="https://github.com/CClishan/Fizzdeck/releases/latest">下载 macOS 公开版</a></div>
-        <p class="hero-spec">v0.9.3（Build 26） · Apple Silicon · macOS 26+</p>
+        <p class="hero-spec">v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+</p>
         <noscript>
           <details lang="en" class="hero-spec">
             <summary>English</summary>
             <h2 class="two-tone-h2"><span class="ink-strong">Remember, rewind, and run.</span> <span class="ink-faint">A native Mac workbench for AI-built projects.</span></h2>
-            <p>v0.9.3 (Build 26) · Apple Silicon · macOS 26+</p>
+            <p>v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+</p>
             <a class="btn-soft" href="https://github.com/CClishan/Fizzdeck/releases/latest">Download for Mac</a>
+            <a class="docs-link" href="/fizzdeck/docs/mcp/en">MCP docs</a>
           </details>
         </noscript>
         <div class="hero-gallery-well">

@@ -20,6 +20,12 @@ struct DevServerFailure: Sendable, Equatable {
     }
 }
 
+struct DevelopmentLaunch: Equatable {
+    let port: Int
+    let command: String
+    var previewURL: String?
+}
+
 enum TestStatus: String, Sendable {
     case running
     case passed
@@ -70,6 +76,8 @@ final class ProjectActions {
     var portConflicts: [String: PortConflict] = [:]
     var messages: [String: String] = [:]
     var testMessages: [String: String] = [:]
+    private(set) var developmentLaunches: [String: DevelopmentLaunch] = [:]
+    private(set) var scriptPinsRevision = 0
 
     private let logs: URL
     init(logs: URL = AppPaths.logsDir) { self.logs = logs }
@@ -90,6 +98,21 @@ final class ProjectActions {
 
     func hasTrackedDevelopmentLaunch(at path: String) -> Bool {
         devProcesses[path]?.isRunning == true
+    }
+
+    func developmentPort(for project: RepoProject) -> Int? {
+        developmentLaunches[project.path]?.port ?? project.run?.port
+    }
+
+    func openDevelopmentPreview(for project: RepoProject) async {
+        guard let launch = devProcesses[project.path], launch.isRunning,
+              let owner = PreviewProject.from(project, actions: self),
+              let url = await ownedPreview(owner, launch: launch) else {
+            ToastCenter.shared.show(FizzL10n.text("无法核对本项目的监听", "Couldn’t verify this project’s listener"),
+                                    symbol: "exclamationmark.triangle", tint: FizzTheme.statusWarning)
+            return
+        }
+        SystemActions.openURL(url)
     }
 
     func hasRunningWorktreeActivity(at path: String) -> Bool {
@@ -132,6 +155,12 @@ final class ProjectActions {
         scriptRuns[scriptKey(for: project, script: script)]
     }
 
+    func setPinnedScripts(_ ids: [String], for project: RepoProject) -> [String] {
+        let pinned = ProjectScriptPreferences.setPinned(ids, for: project.path).pinnedIDs(for: project.path)
+        scriptPinsRevision &+= 1
+        return pinned
+    }
+
     func logPath(for project: RepoProject, prefix: String = "") -> String {
         logs
             .appendingPathComponent(prefix + URL(fileURLWithPath: project.path).lastPathComponent + ".log")
@@ -139,7 +168,7 @@ final class ProjectActions {
     }
 
     func launch(_ project: RepoProject, store: RepositoryStore) async {
-        guard !isBusy(project.path) else { return }
+        guard !isBusy(project.path), !hasTrackedDevelopmentLaunch(at: project.path) else { return }
         devFailures[project.path] = nil
         guard isManaged(project, in: store) else {
             messages[project.path] = FizzL10n.text("不在受管项目内，拒绝启动", "This project is not managed by FizzDeck and cannot be started here")
@@ -149,12 +178,19 @@ final class ProjectActions {
             messages[project.path] = FizzL10n.text("没有识别到可运行的 dev 脚本", "No development command found")
             return
         }
-        guard run.port > 0 else {
+        guard (1...65535).contains(run.port) else {
             messages[project.path] = FizzL10n.text("没有可探测的预览端口", "No preview port to check")
             return
         }
 
-        if PortProbe.isOpen(run.port) {
+        store.attachProjectActions(self)
+        busy[project.path] = .launching
+        defer { busy[project.path] = nil }
+
+        let override = RunDetector.portOverride(for: run, in: URL(fileURLWithPath: project.path))
+        let reserved = Set(developmentLaunches.values.map(\.port))
+        let lastPort = min(65535, run.port + (override == nil ? 0 : 32))
+        guard let port = (run.port...lastPort).first(where: { !reserved.contains($0) && PortProbe.canBind($0) }) else {
             let conflict = await PortConflictService.inspect(port: run.port)
             let resolvedConflict = conflict ?? PortConflict(
                 port: run.port,
@@ -162,8 +198,10 @@ final class ProjectActions {
                 note: FizzL10n.text("端口已有监听进程", "A process is already listening on this port")
             )
             portConflicts[project.path] = resolvedConflict
-            store.setPort(.stopped, for: project.path, observation: (run.port, true))
-            messages[project.path] = FizzL10n.text("端口 \(run.port) 被占用：\(resolvedConflict.occupantSummary)", "Port \(run.port) is in use: \(resolvedConflict.occupantSummary)")
+            store.setPort(.stopped, for: project.path, observation: (run.port, PortProbe.isOpen(run.port)))
+            messages[project.path] = override == nil
+                ? FizzL10n.text("端口 :\(run.port) 不可用，当前命令不能自动换端口。", "Port :\(run.port) is unavailable, and this command cannot switch ports automatically.")
+                : FizzL10n.text("从 :\(run.port) 到 :\(lastPort) 没有可用端口。", "No available port from :\(run.port) through :\(lastPort).")
             showPortConflictToast(
                 project: project,
                 conflict: resolvedConflict,
@@ -172,22 +210,20 @@ final class ProjectActions {
             return
         }
 
+        let command = override?.command(run.command, port: port) ?? run.command
         portConflicts[project.path] = nil
         messages[project.path] = nil
         updateServiceToast(
             path: project.path,
             title: FizzL10n.text("正在启动 \(project.displayName)", "Starting \(project.displayName)"),
-            subtitle: run.command,
+            subtitle: port == run.port ? command : FizzL10n.text("改用 :\(port)", "Using :\(port)"),
             step: 0,
             state: .running,
             tint: .secondary,
             action: nil
         )
-        busy[project.path] = .launching
-        defer { busy[project.path] = nil }
-
         let logURL = URL(fileURLWithPath: logPath(for: project))
-        let header = "--- \(Date().ISO8601Format(.init(includingFractionalSeconds: true))) \(run.command)"
+        let header = "--- \(Date().ISO8601Format(.init(includingFractionalSeconds: true))) \(command)"
         guard let log = openLog(logURL, header: "\n\(header)\n") else {
             devFailures[project.path] = DevServerFailure(reason: .launchFailed, recordedAt: Date(), logHeader: nil)
             messages[project.path] = FizzL10n.text("无法写入 \(PathTools.displayPath(logURL.path))", "Couldn’t write to \(PathTools.displayPath(logURL.path))")
@@ -205,10 +241,11 @@ final class ProjectActions {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lc", run.command]
+        process.arguments = ["-lc", command]
         process.currentDirectoryURL = URL(fileURLWithPath: project.path)
         var environment = shellEnvironment
         environment["BROWSER"] = "none"
+        if override != nil { environment["PORT"] = String(port) }
         process.environment = environment
         process.standardOutput = log
         process.standardError = log
@@ -231,6 +268,7 @@ final class ProjectActions {
             return
         }
 
+        developmentLaunches[project.path] = DevelopmentLaunch(port: port, command: command, previewURL: nil)
         devProcesses[project.path] = process
         devLogs[project.path] = log
         store.agentContext.schedule(store, paths: [project.path])
@@ -238,7 +276,7 @@ final class ProjectActions {
             Task { @MainActor [weak self] in
                 self?.handleDevTermination(
                     path: project.path,
-                    port: run.port,
+                    port: port,
                     logHeader: header,
                     process: finished,
                     store: store
@@ -246,45 +284,48 @@ final class ProjectActions {
             }
         }
 
-        let deadline = Date().addingTimeInterval(60)
-        while Date() < deadline {
-            if PortProbe.isOpen(run.port) {
-                store.setPort(.running, for: project.path, observation: (run.port, true))
-                messages[project.path] = FizzL10n.text("已启动 \(run.command) · localhost:\(run.port)", "Started \(run.command) · localhost:\(run.port)")
+        let owner = PreviewProject(path: project.path, title: project.displayName, port: port, logPath: logURL.path)
+        let deadline = ContinuousClock.now + .seconds(60)
+        while ContinuousClock.now < deadline, process.isRunning, !Task.isCancelled {
+            if PortProbe.isOpen(port), let url = await ownedPreview(owner, launch: process) {
+                developmentLaunches[project.path]?.previewURL = url
+                store.setPort(.running, for: project.path, observation: (port, true))
+                messages[project.path] = port == run.port
+                    ? FizzL10n.text("运行中 · :\(port)", "Running on :\(port)")
+                    : FizzL10n.text("默认 :\(run.port) 已占用，正在 :\(port) 运行", "Default :\(run.port) in use. Running on :\(port).")
                 Task {
                     await LocalNotifications.send(
                         title: FizzL10n.text("开发服务已就绪", "Development service ready"),
-                        body: "\(project.displayName) · localhost:\(run.port)",
+                        body: "\(project.displayName) · :\(port)",
                         projectPath: project.path,
-                        tab: .progress
+                        tab: .run
                     )
                 }
                 updateServiceToast(
                     path: project.path,
                     title: FizzL10n.text("服务已启动", "Service started"),
-                    subtitle: "localhost:\(run.port)",
+                    subtitle: url,
                     step: 4,
                     state: .live,
                     tint: FizzTheme.statusSuccess,
                     action: ToastAction(
                         title: FizzL10n.text("打开预览", "Open Preview"),
                         symbol: "arrow.up.forward.square"
-                    ) {
-                        SystemActions.openURL("http://127.0.0.1:\(run.port)")
+                    ) { [weak self] in
+                        Task { await self?.openDevelopmentPreview(for: project) }
                     }
                 )
                 return
             }
-            if !process.isRunning { break }
             try? await Task.sleep(for: .milliseconds(350))
         }
 
         if process.isRunning {
-            messages[project.path] = FizzL10n.text("进程已启动（PID \(process.processIdentifier)），端口 \(run.port) 尚未就绪", "Process started (PID \(process.processIdentifier)); port \(run.port) is not ready yet")
+            messages[project.path] = FizzL10n.text("进程已启动（PID \(process.processIdentifier)），端口 \(port) 尚未核对成功", "Process started (PID \(process.processIdentifier)); port \(port) is not verified yet")
             updateServiceToast(
                 path: project.path,
                 title: FizzL10n.text("服务启动中", "Starting service"),
-                subtitle: FizzL10n.text("PID \(process.processIdentifier) · 等待 localhost:\(run.port)", "PID \(process.processIdentifier) · Waiting for localhost:\(run.port)"),
+                subtitle: FizzL10n.text("PID \(process.processIdentifier) · 等待 :\(port)", "PID \(process.processIdentifier) · Waiting for :\(port)"),
                 step: 2,
                 state: .running,
                 tint: .secondary,
@@ -307,7 +348,19 @@ final class ProjectActions {
         }
     }
 
-    func stop(_ project: RepoProject, store: RepositoryStore, presentNotice: () -> Void = {}) async {
+    private func ownedPreview(_ owner: PreviewProject, launch: Process) async -> String? {
+        guard let conflict = await PortConflictService.inspect(port: owner.port),
+              devProcesses[owner.path] === launch, launch.isRunning,
+              conflict.occupants.count == 1, let listener = conflict.occupants.first,
+              let host = listener.previewHosts.sorted().first,
+              owner.owns(listener: listener.pid, launchedBy: launch.processIdentifier)
+        else { return nil }
+        return "http://\(host):\(owner.port)"
+    }
+
+    func stop(_ project: RepoProject, store: RepositoryStore,
+              confirm: (PreviewProject, PortOccupant) async -> Bool = ManagedPreviewStop.confirm,
+              presentNotice: () -> Void = {}) async {
         let path = project.path
         guard !isBusy(path) else { return }
         func review(_ reason: String) {
@@ -327,13 +380,14 @@ final class ProjectActions {
         let launch = devProcesses[path]
         let outcome = await ManagedPreviewStop.request(project: owner, launch: launch, isCurrent: {
             registered() && self.devProcesses[path] === launch
-        }, confirm: ManagedPreviewStop.confirm)
+        }, confirm: confirm)
         switch outcome {
         case .cancelled: break
         case .portFree(let message):
             guard registered() else { return }
             devFailures[path] = nil
             portConflicts[path] = nil
+            developmentLaunches[path]?.previewURL = nil
             store.setPort(.stopped, for: path, observation: (owner.port, false))
             messages[path] = message
         case .reviewInDoctor(let reason): review(reason)
@@ -679,7 +733,8 @@ final class ProjectActions {
             devLogs[path] = nil
         }
         let portIsOpen = PortProbe.isOpen(port)
-        store.setPort(portIsOpen ? .running : .stopped, for: path, observation: (port, portIsOpen))
+        store.setPort(.stopped, for: path, observation: (port, portIsOpen))
+        developmentLaunches[path] = nil
         if process.terminationStatus != 0, busy[path] != .stopping {
             devFailures[path] = DevServerFailure(reason: .exited(process.terminationStatus), recordedAt: Date(), logHeader: logHeader)
         }
@@ -804,18 +859,8 @@ final class ProjectActions {
             step: 0,
             state: .failed,
             tint: FizzTheme.statusWarning,
-            action: ToastAction(
-                title: FizzL10n.text("释放并重试", "Free Port and Retry"),
-                symbol: "arrow.clockwise"
-            ) { [weak self] in
-                guard let self else { return }
-                Task {
-                    await self.resolvePortConflictAndLaunch(
-                        project,
-                        conflict: conflict,
-                        store: store
-                    )
-                }
+            action: ToastAction(title: FizzL10n.text("查看运行", "Open Run"), symbol: "arrow.right") { [weak store] in
+                store?.openProject(project, tab: .run)
             }
         )
     }

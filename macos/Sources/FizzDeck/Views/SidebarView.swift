@@ -333,7 +333,7 @@ struct SidebarView: View {
         )
         return projectRow(
             project,
-            portText: project.port == .running ? project.run.map { ":\($0.port)" } : nil,
+            portText: project.port == .running ? store.developmentPort(for: project).map { ":\($0)" } : nil,
             statusDot: dot
         )
     }
@@ -347,7 +347,7 @@ struct SidebarView: View {
             ForEach(runningProjects) { project in
                 projectRow(
                     project,
-                    portText: project.run.map { ":\($0.port)" },
+                    portText: store.developmentPort(for: project).map { ":\($0)" },
                     tagText: FizzCopy.runningServicesTag
                 )
             }

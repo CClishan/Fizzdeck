@@ -67,6 +67,7 @@ final class RepositoryStore {
         }
     }
     var query = ""
+    @ObservationIgnored private weak var projectActions: ProjectActions?
     var phase: Phase = .idle
     var isFirstRunPresented = false
     private(set) var isInitialDiscovery = false
@@ -285,7 +286,7 @@ final class RepositoryStore {
             uniquingKeysWith: { first, _ in first }
         )
         projects = fast.map { fresh in
-            guard let existing = existingByPath[fresh.path] else { return fresh }
+            guard let existing = existingByPath[fresh.path] else { return applyingDevelopmentLaunch(to: fresh) }
             var merged = fresh
             if existing.sizeLoadState == .ready {
                 merged.size = existing.size
@@ -309,7 +310,7 @@ final class RepositoryStore {
                 merged.sessions = existing.sessions
                 merged.sessionLoadState = .ready
             }
-            return merged
+            return applyingDevelopmentLaunch(to: merged)
         }
         phase = .ready
         isEnriching = true
@@ -357,7 +358,7 @@ final class RepositoryStore {
                 next.sessionLoadState = existing.sessionLoadState
                 next.detectedTools = existing.detectedTools
             }
-            return next
+            return applyingDevelopmentLaunch(to: next)
         }
         scanDuration = Date().timeIntervalSince(started)
         scannedAt = Date()
@@ -440,7 +441,7 @@ final class RepositoryStore {
                 if localSessionsLinked { update.detectedTools = current.detectedTools }
                 update.recent = [update.recent, current.sessions.lastSessionAt].compactMap { $0 }.max()
             }
-            return update
+            return applyingDevelopmentLaunch(to: update)
         }
     }
 
@@ -906,15 +907,43 @@ final class RepositoryStore {
         ProjectGrouping.ordered(projects.map(\.group))
     }
 
+    func attachProjectActions(_ actions: ProjectActions) {
+        projectActions = actions
+        agentContext.attach(actions)
+    }
+
+    func developmentPort(for project: RepoProject) -> Int? {
+        projectActions?.developmentPort(for: project) ?? project.run?.port
+    }
+
+    private func applyingDevelopmentLaunch(to project: RepoProject) -> RepoProject {
+        guard let launches = projectActions?.developmentLaunches, !launches.isEmpty else { return project }
+        var updated = project
+        if let launch = launches[project.path] {
+            updated.port = launch.previewURL == nil ? .stopped : .running
+        } else if let port = project.run?.port, launches.values.contains(where: { $0.port == port }) {
+            updated.port = .stopped
+        }
+        return updated
+    }
+
     func setPort(_ state: PortState, for path: String, observation: (port: Int, isOpen: Bool)? = nil) {
         guard let index = projects.firstIndex(where: { $0.path == path }) else { return }
-        if let observation, observation.port == projects[index].run?.port {
+        if let observation, observation.port == developmentPort(for: projects[index]) {
             agentSources[path, default: .init()].port = (observation.port, observation.isOpen, Date())
         }
         agentContext.schedule(self, paths: [path])
-        guard projects[index].port != state else { return }
-        projects[index].port = state
-        syncFocusedChecks()
+        var updated = projects
+        updated[index].port = state
+        if state == .running, let observation {
+            for other in updated.indices where other != index && updated[other].run?.port == observation.port {
+                updated[other] = applyingDevelopmentLaunch(to: updated[other])
+            }
+        }
+        if updated.map(\.port) != projects.map(\.port) {
+            projects = updated
+            syncFocusedChecks()
+        }
     }
 
     static func selection(for filter: HomeFilter) -> String {
@@ -1282,9 +1311,12 @@ final class RepositoryStore {
             source.gitAt = now
             source.gitPresent = project.branch != nil
             source.configurationAt = now
-            if let port = project.run?.port, port > 0, project.port != .noPreview {
-                source.port = (port, project.port == .running, now)
-            } else { source.port = nil }
+            // The scanner probes the configured port; only the launch observes the assigned port.
+            if projectActions?.developmentLaunches[project.path] == nil {
+                if let port = project.run?.port, port > 0, project.port != .noPreview {
+                    source.port = (port, project.port == .running, now)
+                } else { source.port = nil }
+            }
             if includesSessions { source.indexedAt = now }
             agentSources[project.path] = source
         }
@@ -1312,7 +1344,7 @@ final class RepositoryStore {
                             title: AgentContextText.excerpt(issue.title, maxBytes: 180))
                   })
         }
-        let preview = project.run.flatMap { $0.port > 0 ? $0.port : nil }
+        let preview = developmentPort(for: project).flatMap { $0 > 0 ? $0 : nil }
         let reading = origins.port.flatMap { $0.number == preview ? $0 : nil }
         let service = ProjectContext.Service(configuredAt: origins.configurationAt, previewPort: preview,
                                              portObservedAt: reading?.observedAt, portIsOpen: reading?.isOpen,

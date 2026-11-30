@@ -154,7 +154,7 @@ struct LibraryTableView: View {
                         FizzIcon(.xs, symbol: "star.fill")
                     }
                     if row.project.port == .running {
-                        PortStatusBadge(state: .running, port: row.project.run?.port)
+                        PortStatusBadge(state: .running, port: store.developmentPort(for: row.project))
                     }
                 }
             }

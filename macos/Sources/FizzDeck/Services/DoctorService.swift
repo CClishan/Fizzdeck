@@ -80,7 +80,7 @@ struct DoctorIssue: Identifiable, Equatable, Sendable {
         case unprotected(CopyMode)
         case runtime(RuntimeVersionMismatch)
         case secrets(files: [String], total: Int, CopyMode)
-        case port(PortConflict, CopyMode, DoctorListenerFailure?)
+        case port(PortConflict, CopyMode, DoctorListenerFailure?, canShift: Bool)
     }
 
     var title: String { title(for: nil) }
@@ -106,8 +106,8 @@ struct DoctorIssue: Identifiable, Equatable, Sendable {
             (mode ?? scannedMode) == .plain
                 ? FizzL10n.text("已保存的代码里疑似包含密钥", "Saved code may contain secrets")
                 : FizzL10n.text("跟踪文件命中疑似密钥", "Possible secrets in tracked files")
-        case .port(let conflict, let scannedMode, _):
-            (mode ?? scannedMode) == .plain
+        case .port(let conflict, let scannedMode, _, let canShift):
+            canShift ? FizzL10n.text("默认端口 :\(conflict.port) 已占用", "Default port :\(conflict.port) is in use") : (mode ?? scannedMode) == .plain
                 ? FizzL10n.text("端口 \(conflict.port) 被其他程序占着", "Another program is using port \(conflict.port)")
                 : FizzL10n.text("端口 \(conflict.port) 已被占用", "Port \(conflict.port) is in use")
         }
@@ -128,7 +128,11 @@ struct DoctorIssue: Identifiable, Equatable, Sendable {
             let sample = files.joined(separator: FizzL10n.text("、", ", "))
             let more = total > files.count ? FizzL10n.text(" 等 \(total) 个文件", " (\(total) files in total)") : ""
             return FizzL10n.text("命中文件：\(sample)\(more)，建议移入 .env 后再上传到云端", "Files: \(sample)\(more). Move the secrets into .env before uploading.")
-        case .port(let conflict, _, let failure): return failure?.message ?? conflict.occupantSummary
+        case .port(let conflict, _, let failure, let canShift):
+            if canShift {
+                return FizzL10n.text("启动时会尝试下一可用端口。\n\(conflict.occupantSummary)", "The service will try the next available port.\n\(conflict.occupantSummary)")
+            }
+            return failure?.message ?? conflict.occupantSummary
         }
     }
 
@@ -359,14 +363,15 @@ enum DoctorService {
             }
         }
 
-        if scope == .focused, let port = project.run?.port, project.port != .running,
-           let issue = await portIssue(port, projectPath: project.path, copyMode: copyMode) {
+        if scope == .focused, let run = project.run, project.port != .running,
+           let issue = await portIssue(run, directory: directory, projectPath: project.path, copyMode: copyMode) {
             issues.append(issue)
         }
         return report(for: project.path, issues: issues).applying(exemptions)
     }
 
-    private static func portIssue(_ port: Int, projectPath: String, copyMode: CopyMode) async -> DoctorIssue? {
+    private static func portIssue(_ run: RunConfig, directory: URL, projectPath: String, copyMode: CopyMode) async -> DoctorIssue? {
+        let port = run.port
         let conflict: PortConflict
         let failure: DoctorListenerFailure?
         do {
@@ -377,8 +382,10 @@ enum DoctorService {
             conflict = PortConflict(port: port, occupants: [], note: nil)
             failure = DoctorListenerFailure(error)
         }
-        return DoctorIssue(projectPath: projectPath, kind: .portConflict, severity: .critical,
-                           finding: .port(conflict, copyMode, failure), fixAction: .resolvePortConflict(conflict))
+        let canShift = failure == nil && port < 65535 && RunDetector.portOverride(for: run, in: directory) != nil
+        return DoctorIssue(projectPath: projectPath, kind: .portConflict, severity: canShift ? .warning : .critical,
+                           finding: .port(conflict, copyMode, failure, canShift: canShift),
+                           fixAction: canShift ? nil : .resolvePortConflict(conflict))
     }
 
     static func report(for path: String, issues: [DoctorIssue]) -> DoctorProjectReport {

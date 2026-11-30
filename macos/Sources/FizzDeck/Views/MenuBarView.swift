@@ -155,16 +155,16 @@ struct MenuBarMenu: View {
                 Divider()
                 Section(FizzL10n.text("正在运行的服务", "Running services")) {
                     ForEach(running) { project in
-                        if let port = project.run?.port, port > 0 {
+                        if let launch = actions.developmentLaunches[project.path], launch.previewURL != nil {
                             MenuBarServiceRow {
-                                SystemActions.openURL("http://127.0.0.1:\(port)")
+                                Task { await actions.openDevelopmentPreview(for: project) }
                             } content: {
                                 HStack(spacing: 8) {
                                     RunningPulseDot()
                                     Text(FizzL10n.text("打开 \(project.displayName) 预览", "Preview \(project.displayName)"))
                                         .lineLimit(1)
                                     Spacer(minLength: 12)
-                                    Text(":\(port)")
+                                    Text(verbatim: ":\(launch.port)")
                                         .font(FizzTypography.monoSmall)
                                         .foregroundStyle(.secondary)
                                 }

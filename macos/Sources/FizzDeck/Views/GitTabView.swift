@@ -1,17 +1,21 @@
 import SwiftUI
 
-struct GitTabView: View {
+struct GitTabView<Header: View>: View {
     let project: RepoProject
     let detail: ProjectDetail
     let loading: Bool
     @Binding var inspector: ProjectInspectorSelection?
     let refreshToken: Int
+    let scrolledPastTop: Bool
+    let onInspectorGitChanged: () async -> Void
     let onSyncCompleted: () async -> Void
+    @ViewBuilder var header: Header
 
     @Environment(RepositoryStore.self) private var store
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @State private var changes: [GitChange] = []
     @State private var worktreeRefresh = 0
+    @State private var linkedWorktreeCount: Int?
     @State private var worktreeWriteInProgress = false
     @State private var showAdvancedGit = false
     @State private var loadingWorkspace = false
@@ -20,7 +24,6 @@ struct GitTabView: View {
     @State private var runningAction: GitSyncAction?
     @State private var busyOperation: String?
     @State private var feedback: GitSyncFeedback?
-    @State private var showInlineSaveVersion = false
     @State private var saveVersionMessage = ""
     @State private var saveVersionIsAIGenerated = false
     @State private var saveVersionHasUserEdited = false
@@ -55,6 +58,18 @@ struct GitTabView: View {
     }
 
     var body: some View {
+        let panel = inspector.map { selection in
+            ProjectInspectorPanel(project: project, detail: detail, selection: selection,
+                                  onClose: { inspector = nil }, onGitChanged: onInspectorGitChanged,
+                                  versionContent: AnyView(versionContent(for: selection)))
+        }
+        ProjectDetailColumns(scrolledPastTop: scrolledPastTop, inspector: panel, header: { header }, main: { mainContent })
+            .alert(item: $confirmation) { confirmation in
+                alert(for: confirmation)
+            }
+    }
+
+    @ViewBuilder private var mainContent: some View {
         if loading {
             ProgressView(FizzL10n.text("读取 Git 信息…", "Reading Git info…"))
                 .font(FizzTypography.body)
@@ -64,17 +79,20 @@ struct GitTabView: View {
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     ProjectBentoGrid {
                         statusPanel(git)
-                        commitPanel
+                        versionCard(.save, fillHeight: true) {
+                            Text(hasDirtyChanges
+                                 ? FizzL10n.text("\(stagedCount) 个已暂存 · \(unstagedCount) 个未暂存", "\(stagedCount) staged · \(unstagedCount) unstaged")
+                                 : FizzL10n.text("没有待保存的改动", "No changes to save"))
+                                .font(FizzTypography.body).foregroundStyle(FizzTheme.secondaryInk)
+                        }
                     }
-                    if copyMode == .plain && showInlineSaveVersion { inlineSaveVersionCard(git) }
-                    filesPanel(git)
-                    GitWorktreePanel(
-                        directory: directory,
-                        gitRefresh: worktreeRefresh,
-                        gitIsBusy: isGitWriteInProgress,
-                        isWriting: $worktreeWriteInProgress,
-                        onGitChanged: refreshAfterWorktreeWrite
-                    )
+                    filesPanel
+                    versionCard(.worktrees) {
+                        if let linkedWorktreeCount {
+                            Text(FizzL10n.text("\(linkedWorktreeCount) 个并行目录", SessionSummaryText.englishCount(linkedWorktreeCount, "parallel folder")))
+                                .font(FizzTypography.body).foregroundStyle(FizzTheme.secondaryInk)
+                        }
+                    }
                     if copyMode == .pro {
                         branchesPanel(git)
                     } else {
@@ -104,11 +122,8 @@ struct GitTabView: View {
             .onChange(of: store.requestedSaveVersionForPath) {
                 if store.requestedSaveVersionForPath == project.path {
                     store.requestedSaveVersionForPath = nil
-                    openInlineSaveVersion()
+                    openSaveVersion()
                 }
-            }
-            .alert(item: $confirmation) { confirmation in
-                alert(for: confirmation)
             }
         } else if GitService.hasGit(directory) {
             ProgressView(FizzL10n.text("读取版本记录…", "Loading version history…"))
@@ -116,16 +131,76 @@ struct GitTabView: View {
                 .task { await onSyncCompleted() }
         } else {
             ScrollView {
-                Panel(title: FizzL10n.text("还没有开启版本保护", "Version protection is off"), symbol: "arrow.triangle.branch") {
-                    Text(FizzL10n.text("开启后可从第一条基线查看变化或还原文件。", "Turn it on to see changes or restore files from the first snapshot."))
+                versionCard(.protection) {
+                    Text(FizzL10n.text("尚未开启", "Off"))
                         .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                } accessory: {
-                    EnableVersionProtectionButton(project: project, prominence: .primary)
+                        .foregroundStyle(FizzTheme.secondaryInk)
                 }
                 .projectBentoInsets()
             }
             .fizzTracksScrollPastTop()
+        }
+    }
+
+    private func versionCard<Content: View>(_ page: ProjectVersionSelection, fillHeight: Bool = false,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        let selection = ProjectInspectorSelection.version(page)
+        let selected = inspector?.isSameSelection(as: selection) == true
+        let select = { if page == .save { openSaveVersion() } else { inspector = selection } }
+        return Button(action: select) {
+            Panel(title: selection.title(project: project), symbol: selection.symbol, fillHeight: fillHeight, content: content) {
+                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: FizzRadius.panel).strokeBorder(FizzTheme.focusStroke, lineWidth: FizzTheme.hairlineWidth)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: select)
+        .fizzQuietFocus()
+        .accessibilityHint(FizzCopy.openInspectorHint)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private func versionContent(for selection: ProjectInspectorSelection) -> some View {
+        if case .version(let page) = selection {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                if page == .protection {
+                    Text(FizzL10n.text("开启后可从第一条基线查看变化或还原文件。", "Turn it on to see changes or restore files from the first snapshot."))
+                        .font(FizzTypography.body).foregroundStyle(FizzTheme.secondaryInk)
+                    EnableVersionProtectionButton(project: project, prominence: .primary)
+                } else if let git = detail.git {
+                    switch page {
+                    case .status:
+                        ProjectInspectorCard(title: FizzL10n.text("远程", "Remote"), symbol: "network") {
+                            if let remote = git.remote { remoteRow(remote) }
+                            else { Text(FizzL10n.text("未配置远程仓库", "No remote configured")).font(FizzTypography.caption) }
+                            if let runningAction {
+                                ProgressView(FizzL10n.text("\(runningAction.title)进行中", "\(runningAction.title) in progress"))
+                                    .controlSize(.small)
+                            }
+                            syncMenu
+                        }
+                    case .save:
+                        if copyMode == .plain && hasDirtyChanges { quickSaveCard(git) }
+                        commitPanel
+                    case .changes:
+                        ProjectInspectorCard(title: FizzL10n.text("改动文件", "Changed files"), symbol: selection.symbol) {
+                            Text(FizzL10n.text("\(stagedCount) 个已暂存 · \(unstagedCount) 个未暂存", "\(stagedCount) staged · \(unstagedCount) unstaged"))
+                                .font(FizzTypography.body)
+                            fileActions(git)
+                        }
+                    case .worktrees:
+                        GitWorktreePanel(directory: directory, gitRefresh: worktreeRefresh, gitIsBusy: isGitWriteInProgress,
+                                         isWriting: $worktreeWriteInProgress, onGitChanged: refreshAfterWorktreeWrite)
+                    case .protection: EmptyView()
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -140,62 +215,33 @@ struct GitTabView: View {
             mode: copyMode
         )
 
-        return Panel(
-            title: copyMode == .plain ? FizzL10n.text("当前版本状态", "Version status") : FizzL10n.text("状态", "Status"),
-            symbol: "point.3.connected.trianglepath.dotted",
-            fillHeight: true,
-            content: {
-                HStack(alignment: .top, spacing: FizzSpacing.row) {
-                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("改动文件", "Changed files") : FizzL10n.text("未提交", "Uncommitted"), value: String(changeCount))
-                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待上传", "To upload") : FizzL10n.text("领先", "Ahead"), value: hasUpstream ? String(git.ahead) : "—")
-                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待拉取", "To pull") : FizzL10n.text("落后", "Behind"), value: hasUpstream ? String(git.behind) : "—")
-                }
-                if copyMode == .plain {
-                    Text(statusSentence)
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 240), spacing: FizzSpacing.section)],
-                        alignment: .leading,
-                        spacing: FizzSpacing.row
-                    ) {
-                        KeyValueRow(key: "Stash", value: "\(git.stashCount)")
-                        KeyValueRow(key: FizzL10n.text("已暂存 / 未暂存", "Staged / unstaged"), value: "\(stagedCount) / \(unstagedCount)", mono: true)
-                        KeyValueRow(key: FizzL10n.text("最近标签", "Latest tag"), value: git.lastTag ?? "—", mono: true)
-                    }
-                }
-                if let remote = git.remote {
-                    FizzSectionDivider()
-                    remoteRow(remote)
-                }
-            },
-            accessory: {
-                HStack(spacing: FizzSpacing.row) {
-                    if let runningAction {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .accessibilityLabel(FizzL10n.text("\(runningAction.title)进行中", "\(runningAction.title) in progress"))
-                    }
-
-                    syncMenu
-
-                    if copyMode == .plain, hasDirtyChanges {
-                        if showInlineSaveVersion {
-                            FizzActionButton(title: FizzL10n.text("收起", "Collapse"), height: .compact) {
-                                showInlineSaveVersion = false
-                            }
-                            .disabled(isBusy)
-                        } else {
-                            FizzActionButton(title: FizzL10n.text("存个版本", "Save a version"), height: .compact, prominence: .primary) {
-                                openInlineSaveVersion()
-                            }
-                            .disabled(isBusy)
-                        }
-                    }
-                }
+        return versionCard(.status, fillHeight: true) {
+        HStack(alignment: .top, spacing: FizzSpacing.row) {
+            ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("改动文件", "Changed files") : FizzL10n.text("未提交", "Uncommitted"), value: String(changeCount))
+            ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待上传", "To upload") : FizzL10n.text("领先", "Ahead"), value: hasUpstream ? String(git.ahead) : "—")
+            ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待拉取", "To pull") : FizzL10n.text("落后", "Behind"), value: hasUpstream ? String(git.behind) : "—")
+        }
+        if copyMode == .plain {
+            Text(statusSentence)
+                .font(FizzTypography.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 240), spacing: FizzSpacing.section)],
+                alignment: .leading,
+                spacing: FizzSpacing.row
+            ) {
+                KeyValueRow(key: "Stash", value: "\(git.stashCount)")
+                KeyValueRow(key: FizzL10n.text("已暂存 / 未暂存", "Staged / unstaged"), value: "\(stagedCount) / \(unstagedCount)", mono: true)
+                KeyValueRow(key: FizzL10n.text("最近标签", "Latest tag"), value: git.lastTag ?? "—", mono: true)
             }
-        )
+        }
+        if let remote = git.remote {
+            FizzSectionDivider()
+            Text(verbatim: remote).font(FizzTypography.monoSmall).foregroundStyle(FizzTheme.secondaryInk)
+                .lineLimit(1).truncationMode(.middle).help(remote)
+        }
+        }
     }
 
     private var syncMenu: some View {
@@ -267,7 +313,7 @@ struct GitTabView: View {
         let commitCopy = FizzCopy.commitAction(copyMode)
         let commitPushCopy = FizzCopy.commitAndPushAction(copyMode)
 
-        return Panel(title: commitCopy.text, symbol: "arrow.up.circle", fillHeight: true) {
+        return ProjectInspectorCard(title: copyMode == .plain ? FizzL10n.text("只保存已暂存的文件", "Save staged files only") : commitCopy.text, symbol: "arrow.up.circle") {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 TextField(copyMode == .plain ? FizzL10n.text("写一句这次改了什么", "Describe what changed in one line") : FizzL10n.text("一行提交信息", "Commit message (one line)"), text: $commitMessage)
                     .textFieldStyle(.plain)
@@ -287,7 +333,7 @@ struct GitTabView: View {
                 HStack(spacing: 6) {
                     Text(stagedCount > 0
                         ? (copyMode == .plain ? FizzL10n.text("已选中 \(stagedCount) 个要存的文件", "\(stagedCount) \(stagedCount == 1 ? "file" : "files") selected to save") : FizzL10n.text("已暂存 \(stagedCount) 个文件", "\(stagedCount) \(stagedCount == 1 ? "file" : "files") staged"))
-                        : (copyMode == .plain ? FizzL10n.text("先点下方文件旁的「暂存」选中要存的改动", "Select the files to save below.") : FizzL10n.text("先暂存文件再提交", "Stage files before committing.")))
+                        : (copyMode == .plain ? FizzL10n.text("点左侧文件，在详情中暂存要保存的改动", "Select a file on the left and stage it in its details.") : FizzL10n.text("先暂存文件再提交", "Stage files before committing.")))
                         .font(FizzTypography.caption)
                         .foregroundStyle(stagedCount > 0 ? .secondary : .tertiary)
                     Spacer(minLength: 8)
@@ -299,8 +345,7 @@ struct GitTabView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                HStack(spacing: FizzSpacing.row) {
-                    Spacer(minLength: 0)
+                FlowLayout(spacing: FizzSpacing.row) {
                     FizzActionButton(title: commitCopy.text, height: .compact) { performCommit(push: false) }
                         .help(commitCopy.proHint ?? FizzL10n.text("提交已暂存改动", "Commit staged changes"))
                     FizzActionButton(title: commitPushCopy.text, height: .compact, prominence: .primary) { performCommit(push: true) }
@@ -326,7 +371,7 @@ struct GitTabView: View {
         }
     }
 
-    private func filesPanel(_ git: GitDetail) -> some View {
+    private var filesPanel: some View {
         let dirtyCopy = FizzCopy.uncommittedChanges(mode: copyMode)
         return Panel(
             title: dirtyCopy.text,
@@ -352,7 +397,17 @@ struct GitTabView: View {
                 }
             },
             accessory: {
-                fileActions(git)
+                let selection = ProjectInspectorSelection.version(.changes)
+                let open: () -> Void = { inspector = selection }
+                Button(action: open) {
+                    FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary)
+                        .frame(width: 26, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).fizzKeyboardAction(action: open).fizzQuietFocus()
+                .accessibilityLabel(FizzL10n.text("查看改动概况", "Inspect change summary"))
+                .accessibilityHint(FizzCopy.openInspectorHint)
+                .help(FizzL10n.text("查看改动概况", "Inspect change summary"))
+                .accessibilityAddTraits(inspector?.isSameSelection(as: selection) == true ? .isSelected : [])
             }
         )
     }
@@ -634,11 +689,11 @@ struct GitTabView: View {
         }
     }
 
-    private func inlineSaveVersionCard(_ git: GitDetail) -> some View {
+    private func quickSaveCard(_ git: GitDetail) -> some View {
         let hasSecretRisk = envGuardIssue != nil || !trackedSecretFiles.isEmpty
         let shouldBlockPush = saveVersionAlsoPush && hasSecretRisk
 
-        return Panel(title: FizzL10n.text("存个版本", "Save a version"), symbol: "bookmark.circle.fill") {
+        return ProjectInspectorCard(title: FizzL10n.text("保存所有改动", "Save all changes"), symbol: "bookmark.circle.fill") {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 HStack(spacing: FizzSpacing.row) {
                     TextField(FizzL10n.text("写一句这次改了什么", "Describe what changed in one line"), text: Binding(
@@ -715,10 +770,9 @@ struct GitTabView: View {
                     )
                 }
             }
-        } accessory: {
-            HStack(spacing: FizzSpacing.row) {
+            FlowLayout(spacing: FizzSpacing.row) {
                 FizzActionButton(title: FizzL10n.text("取消", "Cancel"), height: .compact) {
-                    showInlineSaveVersion = false
+                    inspector = nil
                     showEnvGuardPanel = false
                 }
                 .disabled(isBusy)
@@ -742,8 +796,11 @@ struct GitTabView: View {
         }
     }
 
-    private func openInlineSaveVersion() {
-        showInlineSaveVersion = true
+    private func openSaveVersion() {
+        let selection = ProjectInspectorSelection.version(.save)
+        guard inspector?.isSameSelection(as: selection) != true else { return }
+        inspector = selection
+        guard copyMode == .plain, hasDirtyChanges else { return }
         showEnvGuardPanel = false
         saveVersionHasUserEdited = false
         saveVersionIsAIGenerated = false
@@ -775,7 +832,7 @@ struct GitTabView: View {
         performFileWrite(
             push ? FizzL10n.text("保存并上传版本", "Save and upload version") : FizzL10n.text("存个版本", "Save a version"),
             onSuccess: {
-                showInlineSaveVersion = false
+                if inspector?.isSameSelection(as: .version(.save)) == true { inspector = nil }
                 saveVersionMessage = ""
                 showEnvGuardPanel = false
             }
@@ -897,15 +954,17 @@ struct GitTabView: View {
         async let changesTask = GitService.changes(directory)
         async let checkTask = LightweightProjectCheckService.check(directory: directory, copyMode: copyMode)
         async let secretsTask = DoctorService.findTrackedSecretFiles(in: directory)
-        let (freshChanges, issues, secretFiles) = await (changesTask, checkTask, secretsTask)
+        async let worktreesTask = GitWorktreeService.list(in: directory)
+        let (freshChanges, issues, secretFiles, worktrees) = await (changesTask, checkTask, secretsTask, worktreesTask)
         guard !Task.isCancelled else { return }
         changes = freshChanges
+        linkedWorktreeCount = worktrees.filter { !$0.isMain }.count
         envGuardIssue = issues.first { $0.kind == .unignoredEnvFile }
         trackedSecretFiles = secretFiles
         loadingWorkspace = false
         if store.requestedSaveVersionForPath == project.path {
             store.requestedSaveVersionForPath = nil
-            openInlineSaveVersion()
+            openSaveVersion()
         }
     }
 
