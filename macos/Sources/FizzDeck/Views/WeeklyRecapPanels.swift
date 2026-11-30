@@ -4,10 +4,16 @@ struct WeeklyRecapRhythmPanel: View {
     let analysis: WeeklyRecapAnalysis
 
     var body: some View {
-        Panel(title: FizzL10n.text("活跃节奏", "Activity"), symbol: "calendar") {
+        Panel(title: FizzL10n.text("活跃节奏", "Activity"), symbol: "calendar", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 HStack(alignment: .center, spacing: FizzSpacing.panel) {
-                    heatmap
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let first = analysis.heatmap.first, let last = analysis.heatmap.last {
+                            Text(verbatim: "\(Format.monthDay(first.date))–\(Format.monthDay(last.date))")
+                                .font(FizzTypography.caption).foregroundStyle(.secondary)
+                        }
+                        heatmap
+                    }
                     VStack(alignment: .leading, spacing: FizzSpacing.row) {
                         number(FizzL10n.text("活跃天数", "Active days"), value: analysis.activeDays)
                         number(FizzL10n.text("连续活跃", "Current streak"), value: analysis.streak)
@@ -32,7 +38,20 @@ struct WeeklyRecapRhythmPanel: View {
         let blanks = analysis.heatmapLeadingBlanks
         let columns = (cells.count + blanks + 6) / 7
         let peak = max(1, cells.map(\.sessions).max() ?? 0)
+        var calendar = Calendar.current
+        calendar.locale = FizzL10n.locale
+        let weekdays = calendar.shortWeekdaySymbols
+        let first = cells.first.map { (calendar.component(.weekday, from: $0.date) - 1 - blanks + 7) % 7 } ?? 0
+        let cellSize: CGFloat = 14
         return HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(0..<7) { row in
+                    Text(row.isMultiple(of: 2) ? weekdays[(first + row) % 7] : "")
+                        .font(FizzTypography.micro(.medium)).foregroundStyle(.secondary)
+                        .frame(height: cellSize)
+                }
+            }
+            .accessibilityHidden(true)
             ForEach(0..<columns, id: \.self) { column in
                 FizzRasterHeatColumn(spacing: 4) { inkOffset in
                     ForEach(0..<7) { row in
@@ -43,8 +62,8 @@ struct WeeklyRecapRhythmPanel: View {
                             let date = cell.date.formatted(.dateTime.year().month().day().locale(FizzL10n.locale))
                             let text = FizzL10n.text("\(date) · \(cell.sessions) 次对话", "\(date) · \(SessionSummaryText.englishCount(cell.sessions, "session"))")
                             FizzRasterHeatCell(level: level)
-                                .fill(level == 0 ? FizzTheme.selectedFill : Color.secondary.opacity(0.25 + 0.125 * Double(level)))
-                                .frame(width: 11, height: 11)
+                                .fill(FizzRasterHeatCell.neutralInk(level: level))
+                                .frame(width: cellSize, height: cellSize)
                                 .offset(y: inkOffset)
                                 .contentShape(Rectangle())
                                 .help(text)
@@ -52,7 +71,7 @@ struct WeeklyRecapRhythmPanel: View {
                                 .accessibilityLabel(text)
                                 .accessibilityAddTraits(.isStaticText)
                         } else {
-                            Color.clear.frame(width: 11, height: 11).accessibilityHidden(true)
+                            Color.clear.frame(width: cellSize, height: cellSize).accessibilityHidden(true)
                         }
                     }
                 }
@@ -60,7 +79,6 @@ struct WeeklyRecapRhythmPanel: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(cells.count == 42 ? FizzL10n.text("最近 42 天的对话热力图", "Session activity over the last 42 days") : FizzL10n.text("本周期对话热力图", "Session activity in this period"))
-        .frame(minWidth: 105, alignment: .leading)
     }
 
     private func number(_ label: String, value: Int) -> some View {
@@ -83,6 +101,46 @@ struct WeeklyRecapRhythmPanel: View {
         .font(FizzTypography.caption)
         .accessibilityElement(children: .combine)
     }
+}
+
+struct WeeklyRecapHoursPanel: View {
+    let counts: [Int]
+
+    var body: some View {
+        let peak = max(1, counts.max() ?? 0)
+        let busiest = counts.firstIndex(of: peak)
+        Panel(title: FizzL10n.text("按小时", "By hour"), symbol: "clock", fillHeight: true) {
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                if let busiest {
+                    Text(FizzL10n.text("\(hourLabel(busiest)) 最活跃", "Most active around \(hourLabel(busiest))"))
+                        .font(FizzTypography.body(.medium))
+                }
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(counts.indices, id: \.self) { hour in
+                        let count = counts[hour]
+                        let label = FizzL10n.text("\(hourLabel(hour)) · \(count) 次对话", "\(hourLabel(hour)) · \(SessionSummaryText.englishCount(count, "session"))")
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color.primary.opacity(count == 0 ? 0.15 : (count == peak ? 0.9 : 0.5)))
+                            .frame(height: max(2, CGFloat(count) * 112 / CGFloat(peak)))
+                            .frame(maxWidth: .infinity).frame(height: 112, alignment: .bottom)
+                            .contentShape(Rectangle()).help(label)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(label)
+                            .accessibilityAddTraits(.isStaticText)
+                    }
+                }
+                HStack(spacing: 3) {
+                    ForEach([0, 6, 12, 18], id: \.self) { hour in
+                        Text(hourLabel(hour)).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .font(FizzTypography.monoSmall).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(FizzL10n.text("按对话最后活动时间 · 本地时间", "By session’s last activity · Local time"))
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func hourLabel(_ hour: Int) -> String { String(format: "%02d:00", hour) }
 }
 
 struct WeeklyRecapDetails: View {
@@ -172,26 +230,34 @@ struct WeeklyRecapToolsPanel: View {
     let analysis: WeeklyRecapAnalysis
 
     var body: some View {
-        Panel(title: FizzL10n.text("按工具", "By tool"), symbol: "cpu") {
-            Grid(alignment: .leading, horizontalSpacing: FizzSpacing.row, verticalSpacing: 8) {
-                GridRow {
-                    Text(FizzL10n.text("工具", "Tool"))
-                    Text(FizzL10n.text("未计价", "Unpriced")).gridColumnAlignment(.trailing)
-                    Text(FizzL10n.text("报错率", "Error rate")).gridColumnAlignment(.trailing)
-                }
-                .foregroundStyle(.secondary)
+        let peak = max(1, analysis.tools.first?.totals.sessions ?? 0)
+        Panel(title: FizzL10n.text("工具对话", "Sessions by tool"), symbol: "cpu") {
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 ForEach(analysis.tools) { tool in
-                    GridRow {
-                        Text(HomeDashboardModel.toolTitle(tool.id)).lineLimit(1)
-                        Text(tool.totals.cost.unpriced.formatted(.number.locale(FizzL10n.locale)))
-                            .help(tool.totals.detail(.cost))
-                        Text(tool.totals.errorRate, format: .percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
-                            .help(FizzL10n.text("\(tool.totals.errors) / \(tool.totals.sessions) 次对话以报错结束", "\(tool.totals.errors) of \(SessionSummaryText.englishCount(tool.totals.sessions, "session")) ended with an error"))
+                    let name = HomeDashboardModel.toolTitle(tool.id)
+                    let count = tool.totals.sessions
+                    let missing = tool.totals.cost.unpriced
+                    let errorRate = tool.totals.errorRate.formatted(.percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: FizzSpacing.row) {
+                            Text(verbatim: name).font(FizzTypography.caption(.medium)).lineLimit(1)
+                                .frame(width: 95, alignment: .leading).help(name)
+                            GeometryReader { geometry in
+                                Capsule().fill(FizzTheme.selectedFill).overlay(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.7)).frame(width: geometry.size.width * CGFloat(count) / CGFloat(peak))
+                                }
+                            }
+                            .frame(height: 5).accessibilityHidden(true)
+                            Text(count.formatted(.number.locale(FizzL10n.locale))).font(FizzTypography.monoSmall(.semibold))
+                                .frame(minWidth: 32, alignment: .trailing)
+                                .accessibilityLabel(FizzL10n.text("\(count) 次对话", SessionSummaryText.englishCount(count, "session")))
+                        }
+                        Text(FizzL10n.text("\(missing) 未计价 · \(errorRate) 报错率", "\(missing) unpriced · \(errorRate) error rate"))
+                            .font(FizzTypography.caption).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
-            .font(FizzTypography.caption)
         }
     }
 }

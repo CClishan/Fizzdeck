@@ -89,7 +89,7 @@ Or pass the identity explicitly:
 
 ## Quick start
 
-The build and DMG examples use the v0.9.9 release checkout.
+The build and DMG examples use the current source checkout.
 
 ### Build the native app
 
@@ -105,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9`, Build `33`. Override it when needed:
+The default version is `0.9.9.2`, Build `35`. Override it when needed:
 
 ```sh
-VERSION=0.9.9 BUILD_NUM=33 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.2 BUILD_NUM=35 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.9-arm64.dmg`, plus a matching `FizzDeck-0.9.9-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.9.2-arm64.dmg`, plus a matching `FizzDeck-0.9.9.2-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 
@@ -195,4 +195,4 @@ FizzDeck is a source-first personal tool. The native app is the primary client, 
 
 License: see [LICENSE](LICENSE). Local use and builds are free; third-party assets keep their own terms.
 
-Bundled assets: [Obel Mono (SIL OFL 1.1)](macos/Resources/Fonts/OFL.txt) · [Kubai Icons (MIT)](macos/Resources/Icons/LICENSE).
+Bundled assets: [Kubai Icons (MIT)](macos/Resources/Icons/LICENSE) · [LobeHub Icons (MIT)](macos/Resources/Icons/Models/LICENSE-LobeHub.txt) · [Simple Icons and individual notices](macos/Resources/Icons/Tools/NOTICE.md). The native interface uses the macOS PingFang system font.

@@ -26,7 +26,7 @@ struct FizzActionButton: View {
                     .lineLimit(1)
             }
             .frame(height: height.glassLabelHeight)
-            .modifier(FizzGlassLabelInk())
+            .modifier(FizzGlassLabelInk(prominent: prominence == .primary && role != .destructive))
         }
         .buttonBorderShape(.capsule)
         .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
@@ -48,7 +48,7 @@ struct FizzIconButton: View {
         Button(role: role, action: action) {
             FizzIcon(height == .standard ? .md : .sm, symbol: symbol)
                 .frame(width: height.glassLabelHeight, height: height.glassLabelHeight)
-                .modifier(FizzGlassLabelInk())
+                .modifier(FizzGlassLabelInk(prominent: prominence == .primary && role != .destructive))
         }
         .buttonBorderShape(.circle)
         .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
@@ -102,7 +102,7 @@ private struct FizzGlassButtonAppearance: ViewModifier {
         if prominence == .primary && role != .destructive {
             content
                 .buttonStyle(.glassProminent)
-                .tint(FizzTheme.accent)
+                .tint(FizzTheme.primaryButtonTint)
         } else {
             content.buttonStyle(.glass)
         }
@@ -111,11 +111,19 @@ private struct FizzGlassButtonAppearance: ViewModifier {
 
 private struct FizzGlassLabelInk: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.isEnabled) private var isEnabled
+    let prominent: Bool
 
     func body(content: Content) -> some View {
-        // Glass composition can supply light-mode label ink when rendered without a live backing layer.
-        if colorScheme == .dark { content.foregroundStyle(FizzTheme.controlInk) }
-        else { content }
+        if prominent {
+            // Native glass loses its tint in inactive windows and on disabled buttons.
+            content.foregroundStyle(!isEnabled ? FizzTheme.tertiaryInk : appearsActive ? FizzTheme.primaryButtonInk : FizzTheme.controlInk)
+        } else if colorScheme == .dark {
+            content.foregroundStyle(FizzTheme.controlInk)
+        } else {
+            content
+        }
     }
 }
 
@@ -324,7 +332,7 @@ extension View {
     func fizzSubcard() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(FizzSpacing.card)
-            .fizzCard(radius: FizzRadius.card)
+            .fizzCard(radius: FizzRadius.card, fill: FizzTheme.elevatedFill)
     }
 }
 

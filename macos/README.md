@@ -64,7 +64,7 @@ Four tabs, shared by plain-language and professional modes:
 
 ## Build and run
 
-Run the build, packaging, and signing examples below from `macos/`. They use the v0.9.9 release checkout.
+Run the build, packaging, and signing examples below from `macos/` in the current source checkout.
 
 Accept the Xcode license once if needed:
 
@@ -78,10 +78,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-That checkout defaults to `0.9.9`, Build `33`. Override these values as needed:
+The default version is `0.9.9.2`, Build `35`. Override these values as needed:
 
 ```sh
-VERSION=0.9.9 BUILD_NUM=33 ./script/build_and_run.sh --build-only
+VERSION=0.9.9.2 BUILD_NUM=35 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift tests:
@@ -114,8 +114,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.9-arm64.dmg
-dist/FizzDeck-0.9.9-arm64.dmg.sha256
+dist/FizzDeck-0.9.9.2-arm64.dmg
+dist/FizzDeck-0.9.9.2-arm64.dmg.sha256
 ```
 
 The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:

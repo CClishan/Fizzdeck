@@ -216,11 +216,6 @@ struct MachineToolStatus: Identifiable, Equatable, Sendable {
     var detail: String { path ?? FizzL10n.text("未安装", "Not installed") }
 }
 
-struct MachineDiskStatus: Equatable, Sendable {
-    let free: Int64
-    let total: Int64
-}
-
 struct MachineEnvironmentReport: Equatable, Sendable {
     let checkedAt: Date
     let gitInstalled: Bool
@@ -229,7 +224,7 @@ struct MachineEnvironmentReport: Equatable, Sendable {
     let nodeVersion: String?
     let pythonVersion: String?
     let cliTools: [MachineToolStatus]
-    let disk: MachineDiskStatus?
+    let volumes: [MachineStorageVolume]
 
     var needsGitIdentity: Bool {
         gitInstalled && ((gitUserName ?? "").isEmpty || (gitUserEmail ?? "").isEmpty)
@@ -456,21 +451,8 @@ enum DoctorService {
                 ? nil
                 : RuntimeVersionChecker.installedVersion(from: cleanPython ?? ""),
             cliTools: cliTools,
-            disk: probeDisk()
+            volumes: MachineStorageVolume.readMounted()
         )
-    }
-
-    static func probeDisk() -> MachineDiskStatus? {
-        let url = URL(fileURLWithPath: NSHomeDirectory())
-        guard let values = try? url.resourceValues(forKeys: [
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeTotalCapacityKey,
-        ]),
-        let free = values.volumeAvailableCapacityForImportantUsage,
-        let total = values.volumeTotalCapacity else {
-            return nil
-        }
-        return MachineDiskStatus(free: free, total: Int64(total))
     }
 
     static func findTrackedSecretFiles(in directory: URL) async -> [String] {

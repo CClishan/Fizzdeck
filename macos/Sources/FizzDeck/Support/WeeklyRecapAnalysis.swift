@@ -150,6 +150,7 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
     let sessions: [WeeklyRecapSession]
     let heatmap: [Day]
     let heatmapLeadingBlanks: Int
+    let hourlySessions: [Int]
     let activeDays: Int
     let streak: Int
     let busiestDay: Day?
@@ -212,6 +213,7 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         var byProject: [String: [Int: WeeklyRecapTotals]] = [:]
         var byTool: [String: WeeklyRecapTotals] = [:]
         var active: [Date: Int] = [:]
+        var hourlySessions = Array(repeating: 0, count: 24)
         var totals = WeeklyRecapTotals()
         var longest: WeeklyRecapSession?
 
@@ -224,6 +226,7 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             totals.add(record)
             bucketTotals[index].add(record)
             active[date, default: 0] += 1
+            hourlySessions[calendar.component(.hour, from: record.modified)] += 1
             byTool[record.tool, default: WeeklyRecapTotals()].add(record)
             byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(record)
             projectNames[session.projectPath] = session.projectName
@@ -265,7 +268,7 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             totals: totals, previous: previous, previousStart: previousStart, bucketStarts: bucketStarts,
             bucketTotals: bucketTotals, daysPerBucket: stride, projects: projects, tools: tools,
             sessions: sessions.sorted { $0.record.modified == $1.record.modified ? $0.id < $1.id : $0.record.modified > $1.record.modified },
-            heatmap: heatmap, heatmapLeadingBlanks: leading, activeDays: active.count,
+            heatmap: heatmap, heatmapLeadingBlanks: leading, hourlySessions: hourlySessions, activeDays: active.count,
             streak: streak, busiestDay: busiest, longestSession: longest
         )
     }

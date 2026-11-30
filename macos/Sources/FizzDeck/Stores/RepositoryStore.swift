@@ -113,7 +113,7 @@ final class RepositoryStore {
     @ObservationIgnored private var rawDoctorReports: [String: DoctorProjectReport] = [:]
     @ObservationIgnored private var fullDoctorDates: [String: Date] = [:]
     @ObservationIgnored private var lastFullDoctorPageCheck: Date?
-    @ObservationIgnored private var lastFullDoctorScope: [String: DoctorCheckScope] = [:]
+    private var lastFullDoctorScope: [String: DoctorCheckScope] = [:]
     @ObservationIgnored private var checkingProjects: Set<String> = []
     private var isRefreshingSessions = false
     private var refreshSessionsAfterScan = false
@@ -1099,6 +1099,10 @@ final class RepositoryStore {
         return focused.reduce(0) { sum, entry in
             sum + (doctorReports[entry.project.path]?.actionableCount ?? 0)
         }
+    }
+
+    func hasCompletedFocusedDoctor(_ path: String) -> Bool {
+        lastFullDoctorScope[path] == .focused
     }
 
     func refreshDoctorForFocused(includeIdle: Bool = false, force: Bool = true) async {

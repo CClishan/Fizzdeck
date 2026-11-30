@@ -1,5 +1,4 @@
 import AppKit
-import CoreText
 import SwiftUI
 
 enum AppAppearance: String, CaseIterable, Identifiable {
@@ -83,8 +82,16 @@ enum FizzIconSize: CGFloat, CaseIterable {
 }
 
 @MainActor enum FizzTypography {
-    enum Weight: String, CaseIterable {
-        case regular = "Regular", medium = "Medium", semibold = "SemiBold", bold = "Bold"
+    enum Weight: CaseIterable {
+        case regular, medium, semibold, bold
+
+        fileprivate var face: String {
+            switch self {
+            case .regular: "PingFangSC-Regular"
+            case .medium: "PingFangSC-Medium"
+            case .semibold, .bold: "PingFangSC-Semibold"
+            }
+        }
 
         fileprivate var systemWeight: NSFont.Weight {
             switch self {
@@ -94,71 +101,19 @@ enum FizzIconSize: CGFloat, CaseIterable {
             case .bold: .bold
             }
         }
-
-        fileprivate var fontWeight: Font.Weight {
-            switch self {
-            case .regular: .regular
-            case .medium: .medium
-            case .semibold: .semibold
-            case .bold: .bold
-            }
-        }
     }
 
-    private static let descriptors: [Weight: CTFontDescriptor] = {
-        let bundle: Bundle
-        #if SWIFT_PACKAGE
-        // The packaged executable ships Fonts directly; it has no SwiftPM resource bundle.
-        let main = Bundle.main
-        bundle = main.bundleURL.pathExtension == "app" && main.executableURL?.lastPathComponent == "FizzDeck" ? main : .module
-        #else
-        bundle = .main
-        #endif
-        return Dictionary(uniqueKeysWithValues: Weight.allCases.map { weight in
-            let name = "ObelMono-\(weight.rawValue)"
-            guard let url = bundle.url(forResource: name, withExtension: "otf", subdirectory: "Fonts") else {
-                fatalError("Missing Fonts/\(name).otf in \(bundle.bundlePath)")
-            }
-            var error: Unmanaged<CFError>?
-            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
-                guard let failure = error?.takeRetainedValue() else { fatalError("Could not register \(url.path)") }
-                // ATS can already have registered this URL on app launch.
-                guard CFErrorGetDomain(failure) == kCTFontManagerErrorDomain,
-                      CFErrorGetCode(failure) == CTFontManagerError.alreadyRegistered.rawValue else {
-                    fatalError("Could not register \(url.path): \(failure)")
-                }
-            }
-            guard let file = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [NSFontDescriptor])?.first,
-                  file.postscriptName == name else { fatalError("Invalid font at \(url.path); expected \(name)") }
-
-            let system = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: weight.systemWeight)
-            // A generic cascade substitutes Semibold for Bold. Use the actual Chinese UI face.
-            let chinese = CTFontCreateForStringWithLanguage(
-                system, "汉" as CFString, CFRange(location: 0, length: 1), "zh-Hans" as CFString
-            ) as NSFont
-            let descriptor = file.addingAttributes([.cascadeList: [chinese.fontDescriptor, system.fontDescriptor]]) as CTFontDescriptor
-            let face = CTFontCreateWithFontDescriptor(descriptor, NSFont.systemFontSize, nil)
-            guard let source = CTFontCopyAttribute(face, kCTFontURLAttribute) as? URL,
-                  source.standardizedFileURL == url.standardizedFileURL else { fatalError("CoreText substituted \(url.path)") }
-            return (weight, descriptor)
-        })
-    }()
-
-    static func registerBundledFonts() { _ = descriptors }
-
-    /// Interface copy follows the system face; Chinese resolves to PingFang on macOS.
     static func font(_ size: CGFloat, weight: Weight = .regular) -> Font {
-        .system(size: size, weight: weight.fontWeight, design: .default)
+        Font(NSFont(name: weight.face, size: size) ?? .systemFont(ofSize: size, weight: weight.systemWeight))
     }
 
-    /// Code, paths, commands, and data readouts keep a fixed Latin advance.
     static func codeFont(_ size: CGFloat, weight: Weight = .regular) -> Font {
-        Font(CTFontCreateWithFontDescriptor(descriptors[weight]!, size, nil))
+        font(size, weight: weight).monospacedDigit()
     }
 
     static let pageTitle = font(22, weight: .semibold)
     static let heroFigure = codeFont(30, weight: .semibold)
-    static let heroTracking: CGFloat = -0.9
+    static let heroTracking: CGFloat = -0.45
     static let eyebrow = font(10, weight: .medium)
     static var eyebrowTracking: CGFloat { FizzL10n.isEnglish ? 0.8 : 0 }
 
@@ -189,37 +144,37 @@ enum FizzControlHeight: CGFloat, CaseIterable {
 
 enum FizzTheme {
     static let hairlineWidth: CGFloat = 0.5
-    private static let accentLight = fizzHexColor(0x6941E8)
-    private static let accentDark = fizzHexColor(0x9F82FF)
+    private static let accentLight = fizzHexColor(0x66518F)
+    private static let accentDark = fizzHexColor(0x9A88BA)
     static let accent = fizzAdaptiveColor(light: accentLight, dark: accentDark)
     static let accentSoft = fizzAdaptiveColor(
         light: accentLight.withAlphaComponent(0.10), dark: accentDark.withAlphaComponent(0.16)
     )
-    static let statusDanger = fizzAdaptiveColor(light: 0xDC3848, dark: 0xFF6B78)
-    static let statusWarning = fizzAdaptiveColor(light: 0xCF6E0C, dark: 0xFFA940)
-    static let statusSuccess = fizzAdaptiveColor(light: 0x159662, dark: 0x38D399)
-    static let page = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x111316)
-    static let sidebar = fizzAdaptiveColor(light: 0xF8F9FB, dark: 0x16191F)
-    static let controlInk = fizzAdaptiveColor(light: NSColor.black, dark: NSColor.white)
+    static let primaryButtonTint = fizzAdaptiveColor(light: accentLight, dark: fizzHexColor(0x655078))
+    static let primaryButtonInk = fizzAdaptiveColor(light: 0xF8F6FC, dark: 0xEEEBF3)
+    static let statusDanger = fizzAdaptiveColor(light: 0xA6404B, dark: 0xD98D97)
+    static let statusWarning = fizzAdaptiveColor(light: 0x97551F, dark: 0xCCA172)
+    static let statusSuccess = fizzAdaptiveColor(light: 0x3C7259, dark: 0x83B39D)
+    static let page = fizzAdaptiveColor(light: 0xF5F7F9, dark: 0x1B1B1B)
+    static let sidebar = fizzAdaptiveColor(light: 0xEDF0F4, dark: 0x222222)
+    static let cardFill = fizzAdaptiveColor(light: 0xFCFDFE, dark: 0x252525)
+    static let recessedFill = fizzAdaptiveColor(light: 0xEDF0F4, dark: 0x1F1F1F)
+    static let elevatedFill = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x303030)
+    static let controlInk = fizzAdaptiveColor(light: 0x262C35, dark: 0xDEE2E8)
+    static let secondaryInk = fizzAdaptiveColor(light: 0x535D6C, dark: 0xAFB7C5)
+    static let tertiaryInk = fizzAdaptiveColor(light: 0x616C7B, dark: 0x9BA5B4)
     static let hairline = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.07),
-        dark: NSColor.white.withAlphaComponent(0.07)
+        light: NSColor.black.withAlphaComponent(0.07), dark: NSColor.white.withAlphaComponent(0.07)
     )
     static let stroke = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.10),
-        dark: NSColor.white.withAlphaComponent(0.10)
+        light: NSColor.black.withAlphaComponent(0.085), dark: NSColor.white.withAlphaComponent(0.11)
     )
-    static let focusStroke = Color.primary.opacity(0.46)
+    static let focusStroke = controlInk.opacity(0.46)
     static let selectedFill = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.06),
-        dark: NSColor.white.withAlphaComponent(0.10)
+        light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.10)
     )
-    static let cardFill = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x1A1D23)
-    static let recessedFill = fizzAdaptiveColor(light: 0xF4F5F7, dark: 0x14171B)
-    static let elevatedFill = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x242830)
     static let mutedFill = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.035),
-        dark: NSColor.white.withAlphaComponent(0.055)
+        light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.055)
     )
 }
 
@@ -303,18 +258,8 @@ enum FizzAsset {
 }
 
 struct FizzBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        FizzTheme.page
-            .overlay {
-                if colorScheme == .light {
-                    LinearGradient(colors: [.clear, FizzTheme.recessedFill],
-                                   startPoint: UnitPoint(x: 0.5, y: 0.35), endPoint: .bottom)
-                }
-            }
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
+        FizzTheme.page.ignoresSafeArea().allowsHitTesting(false)
     }
 }
 
@@ -352,6 +297,11 @@ struct FizzLogo: View {
 }
 
 extension View {
+    func fizzInterfaceStyle() -> some View {
+        font(FizzTypography.body)
+            .foregroundStyle(FizzTheme.controlInk, FizzTheme.secondaryInk, FizzTheme.tertiaryInk)
+    }
+
     func fizzHeroFigure() -> some View {
         font(FizzTypography.heroFigure).tracking(FizzTypography.heroTracking)
     }
@@ -365,9 +315,18 @@ extension View {
     }
 
     func fizzOutline(radius: CGFloat = FizzRadius.panel) -> some View {
-        overlay {
+        modifier(FizzOutline(radius: radius))
+    }
+}
+
+private struct FizzOutline: ViewModifier {
+    @Environment(\.displayScale) private var scale
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        content.overlay {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                .strokeBorder(FizzTheme.stroke, lineWidth: 1 / max(scale, 1))
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

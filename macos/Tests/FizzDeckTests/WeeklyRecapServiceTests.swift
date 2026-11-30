@@ -238,6 +238,27 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertLessThanOrEqual(all.analysis.bucketStarts.count, 45)
     }
 
+    func testRecapHoursUseLastLocalActivityIncludingRepeatedDSTHour() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let path = "/tmp/recap-local-hours"
+        let now = try XCTUnwrap(Format.isoDate("2026-11-01T20:00:00Z"))
+        let start = try XCTUnwrap(Format.isoDate("2026-11-01T06:00:00Z"))
+        let dates = ["2026-11-01T08:40:00Z", "2026-11-01T09:25:00Z", "2026-11-01T18:00:00Z", "2026-11-01T20:01:00Z"]
+        let records = try dates.map { date in
+            SessionRecord(tool: "codex", id: date, cwd: path, startedAt: start,
+                          modified: try XCTUnwrap(Format.isoDate(date)))
+        }
+        let recap = WeeklyRecapService.build(projects: [makeProject(path: path, name: "Hours", sessions: records)], now: now, calendar: calendar)
+        let hours = recap.analysis.hourlySessions
+        XCTAssertEqual(hours.count, 24)
+        XCTAssertEqual(hours[1], 2)
+        XCTAssertEqual(hours[10], 1)
+        XCTAssertEqual(hours[12], 0)
+        XCTAssertEqual(hours[23], 0)
+        XCTAssertEqual(hours.reduce(0, +), 3)
+    }
+
     func testRecapKeepsMissingMeasurementsAndCountsOnlyEvidenceInAverages() {
         let calendar = Calendar.current
         let now = Date()

@@ -9,21 +9,14 @@ struct ProjectInspectorPanel: View {
     let onClose: () -> Void
     let onGitChanged: () async -> Void
     var onOpenProject: (() -> Void)? = nil
-    var framed = false
 
     var body: some View {
-        Group {
-            if framed {
-                let outline = RoundedRectangle(cornerRadius: FizzRadius.panel)
-                content
-                    .clipShape(outline)
-                    .fizzOutline()
-            } else {
-                content.background(FizzTheme.sidebar)
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
+        content
+            .background(FizzTheme.cardFill)
+            .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel))
+            .fizzOutline()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
     }
 
     private var content: some View {
@@ -31,8 +24,7 @@ struct ProjectInspectorPanel: View {
             header
                 .padding(FizzSpacing.panel)
 
-            FizzSectionDivider()
-                .padding(.horizontal, framed ? FizzSpacing.panel : 0)
+            FizzSectionDivider().padding(.horizontal, FizzSpacing.panel)
 
             ScrollView(.vertical) {
                 detailContent
@@ -180,7 +172,7 @@ struct ProjectInspectorCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(FizzSpacing.card)
-        .fizzCard(radius: FizzRadius.card)
+        .fizzCard(radius: FizzRadius.card, fill: FizzTheme.elevatedFill)
     }
 }
 

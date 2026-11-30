@@ -1,71 +1,48 @@
 import SwiftUI
 
 struct DoctorWorkspaceView: View {
+    private enum Selection: Hashable {
+        case projects
+        case check(DoctorCheckCategory)
+        case cleanup(DoctorCleanupCategory)
+
+        var title: String {
+            switch self {
+            case .projects: FizzL10n.text("关注项目", "Focused projects")
+            case .check(let category): category.title
+            case .cleanup(let category): category.title
+            }
+        }
+    }
+
     @Environment(RepositoryStore.self) private var store
     @Environment(ProjectActions.self) private var actions
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
-
     @State private var scrolledPastTop = false
+    @State private var selection: Selection?
     @State private var pendingInstallTarget: (project: RepoProject, command: String)?
-    @State private var pendingTrashProject: RepoProject?
-    @State private var showGitIdentityForm = false
-    @State private var gitNameDraft = ""
-    @State private var gitEmailDraft = ""
-    @State private var isSavingIdentity = false
-
-    private var partition: FocusPartition {
-        ProjectFocusPolicy.partition(projects: store.projects)
-    }
-
-    private var cleanableProjects: [RepoProject] {
-        store.projects
-            .filter { !$0.cleanup.items.isEmpty }
-            .sorted { $0.cleanup.reusableBytes > $1.cleanup.reusableBytes }
-    }
-
-    private var idleSecretRiskProjects: [(project: RepoProject, report: DoctorProjectReport)] {
-        partition.idle.compactMap { project in
-            guard let report = store.doctorReports[project.path],
-                  report.issues.contains(where: { $0.kind == .trackedSecrets || $0.kind == .unignoredEnvFile }) else {
-                return nil
-            }
-            return (project, report)
-        }
-    }
-
-    private var totalReusableBytes: Int64 {
-        cleanableProjects.reduce(0) { $0 + $1.cleanup.reusableBytes }
-    }
 
     var body: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                header
-                focusedSection
-                DeveloperPortsPanel()
-                idleCleanupSection
-                machineEnvironmentSection
+        let focus = ProjectFocusPolicy.partition(projects: store.projects)
+        let reports = store.doctorReports
+        let checks = DoctorCheckGroup.build(focus, reports: reports)
+        let cleanups = DoctorCleanupGroup.build(store.projects)
+        let pending = focus.focused.count { !store.hasCompletedFocusedDoctor($0.id) }
+        HStack(spacing: 0) {
+            overview(focus: focus, checks: checks, cleanups: cleanups, pending: pending)
+                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            if let selection {
+                inspector(selection, focus: focus, reports: reports, checks: checks, cleanups: cleanups, pending: pending)
+                    .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
+                    .padding([.vertical, .trailing], FizzSpacing.page)
             }
-            .padding(FizzSpacing.page)
         }
-        .fizzTracksScrollPastTop()
-        .overlay(alignment: .top) {
-            FizzScrollTopHairline(visible: scrolledPastTop)
-        }
-        .onPreferenceChange(FizzScrollPastTopKey.self) { scrolledPastTop = $0 }
-        .task {
-            await refreshAll(force: false)
-        }
-        .alert(
-            FizzL10n.text("首次联网安装依赖确认", "Allow the first dependency download?"),
-            isPresented: Binding(
-                get: { pendingInstallTarget != nil },
-                set: { if !$0 { pendingInstallTarget = nil } }
-            )
-        ) {
-            Button(FizzL10n.text("取消", "Cancel"), role: .cancel) {
-                pendingInstallTarget = nil
-            }
+        .padding(.top, FizzSpacing.row)
+        .task { await refreshAll(force: false) }
+        .alert(FizzL10n.text("首次联网安装依赖确认", "Allow the first dependency download?"), isPresented: Binding(
+            get: { pendingInstallTarget != nil }, set: { if !$0 { pendingInstallTarget = nil } }
+        )) {
+            Button(FizzL10n.text("取消", "Cancel"), role: .cancel) { pendingInstallTarget = nil }
             Button(FizzL10n.text("确认安装", "Install")) {
                 guard let target = pendingInstallTarget else { return }
                 pendingInstallTarget = nil
@@ -75,166 +52,213 @@ struct DoctorWorkspaceView: View {
             }
         } message: {
             if let target = pendingInstallTarget {
-                Text(FizzL10n.text("FizzDeck 会在「\(target.project.displayName)」中运行 `\(target.command)`，联网下载依赖。你可以在运行页查看日志或停止安装。以后安装同类依赖时不再询问。", "FizzDeck will run \(target.command) in \"\(target.project.displayName)\" and download dependencies. Use the Run tab to view logs or stop the install. FizzDeck won’t ask again for this type of install."))
-            }
-        }
-        .alert(
-            FizzL10n.text("将可清理目录移到废纸篓？", "Move these folders to the Trash?"),
-            isPresented: Binding(
-                get: { pendingTrashProject != nil },
-                set: { if !$0 { pendingTrashProject = nil } }
-            )
-        ) {
-            Button(FizzL10n.text("取消", "Cancel"), role: .cancel) {
-                pendingTrashProject = nil
-            }
-            Button(FizzL10n.text("移到废纸篓", "Move to Trash"), role: .destructive) {
-                guard let project = pendingTrashProject else { return }
-                pendingTrashProject = nil
-                Task { await trashCleanup(for: project) }
-            }
-        } message: {
-            if let project = pendingTrashProject {
-                Text(FizzL10n.text("将把「\(project.displayName)」的 \(project.cleanup.items.count) 个缓存/构建目录（共 \(Format.bytes(project.cleanup.reusableBytes))）移到系统废纸篓，需要时仍可在废纸篓放回或重新生成。", "Move \(project.cleanup.items.count) cache or build \(project.cleanup.items.count == 1 ? "folder" : "folders") from “\(project.displayName)” to the Trash (\(Format.bytes(project.cleanup.reusableBytes))). You can put them back or regenerate them later."))
+                Text(FizzL10n.text("FizzDeck 会在「\(target.project.displayName)」中运行 `\(target.command)`，联网下载依赖。你可以在运行页查看日志或停止安装。以后安装时不再询问。", "FizzDeck will run \(target.command) in “\(target.project.displayName)” and download dependencies. Use the Run tab to view logs or stop the install. FizzDeck won’t ask again for dependency installs."))
             }
         }
     }
 
-    private var header: some View {
-        let focused = partition.focused
-        let summary: String
-        if focused.isEmpty {
-            summary = FizzL10n.text("还没有关注或近期活跃项目，先关注几个在做的项目吧", "No followed or recently active projects. Follow a project you’re working on to see it here.")
-        } else {
-            let healthy = focused.count { store.doctorReports[$0.id]?.severity == .healthy }
-            let attention = focused.count { (store.doctorReports[$0.id]?.actionableCount ?? 0) > 0 }
-            summary = FizzL10n.text("关注的 \(focused.count) 个项目：\(healthy) 个状态良好，\(attention) 个需要处理", "Focused projects: \(focused.count) · Healthy: \(healthy) · Need attention: \(attention)")
+    private func overview(focus: FocusPartition, checks: [DoctorCheckCategory: [DoctorCheckGroup.Entry]],
+                          cleanups: [DoctorCleanupGroup], pending: Int) -> some View {
+        GeometryReader { viewport in
+            let wide = viewport.size.width - 2 * FizzSpacing.page >= 680
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                              : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                        header
+                        DoctorLocalEnvironment(wide: wide) { proxy.scrollTo("doctor-cleanup", anchor: .top) }
+                        layout {
+                            projectChecks(focus: focus, checks: checks, pending: pending)
+                            DoctorCleanupPanel(groups: cleanups, selected: selectedCleanup, onSelect: { selection = .cleanup($0) })
+                                .id("doctor-cleanup")
+                        }
+                        DeveloperPortsPanel(wide: wide)
+                    }
+                    .padding(FizzSpacing.page)
+                }
+                .fizzTracksScrollPastTop()
+                .overlay(alignment: .top) { FizzScrollTopHairline(visible: scrolledPastTop) }
+            }
         }
-        let checkedAt = store.lastDoctorCheckAt.map { FizzL10n.text(" · 上次检查 \(Format.relative($0))", " · Last checked \(Format.relative($0))") } ?? ""
+        .onPreferenceChange(FizzScrollPastTopKey.self) { scrolledPastTop = $0 }
+    }
 
-        return FizzPageHeader(title: FizzL10n.text("体检", "Doctor"), subtitle: summary + checkedAt) {
-            FizzActionButton(
-                title: store.isRunningDoctor ? FizzL10n.text("检查中…", "Checking…") : FizzL10n.text("重新检查", "Check again"),
-                symbol: "arrow.clockwise", prominence: .primary, keyboardNavigation: true
-            ) {
-                Task { await refreshAll() }
+    private var selectedCleanup: DoctorCleanupCategory? {
+        if case .cleanup(let category) = selection { return category }
+        return nil
+    }
+
+    private var header: some View {
+        FizzPageHeader(title: FizzL10n.text("体检", "Doctor"), subtitle: store.lastDoctorCheckAt.map {
+            FizzL10n.text("上次检查 \(Format.relative($0))", "Last checked \(Format.relative($0))")
+        } ?? FizzL10n.text("本机与关注项目", "Your Mac and focused projects")) {
+            FizzActionButton(title: store.isRunningDoctor ? FizzL10n.text("检查中…", "Checking…") : FizzL10n.text("重新检查", "Check again"),
+                             symbol: "arrow.clockwise", prominence: .primary, keyboardNavigation: true) {
+                Task { await refreshAll(force: true) }
             }
             .disabled(store.isRunningDoctor)
         }
     }
 
-    private var focusedSection: some View {
-        let focus = partition
-        return Panel(title: FizzL10n.text("关注项目（随时能跑起来）", "Focused projects"), symbol: "stethoscope") {
-            if focus.focused.isEmpty {
-                Text(FizzL10n.text("当你在做项目时，这里会自动盯住「缺依赖」「端口占用」「密钥风险」和「没开版本保护」。", "Doctor checks your active projects for missing dependencies, port conflicts, exposed secrets and missing version protection."))
-                    .font(FizzTypography.body)
-                    .foregroundStyle(.secondary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(focus.focused) { entry in
-                        focusedProjectRow(entry.project)
-                        if entry.id != focus.focused.last?.id {
-                            Divider()
-                                .opacity(0.25)
-                        }
-                    }
-
-                    if focus.overflowActiveCount > 0 {
-                        Text(FizzL10n.text("还有 \(focus.overflowActiveCount) 个近期活跃项目未列入关注上限", "\(focus.overflowActiveCount) more recently active \(focus.overflowActiveCount == 1 ? "project is" : "projects are") outside the focus limit."))
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, FizzSpacing.row)
+    private func projectChecks(focus: FocusPartition, checks: [DoctorCheckCategory: [DoctorCheckGroup.Entry]], pending: Int) -> some View {
+        Panel(title: FizzL10n.text("项目体检", "Project checks"), symbol: "stethoscope", fillHeight: true) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(DoctorCheckCategory.allCases) { category in
+                    let entries = checks[category] ?? []
+                    let severity = entries.map(\.severity).min()
+                    let status = entries.isEmpty ? emptyCheckStatus(focus: focus, pending: pending) : projectCount(entries.count)
+                    if category != .runtime { Divider().opacity(0.3) }
+                    DoctorOverviewRow(title: category.title, symbol: category.symbol, value: status,
+                                      tint: severity.map(severityColor), selected: selection == .check(category)) {
+                        selection = .check(category)
                     }
                 }
             }
         } accessory: {
-            if focus.overflowActiveCount > 0 {
-                FizzActionButton(title: FizzL10n.text("查看项目库", "Open library"), height: .compact) {
-                    store.openLibrary()
+            if !focus.focused.isEmpty || focus.overflowActiveCount > 0 {
+                FizzActionButton(title: FizzL10n.text("关注项目 \(focus.focused.count)", "Focused: \(focus.focused.count)"), height: .compact) {
+                    selection = .projects
                 }
             }
         }
     }
 
-    private func focusedProjectRow(_ project: RepoProject) -> some View {
-        let report = store.doctorReports[project.path]
-        let topIssue = report?.issues.first { $0.kind != .cloudBehind }
-        let severity = report?.severity ?? .healthy
-        let fix = topIssue?.fixAction
-        let hasCloudUpdate = project.behind > 0 && !store.doctorExemptions(for: project).contains(.cloudBehind)
-        let exemptibleKinds = store.exemptibleIssues(for: project)
-        let statusText: String = if let topIssue {
-            topIssue.title(for: copyMode)
-        } else if report == nil {
-            FizzL10n.text("尚未检查", "Not checked yet")
-        } else {
-            hasCloudUpdate ? FizzL10n.text("云端有新提交", "Updates available") : FizzL10n.text("未发现问题", "No issues found")
-        }
-
-        let identity = HStack(spacing: FizzSpacing.grid) {
-            FizzStatusDot(tint: severityColor(severity))
-
-            ProjectBadgeIcon(project: project, size: 24, framed: false)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(project.displayName)
-                    .font(FizzTypography.cardTitle)
-                    .lineLimit(1)
-                Text(statusText)
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+    private func inspector(_ selection: Selection, focus: FocusPartition, reports: [String: DoctorProjectReport],
+                           checks: [DoctorCheckCategory: [DoctorCheckGroup.Entry]], cleanups: [DoctorCleanupGroup], pending: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(selection.title).font(FizzTypography.sectionTitle).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                FizzIconButton(title: FizzL10n.text("关闭详情", "Close details"), symbol: "xmark", height: .compact) {
+                    self.selection = nil
+                }
+                .keyboardShortcut(.cancelAction)
             }
-        }
-
-        let controls = HStack(spacing: 6) {
-            DoctorTrialMenu(project: project)
-
-            if fix != nil || hasCloudUpdate || !exemptibleKinds.isEmpty {
-                FizzMenuButton(title: FizzL10n.text("\(project.displayName)的更多操作", "More actions for \(project.displayName)")) {
-                    if fix != nil || hasCloudUpdate {
-                        Button(FizzL10n.text("打开运行页", "Open Run tab"), systemImage: "play.circle") {
-                            store.openProject(project, tab: .run)
+            .padding(FizzSpacing.panel)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                    switch selection {
+                    case .projects:
+                        focusedProjects(focus, reports: reports)
+                    case .check(let category):
+                        let entries = checks[category] ?? []
+                        if entries.isEmpty {
+                            Text(emptyCheckStatus(focus: focus, pending: pending)).foregroundStyle(.secondary)
                         }
-                    }
-                    if !exemptibleKinds.isEmpty {
-                        Section(FizzL10n.text("体检豁免", "Ignored checks")) {
-                            DoctorExemptionItems(project: project, kinds: exemptibleKinds)
-                        }
+                        ForEach(entries) { entry in checkDetails(entry) }
+                    case .cleanup(let category):
+                        DoctorCleanupDetails(category: category, projects: cleanups.first { $0.id == category }?.projects ?? [])
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(FizzSpacing.panel)
             }
+            .defaultScrollAnchor(.top, for: .sizeChanges)
+            .id(selection)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel))
+        .overlay {
+            RoundedRectangle(cornerRadius: FizzRadius.panel)
+                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                .allowsHitTesting(false)
+        }
+    }
 
-            if hasCloudUpdate {
-                FizzActionButton(title: FizzL10n.text("云端领先 \(project.behind)", "Updates: \(project.behind)"), height: .compact) {
-                    store.openProject(project, tab: .version)
+    private func focusedProjects(_ focus: FocusPartition, reports: [String: DoctorProjectReport]) -> some View {
+        Group {
+            ForEach(focus.focused) { entry in
+                let count = reports[entry.id]?.actionableCount ?? 0
+                let issueCount = FizzL10n.text("\(count) 项待处理", "\(SessionSummaryText.englishCount(count, "finding"))")
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                    projectIdentity(entry.project, subtitle: count > 0 ? issueCount : emptyCheckStatus(focus: focus, pending: store.hasCompletedFocusedDoctor(entry.id) ? 0 : 1))
+                    HStack(spacing: 6) {
+                        DoctorTrialMenu(project: entry.project)
+                        DoctorExemptionMenu(project: entry.project)
+                        Spacer(minLength: 0)
+                        FizzActionButton(title: FizzL10n.text("运行页", "Run tab"), height: .compact) { store.openProject(entry.project, tab: .run) }
+                    }
                 }
-                .accessibilityLabel(FizzL10n.text("云端领先 \(project.behind) 个提交，查看版本", "Remote ahead by \(project.behind) \(project.behind == 1 ? "commit" : "commits"). View versions."))
+                .fizzSubcard()
             }
+            if focus.overflowActiveCount > 0 {
+                Text(FizzL10n.text("另有 \(focus.overflowActiveCount) 个近期活跃项目", "\(SessionSummaryText.englishCount(focus.overflowActiveCount, "other active project"))"))
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+                FizzActionButton(title: FizzL10n.text("查看项目库", "Open library"), height: .compact) { store.openLibrary() }
+            }
+        }
+    }
 
-            if let fix {
-                issueQuickButton(fix: fix, for: project)
-            } else if !hasCloudUpdate {
-                FizzIconButton(title: FizzL10n.text("打开 \(project.displayName) 运行页", "Open the Run tab for \(project.displayName)"), symbol: "chevron.right", height: .compact) {
-                    store.openProject(project, tab: .run)
+    private func checkDetails(_ entry: DoctorCheckGroup.Entry) -> some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            HStack {
+                projectIdentity(entry.project, subtitle: entry.id)
+                if entry.idle {
+                    Text(FizzL10n.text("闲置", "Idle")).font(FizzTypography.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                DoctorExemptionMenu(project: entry.project)
+            }
+            ForEach(entry.issues) { issue in
+                Divider().opacity(0.35)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Image(systemName: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle")
+                            .foregroundStyle(severityColor(issue.severity)).accessibilityHidden(true)
+                        Text(issue.title(for: copyMode)).font(FizzTypography.body(.medium))
+                    }
+                    Text(issue.detail).font(FizzTypography.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    if let fix = issue.fixAction {
+                        issueQuickButton(fix: fix, for: entry.project)
+                    } else if issue.kind == .cloudBehind {
+                        FizzActionButton(title: FizzL10n.text("查看版本", "View versions"), height: .compact) {
+                            store.openProject(entry.project, tab: .version)
+                        }
+                    }
                 }
             }
         }
+        .fizzSubcard()
+    }
 
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: FizzSpacing.grid) {
-                identity
-                Spacer(minLength: FizzSpacing.row)
-                controls.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                identity
-                controls
+    private func projectIdentity(_ project: RepoProject, subtitle: String) -> some View {
+        HStack(spacing: FizzSpacing.row) {
+            ProjectBadgeIcon(project: project, size: 22, framed: false)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: project.displayName).font(FizzTypography.cardTitle).lineLimit(1)
+                Text(verbatim: subtitle).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
         }
-        .padding(.vertical, FizzSpacing.row)
+        .help(project.path)
+    }
+
+    private func emptyCheckStatus(focus: FocusPartition, pending: Int) -> String {
+        if focus.focused.isEmpty { return FizzL10n.text("暂无关注项目", "No focused projects") }
+        if pending > 0 { return FizzL10n.text("待检查 \(pending)", "Pending: \(pending)") }
+        return FizzL10n.text("未发现问题", "No findings")
+    }
+
+    private func projectCount(_ count: Int) -> String {
+        FizzL10n.text("\(count) 个项目", SessionSummaryText.englishCount(count, "project"))
+    }
+
+    private func checkScope(for project: RepoProject) -> DoctorCheckScope {
+        ProjectFocusPolicy.partition(projects: store.projects).focusedPaths.contains(project.path) ? .focused : .idle
+    }
+
+    private func refreshAll(force: Bool) async {
+        await store.refreshMachineEnvironment(force: force)
+        await store.refreshDoctorForFocused(includeIdle: true, force: force)
+    }
+
+    private func severityColor(_ severity: DoctorSeverity) -> Color {
+        switch severity {
+        case .critical: FizzTheme.statusDanger
+        case .warning: FizzTheme.statusWarning
+        case .healthy: FizzTheme.statusSuccess
+        }
     }
 
     @ViewBuilder
@@ -259,7 +283,7 @@ struct DoctorWorkspaceView: View {
                         SystemActions.open(url.path)
                         ToastCenter.shared.show(FizzL10n.text("已根据模板生成 .env", "Created .env from the template"), symbol: "doc.badge.plus", tint: FizzTheme.statusSuccess)
                     }
-                    await store.refreshDoctor(for: project, scope: .focused)
+                    await store.refreshDoctor(for: project, scope: checkScope(for: project))
                 }
             }
         case .addEnvToGitignore:
@@ -269,7 +293,7 @@ struct DoctorWorkspaceView: View {
                         ToastCenter.shared.show(FizzL10n.text("已把 .env 加入忽略列表", "Added .env to the ignore list"), symbol: "checkmark.shield.fill", tint: FizzTheme.statusSuccess)
                     }
                     await store.refreshGit(for: project.path)
-                    await store.refreshDoctor(for: project, scope: .focused)
+                    await store.refreshDoctor(for: project, scope: checkScope(for: project))
                 }
             }
         case .initGitRepository:
@@ -294,226 +318,40 @@ struct DoctorWorkspaceView: View {
         }
     }
 
-    private var idleCleanupSection: some View {
-        Panel(
-            title: FizzL10n.text("闲置整理与腾空间", "Free up space"),
-            symbol: "archivebox"
-        ) {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                if !idleSecretRiskProjects.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(idleSecretRiskProjects, id: \.project.id) { entry in
-                            HStack(spacing: FizzSpacing.row) {
-                                FizzIcon(.sm, symbol: "exclamationmark.shield.fill")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                Text(FizzL10n.text("闲置项目「\(entry.project.displayName)」存在密钥或未忽略 .env 风险", "Idle project “\(entry.project.displayName)” may contain a secret or an unignored .env file."))
-                                    .font(FizzTypography.caption(.medium))
-                                Spacer()
-                                FizzActionButton(title: FizzL10n.text("去处理", "Review"), height: .compact) {
-                                    store.openProject(entry.project, tab: .version)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
-                        }
-                    }
+}
+
+struct DoctorOverviewRow: View {
+    let title: String
+    let symbol: String
+    let value: String
+    var detail: String? = nil
+    var tint: Color? = nil
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: FizzSpacing.row) {
+                Image(systemName: symbol)
+                    .font(FizzTypography.body(.medium)).foregroundStyle(tint ?? .secondary)
+                    .frame(width: 16).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(FizzTypography.body(.medium))
+                    if let detail { Text(detail).font(FizzTypography.caption).foregroundStyle(.secondary) }
                 }
-
-                if cleanableProjects.isEmpty {
-                    Text(FizzL10n.text("没有可清理的依赖、缓存或构建产物。", "No dependencies, caches or build output to clean up."))
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        FizzEyebrow(title: FizzL10n.text("可回收空间", "Reclaimable space"))
-                        Text(Format.bytes(totalReusableBytes)).fizzHeroFigure()
-                    }
-                    .accessibilityElement(children: .combine)
-                    Text(FizzL10n.text("涉及 \(cleanableProjects.count) 个项目。目录将移到废纸篓，可放回原处或重新安装。", "Across \(SessionSummaryText.englishCount(cleanableProjects.count, "project")). Folders go to the Trash; you can put them back or reinstall them."))
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-
-                    Divider()
-                        .opacity(0.25)
-
-                    VStack(spacing: 0) {
-                        ForEach(cleanableProjects) { project in
-                            HStack(spacing: FizzSpacing.grid) {
-                                ProjectBadgeIcon(project: project, size: 22, framed: false)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(project.displayName)
-                                        .font(FizzTypography.cardTitle)
-                                        .lineLimit(1)
-                                    Text(FizzL10n.text("\(project.cleanup.items.count) 个目录 · \(project.cleanup.items.map(\.label).prefix(3).joined(separator: ", "))", "\(project.cleanup.items.count) \(project.cleanup.items.count == 1 ? "folder" : "folders") · \(project.cleanup.items.map(\.label).prefix(3).joined(separator: ", "))"))
-                                        .font(FizzTypography.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer(minLength: FizzSpacing.row)
-
-                                Text(Format.bytes(project.cleanup.reusableBytes))
-                                    .font(FizzTypography.mono(.semibold))
-                                    .foregroundStyle(.secondary)
-
-                                HStack(spacing: 6) {
-                                    if copyMode == .pro {
-                                        FizzIconButton(title: FizzL10n.text("复制清理命令", "Copy cleanup command"), symbol: "doc.on.doc", height: .compact) {
-                                            SystemActions.copy(
-                                                "# \(project.displayName)\n\(project.cleanup.removalCommand)",
-                                                microViz: .compact(state: .done)
-                                            )
-                                            ToastCenter.shared.show(FizzL10n.text("已复制清理命令", "Copied cleanup command"), symbol: "doc.on.doc", tint: Color.secondary, subtitle: project.displayName)
-                                        }
-                                    }
-
-                                    FizzActionButton(title: FizzL10n.text("移到废纸篓", "Move to Trash"), height: .compact, role: .destructive) {
-                                        pendingTrashProject = project
-                                    }
-                                }
-                                .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .padding(.vertical, FizzSpacing.row)
-
-                            if project.id != cleanableProjects.last?.id {
-                                Divider()
-                                    .opacity(0.25)
-                            }
-                        }
-                    }
-                }
+                Spacer(minLength: 4)
+                Text(value).font(FizzTypography.caption(.medium)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(FizzTypography.caption(.semibold))
+                    .foregroundStyle(.tertiary).accessibilityHidden(true)
             }
+            .padding(.horizontal, 7).padding(.vertical, 8)
+            .frame(minHeight: 37)
+            .background(selected ? FizzTheme.selectedFill : .clear, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+            .contentShape(Rectangle())
         }
-    }
-
-    private var machineEnvironmentSection: some View {
-        Panel(title: FizzL10n.text("本机环境", "Local environment"), symbol: "desktopcomputer") {
-            if let env = store.machineEnv {
-                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                    FlowLayout(spacing: FizzSpacing.row) {
-                        TagChip(
-                            text: env.gitInstalled ? FizzL10n.text("✓ Git 已就绪", "✓ Git ready") : FizzL10n.text("⚠ 缺少 Git", "⚠ Git missing"),
-                            tint: env.gitInstalled ? FizzTheme.statusSuccess : FizzTheme.statusDanger,
-                            compact: true
-                        )
-                        TagChip(
-                            text: env.nodeVersion.map { "✓ Node \($0)" } ?? FizzL10n.text("○ 未检测到 Node", "○ Node not found"),
-                            tint: env.nodeVersion != nil ? FizzTheme.statusSuccess : .secondary,
-                            compact: true
-                        )
-                        TagChip(
-                            text: env.pythonVersion.map { "✓ Python \($0)" } ?? FizzL10n.text("○ 未检测到 Python", "○ Python not found"),
-                            tint: env.pythonVersion != nil ? FizzTheme.statusSuccess : .secondary,
-                            compact: true
-                        )
-                        ForEach(env.cliTools) { tool in
-                            TagChip(
-                                text: tool.available ? "✓ \(tool.title)" : FizzL10n.text("○ \(tool.title) 未安装", "○ \(tool.title) not installed"),
-                                tint: tool.available ? FizzTheme.statusSuccess : .secondary,
-                                compact: true
-                            )
-                        }
-                        if let disk = env.disk {
-                            TagChip(
-                                text: FizzL10n.text("磁盘剩余 \(Format.bytes(disk.free))", "\(Format.bytes(disk.free)) free"),
-                                tint: disk.free < 10_000_000_000 ? FizzTheme.statusWarning : .secondary,
-                                compact: true
-                            )
-                        }
-                    }
-
-                    if env.needsGitIdentity {
-                        VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                            HStack(spacing: FizzSpacing.row) {
-                                FizzIcon(.sm, symbol: "exclamationmark.triangle.fill")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                Text(FizzL10n.text("Git 还没设置你的名字和邮箱（首次「存个版本」时需要）", "Set your Git name and email before saving your first version."))
-                                    .font(FizzTypography.caption(.medium))
-                                Spacer()
-                                FizzActionButton(title: showGitIdentityForm ? FizzL10n.text("收起", "Collapse") : FizzL10n.text("去设置", "Set up"), height: .compact) {
-                                    gitNameDraft = env.gitUserName ?? ""
-                                    gitEmailDraft = env.gitUserEmail ?? ""
-                                    showGitIdentityForm.toggle()
-                                }
-                            }
-
-                            if showGitIdentityForm {
-                                HStack(spacing: FizzSpacing.row) {
-                                    TextField(FizzL10n.text("你的名字（如 Zhang San）", "Your name (e.g. Alex Chen)"), text: $gitNameDraft)
-                                        .textFieldStyle(.roundedBorder)
-                                    TextField(FizzL10n.text("你的邮箱（如 you@example.com）", "Your email (e.g. you@example.com)"), text: $gitEmailDraft)
-                                        .textFieldStyle(.roundedBorder)
-                                    FizzActionButton(title: isSavingIdentity ? FizzL10n.text("保存中…", "Saving…") : FizzL10n.text("保存", "Save"), height: .compact, prominence: .primary) {
-                                        Task {
-                                            isSavingIdentity = true
-                                            defer { isSavingIdentity = false }
-                                            let res = await DoctorService.configureGitIdentity(
-                                                name: gitNameDraft,
-                                                email: gitEmailDraft
-                                            )
-                                            ToastCenter.shared.show(
-                                                res.message,
-                                                symbol: res.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                                                tint: res.succeeded ? FizzTheme.statusSuccess : FizzTheme.statusWarning
-                                            )
-                                            if res.succeeded {
-                                                showGitIdentityForm = false
-                                                await store.refreshMachineEnvironment()
-                                            }
-                                        }
-                                    }
-                                    .disabled(isSavingIdentity)
-                                }
-                            }
-                        }
-                        .padding(10)
-                        .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
-                    }
-                }
-            } else {
-                HStack(spacing: FizzSpacing.row) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text(FizzL10n.text("正在检查本机工具链…", "Checking local tools…"))
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func refreshAll(force: Bool = true) async {
-        await store.refreshMachineEnvironment(force: force)
-        await store.refreshDoctorForFocused(includeIdle: true, force: force)
-    }
-
-    private func trashCleanup(for project: RepoProject) async {
-        let dir = URL(fileURLWithPath: project.path)
-        let result = DoctorService.trashCleanupItems(project.cleanup.items, in: dir)
-        if let err = result.error {
-            ToastCenter.shared.show(err, symbol: "exclamationmark.triangle.fill", tint: FizzTheme.statusWarning)
-        } else {
-            ToastCenter.shared.show(
-                FizzL10n.text("已移入废纸篓（\(Format.bytes(result.freedBytes))）", "Moved to Trash (\(Format.bytes(result.freedBytes)))"),
-                symbol: "trash.fill",
-                tint: FizzTheme.statusSuccess,
-                subtitle: FizzL10n.text("\(project.displayName) · 清理了 \(result.trashedCount) 个目录", "\(project.displayName) · Cleared \(result.trashedCount) \(result.trashedCount == 1 ? "folder" : "folders")")
-            )
-        }
-        await store.rescanProjects([project])
-        await store.refreshDoctor(for: project, scope: .idle)
-    }
-
-    private func severityColor(_ severity: DoctorSeverity) -> Color {
-        switch severity {
-        case .critical: FizzTheme.statusDanger
-        case .warning: FizzTheme.statusWarning
-        case .healthy: FizzTheme.statusSuccess
-        }
+        .buttonStyle(.plain).fizzKeyboardAction(action: action).fizzQuietFocus()
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

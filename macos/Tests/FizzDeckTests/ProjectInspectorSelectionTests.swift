@@ -80,20 +80,12 @@ final class ProjectInspectorSelectionTests: XCTestCase {
     }
 
     func testInspectorWidthKeepsReferenceWindowContentUsable() {
-        XCTAssertGreaterThanOrEqual(
-            ProjectInspectorLayoutPolicy.idealColumnWidth,
-            ProjectInspectorLayoutPolicy.minColumnWidth
-        )
-        XCTAssertLessThanOrEqual(
-            ProjectInspectorLayoutPolicy.idealColumnWidth,
-            ProjectInspectorLayoutPolicy.maxColumnWidth
-        )
         let sidebar = SidebarLayout.expandedWidth + SidebarLayout.outerInset
-        let dividerAndCardInsets = 1 + 2 * (FizzSpacing.page + FizzSpacing.panel)
+        let pageInsets = 2 * FizzSpacing.page
         let narrow = ProjectInspectorLayoutPolicy.mainContentWidth(windowWidth: 1_000, sidebarWidth: sidebar)
-        let wide = ProjectInspectorLayoutPolicy.mainContentWidth(windowWidth: 1_320, sidebarWidth: sidebar,
-                                                                 columnWidth: ProjectInspectorLayoutPolicy.minColumnWidth)
-        XCTAssertLessThan(narrow - dividerAndCardInsets, ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
-        XCTAssertGreaterThanOrEqual(wide - dividerAndCardInsets, ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
+        let wide = ProjectInspectorLayoutPolicy.mainContentWidth(windowWidth: 1_320, sidebarWidth: sidebar)
+        XCTAssertGreaterThanOrEqual(narrow - pageInsets, 334)
+        XCTAssertLessThan(narrow - pageInsets, ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
+        XCTAssertGreaterThanOrEqual(wide - pageInsets, ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
     }
 }

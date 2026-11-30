@@ -1,0 +1,264 @@
+import AppKit
+import SwiftUI
+
+struct DoctorLocalEnvironment: View {
+    @Environment(RepositoryStore.self) private var store
+    let wide: Bool
+    let openCleanup: () -> Void
+    @State private var showAllVolumes = false
+
+    var body: some View {
+        ProjectBentoGrid(allowsTwoColumns: wide) {
+            DoctorLoadPanel()
+            storage
+        }
+        DoctorToolchainPanel(report: store.machineEnv)
+    }
+
+    private var storage: some View {
+        Panel(title: FizzL10n.text("储存空间", "Storage"), symbol: "internaldrive", fillHeight: true) {
+            if let report = store.machineEnv, !report.volumes.isEmpty {
+                let visible = report.volumes.prefix(showAllVolumes ? report.volumes.count : 3)
+                LazyVGrid(columns: doctorReadoutColumns, alignment: .leading, spacing: FizzSpacing.grid) {
+                    ForEach(visible) { volume in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(verbatim: volume.name).font(FizzTypography.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                            DoctorReadout(value: Format.bytes(volume.free))
+                            DoctorMeter(fraction: volume.usedFraction, tint: volume.free < 10_000_000_000 ? FizzTheme.statusWarning : FizzTheme.secondaryInk)
+                            Text(FizzL10n.text("可用 · 共 \(Format.bytes(volume.total))", "Free of \(Format.bytes(volume.total))"))
+                                .font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.82)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .help(FizzL10n.text("\(volume.name) · 进度条表示已用空间", "\(volume.name) · The bar shows used space"))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(volume.name)
+                        .accessibilityValue(FizzL10n.text("可用 \(Format.bytes(volume.free))，共 \(Format.bytes(volume.total))", "\(Format.bytes(volume.free)) free of \(Format.bytes(volume.total))"))
+                    }
+                }
+            } else if store.machineEnv == nil {
+                ProgressView().controlSize(.small).accessibilityLabel(FizzL10n.text("读取储存空间", "Reading storage"))
+            } else {
+                Text(FizzL10n.text("无法读取储存空间", "Storage unavailable"))
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
+        } accessory: {
+            if let count = store.machineEnv?.volumes.count, count > 3 {
+                FizzActionButton(title: showAllVolumes ? FizzL10n.text("收起", "Collapse") : FizzL10n.text("另外 \(count - 3) 个", "\(count - 3) more"), height: .compact) {
+                    showAllVolumes.toggle()
+                }
+            }
+            FizzActionButton(title: FizzL10n.text("磁盘清理", "Disk cleanup"), symbol: "chevron.down", height: .compact, action: openCleanup)
+        }
+    }
+}
+
+private struct DoctorLoadPanel: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var load: MachineLoad?
+    @State private var cpu: Double?
+
+    var body: some View {
+        Panel(title: FizzL10n.text("当前负载", "Current load"), symbol: "chart.bar.xaxis", fillHeight: true) {
+            LazyVGrid(columns: doctorReadoutColumns, alignment: .leading) {
+                metric("CPU", value: percent(cpu), fraction: cpu)
+                let used = load?.memoryUsed
+                let memory = used.map { Format.bytes(Int64(clamping: $0)) } ?? "—"
+                let fraction = used.flatMap { used in load.flatMap { $0.memoryTotal > 0 ? Double(used) / Double($0.memoryTotal) : nil } }
+                metric(FizzL10n.text("内存", "Memory"), value: memory, fraction: fraction)
+                    .help(FizzL10n.text("活跃、有线及压缩内存估算", "Estimated active, wired, and compressed memory"))
+                let gpu = load?.gpuFraction
+                metric("GPU", value: percent(gpu), fraction: gpu)
+                    .help(gpu == nil
+                        ? FizzL10n.text("暂未读到 GPU 利用率", "GPU utilization is unavailable")
+                        : FizzL10n.text("驱动报告的 GPU 利用率；多块 GPU 时显示最高值", "Driver GPU utilization; shows the busiest GPU when there is more than one"))
+            }
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            cpu = nil
+            var previous: MachineLoad.CPU?
+            while !Task.isCancelled {
+                let sample = await Task.detached(priority: .utility) { MachineLoad.read() }.value
+                guard !Task.isCancelled else { return }
+                load = sample
+                cpu = sample.cpu.flatMap { ticks in previous.flatMap { ticks.fraction(since: $0) } }
+                let delay: Duration = previous == nil && sample.cpu != nil ? .milliseconds(400) : .seconds(3)
+                previous = sample.cpu
+                do { try await Task.sleep(for: delay) } catch { return }
+            }
+        }
+    }
+
+    private func metric(_ title: String, value: String, fraction: Double?) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(FizzTypography.caption).foregroundStyle(.secondary)
+            DoctorReadout(value: value)
+            DoctorMeter(fraction: fraction ?? 0, tint: FizzTheme.secondaryInk)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func percent(_ fraction: Double?) -> String {
+        fraction?.formatted(.percent.precision(.fractionLength(0)).locale(FizzL10n.locale)) ?? "—"
+    }
+}
+
+private var doctorReadoutColumns: [GridItem] {
+    Array(repeating: GridItem(.flexible(minimum: 0), spacing: FizzSpacing.grid, alignment: .topLeading), count: 3)
+}
+
+private struct DoctorReadout: View {
+    let value: String
+
+    var body: some View {
+        Text(verbatim: value).font(FizzTypography.codeFont(21, weight: .semibold))
+            .lineLimit(1).minimumScaleFactor(0.7)
+    }
+}
+
+private struct DoctorMeter: View {
+    let fraction: Double
+    let tint: Color
+
+    var body: some View {
+        FizzRasterMeter(fraction: fraction, ticks: 42, tint: tint, trackTint: FizzTheme.controlInk.opacity(0.16))
+            .frame(height: 7)
+    }
+}
+
+private struct DoctorToolchainPanel: View {
+    @Environment(RepositoryStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    let report: MachineEnvironmentReport?
+
+    @State private var showGitIdentity = false
+    @State private var gitName = ""
+    @State private var gitEmail = ""
+    @State private var saving = false
+
+    var body: some View {
+        Panel(title: FizzL10n.text("开发工具链", "Developer tools"), symbol: "terminal") {
+            if let report {
+                toolGroup(FizzL10n.text("环境", "Environment")) {
+                    tool("Git", detail: report.gitInstalled ? FizzL10n.text("可用", "Ready") : nil, image: RuntimeToolMark.image("git"))
+                    tool("Node.js", detail: report.nodeVersion, image: RuntimeToolMark.image("nodedotjs"))
+                    tool("Python", detail: report.pythonVersion, image: RuntimeToolMark.image("python"))
+                }
+                if !report.cliTools.isEmpty {
+                    FizzSectionDivider()
+                    toolGroup("Agent") {
+                        ForEach(report.cliTools) { toolInfo in
+                            let mark = agentMark(toolInfo.id)
+                            tool(toolInfo.title, detail: toolInfo.available ? FizzL10n.text("可用", "Ready") : nil,
+                                 image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true)
+                                .help(toolInfo.detail)
+                        }
+                    }
+                }
+                if report.needsGitIdentity { identityForm(report) }
+            } else {
+                ProgressView(FizzL10n.text("正在检查本机工具链…", "Checking local tools…")).controlSize(.small)
+            }
+        }
+    }
+
+    private func toolGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: FizzSpacing.row) {
+            Text(title).font(FizzTypography.caption(.medium)).foregroundStyle(.secondary)
+                .frame(width: FizzL10n.isEnglish ? 77 : 47, height: 25, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            FlowLayout(spacing: FizzSpacing.row) { content() }
+        }
+    }
+
+    private func agentMark(_ id: String) -> ConversationModelMark? {
+        switch id {
+        case "claude": .claude
+        case "codex": .openAI
+        case "gemini": .gemini
+        default: nil
+        }
+    }
+
+    private func tool(_ name: String, detail: String?, image: NSImage?, template: Bool = true) -> some View {
+        let unavailable = FizzL10n.text("未检测到", "Not found")
+        return HStack(spacing: 5) {
+            Group {
+                if let image {
+                    Image(nsImage: image).resizable().renderingMode(template ? .template : .original).scaledToFit()
+                } else {
+                    FizzIcon(.sm, symbol: "terminal")
+                }
+            }
+            .frame(width: 13, height: 13).foregroundStyle(FizzTheme.secondaryInk)
+            .opacity(detail == nil ? 0.55 : 1).accessibilityHidden(true)
+            Text(verbatim: name).font(FizzTypography.caption(.semibold))
+            Text(verbatim: detail ?? unavailable).font(FizzTypography.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func identityForm(_ report: MachineEnvironmentReport) -> some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            HStack(spacing: FizzSpacing.row) {
+                Text(FizzL10n.text("Git 缺少作者名和邮箱", "Git is missing an author name and email"))
+                    .font(FizzTypography.caption(.medium))
+                Spacer(minLength: 0)
+                FizzActionButton(title: showGitIdentity ? FizzL10n.text("收起", "Collapse") : FizzL10n.text("去设置", "Set up"), height: .compact) {
+                    gitName = report.gitUserName ?? ""
+                    gitEmail = report.gitUserEmail ?? ""
+                    showGitIdentity.toggle()
+                }
+            }
+            if showGitIdentity {
+                let name = FizzL10n.text("作者名", "Author name")
+                let email = FizzL10n.text("邮箱", "Email")
+                ViewThatFits(in: .horizontal) {
+                    HStack { identityFields(name: name, email: email) }
+                    VStack(alignment: .leading) { identityFields(name: name, email: email) }
+                }
+                .textFieldStyle(.roundedBorder)
+            }
+        }
+        .fizzSubcard()
+    }
+
+    @ViewBuilder private func identityFields(name: String, email: String) -> some View {
+        TextField(name, text: $gitName).frame(minWidth: 110)
+        TextField(email, text: $gitEmail).frame(minWidth: 150)
+        FizzActionButton(title: saving ? FizzL10n.text("保存中…", "Saving…") : FizzL10n.text("保存", "Save"), height: .compact, prominence: .primary) {
+            Task {
+                saving = true
+                defer { saving = false }
+                let result = await DoctorService.configureGitIdentity(name: gitName, email: gitEmail)
+                ToastCenter.shared.show(result.message, symbol: result.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                                        tint: result.succeeded ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
+                if result.succeeded {
+                    showGitIdentity = false
+                    await store.refreshMachineEnvironment()
+                }
+            }
+        }
+        .disabled(saving)
+    }
+}
+
+@MainActor private enum RuntimeToolMark {
+    private static let images: [String: NSImage] = {
+        let main = Bundle.main
+        let packaged = main.bundleURL.pathExtension == "app" && main.executableURL?.lastPathComponent == "FizzDeck"
+        let bundle = packaged ? main : Bundle.module
+        let folder = packaged ? "Icons/Tools" : "Tools"
+        return ["git", "nodedotjs", "python"].reduce(into: [:]) { images, name in
+            if let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: folder) {
+                images[name] = NSImage(contentsOf: url)
+            }
+        }
+    }()
+
+    static func image(_ name: String) -> NSImage? { images[name] }
+}

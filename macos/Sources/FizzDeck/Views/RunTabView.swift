@@ -36,9 +36,11 @@ struct RunTabView: View {
     }
 
     var body: some View {
+        let report = store.doctorReports[project.path]
+        let showChecks = report.map { !$0.issues.isEmpty || !store.doctorExemptions(for: project).isEmpty } ?? false
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                if let report = store.doctorReports[project.path], !report.issues.isEmpty || !store.doctorExemptions(for: project).isEmpty {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                if let report, report.severity == .critical, showChecks {
                     doctorIssuesPanel(report)
                 }
 
@@ -53,7 +55,7 @@ struct RunTabView: View {
                             onInspectService: { inspector = .service($0) }
                         )
                     } else {
-                        Panel(title: FizzL10n.text("运行服务", "Run services"), symbol: "play.circle") {
+                        Panel(title: FizzL10n.text("服务", "Services"), symbol: "play.circle", fillHeight: true) {
                             Text(FizzL10n.text("暂未识别到可自动启动的开发或测试命令", "No development or test command found to run automatically."))
                                 .font(FizzTypography.body)
                                 .foregroundStyle(.secondary)
@@ -63,6 +65,8 @@ struct RunTabView: View {
                     ProjectTrialPanel(project: project)
                 }
 
+                if let report, report.severity != .critical, showChecks { doctorIssuesPanel(report) }
+
                 if logsVisible {
                     ProjectLogsPanel(
                         project: project,
@@ -71,7 +75,7 @@ struct RunTabView: View {
                     )
                 }
             }
-            .padding(FizzSpacing.page)
+            .projectBentoInsets()
         }
         .fizzTracksScrollPastTop()
         .task(id: logAvailabilityKey) {
@@ -142,11 +146,12 @@ struct RunTabView: View {
 
     private func doctorIssuesPanel(_ report: DoctorProjectReport) -> some View {
         Panel(
-            title: report.issues.isEmpty ? FizzL10n.text("已忽略的体检项", "Ignored checks") : FizzL10n.text("开始之前有 \(report.issues.count) 个问题", "\(report.issues.count) \(report.issues.count == 1 ? "issue" : "issues") to review before running"),
+            title: report.issues.isEmpty ? FizzL10n.text("已忽略的体检项", "Ignored checks") : FizzL10n.text("运行前体检", "Run checks"),
             symbol: report.issues.isEmpty ? "checkmark.circle" : "exclamationmark.triangle.fill"
         ) {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 ForEach(report.issues) { issue in
+                    if issue.id != report.issues.first?.id { FizzSectionDivider() }
                     HStack(alignment: .center, spacing: FizzSpacing.row) {
                         FizzStatusDot(tint: issue.severity == .critical ? FizzTheme.statusDanger : FizzTheme.statusWarning)
 
@@ -161,6 +166,7 @@ struct RunTabView: View {
                         Spacer(minLength: 8)
 
                         doctorFixButton(issue: issue)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
 
                     if case .installDependencies(let command) = issue.fixAction,
@@ -182,6 +188,10 @@ struct RunTabView: View {
                 }
             }
         } accessory: {
+            if !report.issues.isEmpty {
+                Text(FizzL10n.text("\(report.issues.count) 项", SessionSummaryText.englishCount(report.issues.count, "finding")))
+                    .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
             DoctorExemptionMenu(project: project)
         }
     }

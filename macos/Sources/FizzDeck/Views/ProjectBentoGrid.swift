@@ -3,8 +3,8 @@ import SwiftUI
 // Pair two compact cards without changing their view identity when the pane resizes.
 struct ProjectBentoGrid: Layout {
     var allowsTwoColumns = true
-    private let minimumColumnWidth: CGFloat = 370
-    private let spacing = FizzSpacing.section
+    private let minimumColumnWidth: CGFloat = 334
+    private let spacing = FizzSpacing.grid
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? minimumColumnWidth
@@ -21,7 +21,7 @@ struct ProjectBentoGrid: Layout {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                 anchor: .topLeading,
-                proposal: ProposedViewSize(width: frame.width, height: nil)
+                proposal: ProposedViewSize(width: frame.width, height: frame.height)
             )
         }
     }
@@ -32,10 +32,11 @@ struct ProjectBentoGrid: Layout {
             let proposal = ProposedViewSize(width: columnWidth, height: nil)
             let sizes = subviews.map { $0.sizeThatFits(proposal) }
             let visible = sizes.filter { $0.height > 0 }
-            if visible.count == 2, visible.allSatisfy({ $0.width <= columnWidth }) {
+            if visible.count == 2 {
+                let height = visible.map(\.height).max() ?? 0
                 var x: CGFloat = 0
                 return sizes.map { size in
-                    let frame = CGRect(x: x, y: 0, width: columnWidth, height: size.height)
+                    let frame = CGRect(x: x, y: 0, width: columnWidth, height: size.height > 0 ? height : 0)
                     if size.height > 0 { x += columnWidth + spacing }
                     return frame
                 }
@@ -50,5 +51,26 @@ struct ProjectBentoGrid: Layout {
             if height > 0 { y += height + spacing }
             return frame
         }
+    }
+}
+
+struct ProjectBentoMetric: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: value).font(FizzTypography.codeFont(21, weight: .semibold))
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    func projectBentoInsets() -> some View {
+        padding([.horizontal, .bottom], FizzSpacing.page).padding(.top, FizzSpacing.grid)
     }
 }

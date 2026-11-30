@@ -50,7 +50,7 @@ struct RecapWorkspaceView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 280)
                     } else if let recap, !recap.analysis.sessions.isEmpty || !store.isLoadingLocalSessions {
-                        dashboard(recap, wide: wide)
+                        dashboard(recap, wide: wide, paired: width >= 690)
                     } else {
                         ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
                             .frame(maxWidth: .infinity, minHeight: 280)
@@ -142,7 +142,7 @@ struct RecapWorkspaceView: View {
         return "\(first.formatted(firstStyle))–\(last.formatted(lastStyle))"
     }
 
-    @ViewBuilder private func dashboard(_ recap: WeeklyRecap, wide: Bool) -> some View {
+    @ViewBuilder private func dashboard(_ recap: WeeklyRecap, wide: Bool, paired: Bool) -> some View {
         let analysis = recap.analysis
         RecapMetricBand(analysis: analysis, range: range, wide: wide)
 
@@ -153,16 +153,20 @@ struct RecapWorkspaceView: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects, selectedProject: $selectedProject)
-            WeeklyRecapDetails(analysis: analysis, selectedProject: $selectedProject)
-            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
-                              : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+            let layout = paired ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                                : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
             layout {
                 WeeklyRecapRhythmPanel(analysis: analysis)
-                WeeklyRecapToolsPanel(analysis: analysis)
+                WeeklyRecapHoursPanel(counts: analysis.hourlySessions)
             }
+            WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects, selectedProject: $selectedProject)
+            layout {
+                WeeklyRecapToolsPanel(analysis: analysis)
+                if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
+            }
+            WeeklyRecapDetails(analysis: analysis, selectedProject: $selectedProject)
         }
-        if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
+        if analysis.sessions.isEmpty, let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
         if recap.hasActivity { polishControls }
     }
 

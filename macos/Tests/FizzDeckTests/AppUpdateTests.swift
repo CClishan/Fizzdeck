@@ -10,6 +10,10 @@ final class AppUpdateTests: XCTestCase {
     func testVersionComparisonHandlesDifferentComponentCounts() {
         XCTAssertTrue(AppUpdateService.isNewer("0.3", than: "0.2.9"))
         XCTAssertFalse(AppUpdateService.isNewer("0.2", than: "0.2.0"))
+        XCTAssertTrue(AppUpdateService.isNewer("v0.9.9.1", than: "0.9.9"))
+        XCTAssertTrue(AppUpdateService.isNewer("v0.9.9.10", than: "0.9.9.2"))
+        XCTAssertTrue(AppUpdateService.isNewer("v1.0", than: "0.9.9.10"))
+        XCTAssertFalse(AppUpdateService.isNewer("v0.9.9", than: "0.9.9.1"))
     }
 
     func testReleaseParsesArm64DMGAndChecksumAssets() throws {

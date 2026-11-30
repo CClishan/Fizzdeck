@@ -89,7 +89,7 @@ export NOTARY_PROFILE="<notarytool 凭据配置名>"
 
 ## 快速开始
 
-构建和打包 DMG 的示例以检出 v0.9.9 发布标签为准。
+构建和打包 DMG 的示例以当前源码为准。
 
 ### 构建原生版
 
@@ -105,10 +105,10 @@ sudo xcodebuild -license accept
 ./macos/script/build_and_run.sh --verify
 ```
 
-默认版本为 `0.9.9`、Build `33`，也可以在构建时覆盖：
+默认版本为 `0.9.9.2`、Build `35`，也可以在构建时覆盖：
 
 ```sh
-VERSION=0.9.9 BUILD_NUM=33 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.2 BUILD_NUM=35 ./macos/script/build_and_run.sh --build-only
 ```
 
 产物在 `macos/dist/FizzDeck.app`。用 Xcode 调试时直接打开 `macos/Package.swift`。
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-默认输出 `macos/dist/FizzDeck-0.9.9-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
+默认输出 `macos/dist/FizzDeck-0.9.9.2-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.2-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
 
 ### 本地网页版
 
@@ -195,4 +195,4 @@ FizzDeck 是源码优先的个人工具。原生版是主入口，另提供本�
 
 许可：[LICENSE](LICENSE)。可免费下载、构建和在本机使用；第三方素材保留各自许可。
 
-随包素材许可：[Obel Mono（SIL OFL 1.1）](macos/Resources/Fonts/OFL.txt) · [Kubai 图标（MIT）](macos/Resources/Icons/LICENSE)。
+随包素材许可：[Kubai 图标（MIT）](macos/Resources/Icons/LICENSE) · [LobeHub 图标（MIT）](macos/Resources/Icons/Models/LICENSE-LobeHub.txt) · [Simple Icons 与各图标说明](macos/Resources/Icons/Tools/NOTICE.md)。原生界面使用 macOS 自带的苹方字体。

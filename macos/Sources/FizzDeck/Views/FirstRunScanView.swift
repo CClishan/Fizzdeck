@@ -324,9 +324,7 @@ struct FirstRunScanView: View {
     }
 
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.glassProminent)
-            .tint(FizzTheme.accent)
+        FizzActionButton(title: title, prominence: .primary, action: action)
             .keyboardShortcut(.defaultAction)
     }
 

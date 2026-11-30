@@ -37,7 +37,7 @@ private struct ProjectActivityChart: View {
         let cost = series.reduce(into: SessionCostTotal()) { $0.add($1.cost) }
         let commitTotal = series.compactMap(\.commits).reduce(0, +)
 
-        Panel(title: FizzL10n.text("项目活动", "Project activity"), symbol: "chart.bar.xaxis") {
+        Panel(title: FizzL10n.text("项目活动", "Project activity"), symbol: "chart.bar.xaxis", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 rowTitle(FizzL10n.text("AI 估算费用", "Estimated AI cost"), value: sessionsReady ? cost.description : FizzL10n.text("读取中…", "Loading…"))
                     .help(FizzL10n.text("会话费用归入最后活动的本地日期；空心菱形表示有未计价的会话。", "Session costs use the local date of last activity. A hollow diamond marks a day with unpriced sessions."))

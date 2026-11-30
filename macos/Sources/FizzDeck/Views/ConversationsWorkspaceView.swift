@@ -116,8 +116,7 @@ struct ConversationsWorkspaceView: View {
                     selection: .session(item.record),
                     onClose: { self.selectedID = nil },
                     onGitChanged: { await store.refreshGit(for: project.path) },
-                    onOpenProject: { store.openProject(project, tab: .progress, sessionID: item.record.id) },
-                    framed: true
+                    onOpenProject: { store.openProject(project, tab: .progress, sessionID: item.record.id) }
                 )
                 .id(item.id)
                 .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)

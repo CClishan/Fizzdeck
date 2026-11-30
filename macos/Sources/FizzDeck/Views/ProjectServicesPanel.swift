@@ -63,7 +63,7 @@ struct ServicesPanel: View {
     }
 
     private var services: some View {
-        Panel(title: FizzL10n.text("服务", "Services"), symbol: "bolt.horizontal") {
+        Panel(title: FizzL10n.text("服务", "Services"), symbol: "bolt.horizontal", fillHeight: hasTrialPanel) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 if let run = project.run {
                     devCard(run)
@@ -118,24 +118,15 @@ struct ServicesPanel: View {
 
     private func devCard(_ run: RunConfig) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                serviceStatus(active: devRunning, busy: busy)
-
-                Text("dev")
-                    .font(FizzTypography.mono(.medium))
-
-                Spacer(minLength: 4)
-
-                if run.port > 0 {
-                    Text(verbatim: ":\(run.port)")
-                        .font(FizzTypography.mono)
-                        .foregroundStyle(.secondary)
+            if let onInspectService {
+                Button { onInspectService(.development) } label: {
+                    developmentHeading(run, showsChevron: true)
                 }
-
-                serviceInspectorButton(
-                    title: FizzL10n.text("查看开发服务详情", "Inspect development service"),
-                    selection: .development
-                )
+                .buttonStyle(.plain)
+                .fizzQuietFocus()
+                .accessibilityHint(FizzCopy.openInspectorHint)
+            } else {
+                developmentHeading(run, showsChevron: false)
             }
 
             Text(run.command)
@@ -153,8 +144,24 @@ struct ServicesPanel: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(FizzSpacing.card)
-        .fizzCard(radius: FizzRadius.card, fill: devRunning ? FizzTheme.selectedFill : FizzTheme.recessedFill)
+        .padding(FizzSpacing.row)
+        .background(devRunning ? FizzTheme.selectedFill : FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+    }
+
+    private func developmentHeading(_ run: RunConfig, showsChevron: Bool) -> some View {
+        HStack(spacing: FizzSpacing.row) {
+            serviceStatus(active: devRunning, busy: busy)
+            Text(FizzL10n.text("开发服务", "Development service")).font(FizzTypography.body(.medium))
+            Spacer(minLength: 4)
+            if run.port > 0 {
+                Text(verbatim: ":\(run.port)").font(FizzTypography.mono).foregroundStyle(.secondary)
+            }
+            if showsChevron {
+                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: FizzControlHeight.compact.rawValue)
+        .contentShape(Rectangle())
     }
 
     private func conflictNotice(_ conflict: PortConflict) -> some View {

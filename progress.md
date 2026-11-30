@@ -1,5 +1,29 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.9.2 / Build 35 深炭灰与本机换装 · 2026-11-30
+
+- [1320pt 深色原生窗口](output/local-v0.9.9.2/1320-native/doctor-window.png)实测页底 RGB `(27, 27, 27)`、卡片 RGB `(37, 37, 37)`。同一行的两张卡宽度一致。[像素核对](output/local-v0.9.9.2/render-verification.json)
+- [严格并发构建](output/local-v0.9.9.2/visual-build.log)无诊断；[简中](output/local-v0.9.9.2/standard-zh.log)和[英文](output/local-v0.9.9.2/standard-en.log)各 454 通过、1 项既有规模压测跳过、0 失败。
+- [安装包核验](output/local-v0.9.9.2/install/verified-package.json)与[本机换装记录](output/local-v0.9.9.2/install/installed.json)。`/Applications/FizzDeck.app` 已启动 Build 35，实装二进制与 DMG 一致。已核对 [Build 34 回退包](output/local-v0.9.9.2/install/FizzDeck-0.9.9.1-build34-rollback.zip)中的旧版及二进制校验和。
+
+## 深浅外观、体检和工作台 · 2026-11-30
+
+- [1000pt 浅色简中体检](output/appearance-doctor-20261130/1000-native/doctor-window.png) · [1320pt 深色英文体检](output/appearance-doctor-20261130/1320-native/doctor-window.png)。两档核对等宽卡片、三列光栅、GPU 实读和工具 Logo。修正浅色失焦按钮的浅字浅底问题。[成像宽度及字色对比度](output/appearance-doctor-20261130/render-verification.json)
+- [工作台所有类别](output/appearance-doctor-20261130/1320-native/workbench-window.png) · [开发服务筛选](output/appearance-doctor-20261130/1320-native/services.png) · [云端更新筛选](output/appearance-doctor-20261130/1320-native/updates.png) · [跳转到项目版本页](output/appearance-doctor-20261130/1320-native/routed-version.png)。隔离项目的两个服务保留端口及操作入口；切到云端更新只留下匹配的项目。
+- [严格构建](output/appearance-doctor-20261130/strict-build.log)无诊断；[中文](output/appearance-doctor-20261130/standard-zh.log)和[英文](output/appearance-doctor-20261130/standard-en.log)各 454 通过、1 项既有交互规模压测跳过、0 失败。[包内资源核对](output/appearance-doctor-20261130/bundle-verification.json)确认有工具图标和许可、无外接字体；已安装的可执行文件与上一轮哈希相同。
+
+## v0.9.9.1 / Build 34 项目详情与本机安装 · 2026-11-30
+
+- 隔离原生窗口：1000pt 浅色简中与 1320pt 深色英文走通四页、会话列表模式、四类右栏打开及切页／关闭，读取实际临时 Git diff 和 README 正文。[进度](output/project-bento-20261130/1320-native/progress.png) · [运行](output/project-bento-20261130/1320-native/run.png) · [版本](output/project-bento-20261130/1000-native/version.png) · [项目信息及文档](output/project-bento-20261130/1320-native/info-inspector.png) · [窄窗日志](output/project-bento-20261130/1000-native/xctest.log) · [宽窗日志](output/project-bento-20261130/1320-native/xctest.log)。未对实际项目执行启动、提交、推送或还原。
+- [严格构建](output/project-bento-20261130/strict-build.log)无诊断；[中文](output/project-bento-20261130/standard-zh.log)和[英文](output/project-bento-20261130/standard-en.log)各 458 项，457 通过、1 项既有图形压测跳过、0 失败。修复 Diff 滚动后，[专项 46 项](output/project-bento-20261130/focused-en.log)及[实际窗口正文识别](output/project-bento-20261130/1320-diff/xctest.log)通过。[最终 Diff](output/project-bento-20261130/1320-diff/diff-window.png)。`git diff --check` 通过。
+- [安装包核验](output/project-bento-20261130/install/verified-package.json)：8,376,160 字节、arm64、ad-hoc 签名，无 Team ID，未公证。安装包与换装后的可执行文件哈希一致。[最终启动与换装记录](output/project-bento-20261130/install/installed.json) · [Build 33 回退包](output/project-bento-20261130/install/FizzDeck-0.9.9-build33-rollback.zip)。本地安装，不是公开发布。
+
+## v0.9.9.1 / Build 34 体检与复盘 · 2026-11-30
+
+- 隔离原生窗口：[浅色体检](output/doctor-recap-20261130/1000-native/doctor.png) · [1000pt 依赖详情](output/doctor-recap-20261130/1000-native/cleanup-inspector.png) · [1320pt 深色构建缓存](output/doctor-recap-20261130/1320-native/build-inspector.png) · [核心检查](output/doctor-recap-20261130/1320-native/check-inspector.png)。实测开关两类清理和核心项，目录不串类；另用临时实物验证选中依赖的移除不影响同项目的 `.next`、`dist` 或另一项目的依赖。
+- [开发监听](output/doctor-recap-20261130/1320-native/listeners.png)使用两个独立的本机监听进程；只验证端口与展示。[提交热力图](output/doctor-recap-20261130/1320-native/workbench.png)来自临时 Git 仓库。[复盘](output/doctor-recap-20261130/1000-native/recap.png)使用隔离记录，小时分布另测了时区、重复的夏令时小时及未来记录排除。
+- [严格构建](output/doctor-recap-20261130/strict-build.log)无诊断；[中](output/doctor-recap-20261130/standard-zh.log)、[英](output/doctor-recap-20261130/standard-en.log)全量各 458 项、457 通过、1 项既有图形压测跳过、0 失败。验收未执行真实清理或停止用户进程。[窄窗](output/doctor-recap-20261130/1000-native/xctest.log) · [宽窗](output/doctor-recap-20261130/1320-native/xctest.log)。
+
 ## v0.9.9 / Build 33 发布与本机安装 · 2026-11-30
 
 - 发布树的 285 个原生源码和资源与验收指纹一致。[空缓存严格构建](output/release-v0.9.9/strict-build.log)零诊断，[简中](output/release-v0.9.9/test-zh.log)和[英文](output/release-v0.9.9/test-en.log)各 454/454。千项目、万条会话样本的表格滚动分别为 59.7 / 59.8 FPS；测试用独立目录已清理。

@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct DeveloperPortsPanel: View {
+    let wide: Bool
+
     var body: some View {
-        DeveloperPortList()
+        DeveloperPortList(wide: wide)
     }
 }
 
@@ -11,6 +13,7 @@ struct DeveloperPortList: View {
     @Environment(ProjectActions.self) private var actions
     var project: RepoProject? = nil
     var managedChanged: (Bool) -> Void = { _ in }
+    var wide = false
 
     @State private var rows: [DeveloperListener] = []
     @State private var scanError: DoctorListenerFailure?
@@ -51,7 +54,7 @@ struct DeveloperPortList: View {
                 Panel(title: FizzL10n.text("开发监听端口", "Development ports"), symbol: "network") {
                     VStack(alignment: .leading, spacing: FizzSpacing.row) {
                         scanStatus
-                        listenerRows
+                        if !rows.isEmpty { listenerGraph }
                     }
                 } accessory: {
                     refreshButton
@@ -120,6 +123,66 @@ struct DeveloperPortList: View {
         .disabled(refreshing || stopping)
     }
 
+    private var listenerGraph: some View {
+        let rowHeight: CGFloat = 68
+        let gap: CGFloat = 8
+        return HStack(spacing: 0) {
+            if wide {
+                let count = Set(rows.map(\.conflict.port)).count
+                VStack(spacing: 5) {
+                    Image(systemName: "desktopcomputer").font(FizzTypography.font(26, weight: .regular))
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(FizzL10n.text("本机", "This Mac")).font(FizzTypography.cardTitle)
+                    Text(FizzL10n.text("\(count) 个监听端口", "\(SessionSummaryText.englishCount(count, "listening port"))"))
+                        .font(FizzTypography.caption).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .fizzSubcard()
+                .frame(width: 136)
+                .accessibilityElement(children: .combine)
+
+                Canvas { context, size in
+                    for (index, row) in rows.enumerated() {
+                        let y = CGFloat(index) * (rowHeight + gap) + rowHeight / 2
+                        var wire = Path()
+                        wire.move(to: CGPoint(x: 0, y: size.height / 2))
+                        wire.addCurve(to: CGPoint(x: size.width, y: y),
+                                      control1: CGPoint(x: size.width * 0.52, y: size.height / 2),
+                                      control2: CGPoint(x: size.width * 0.48, y: y))
+                        context.stroke(wire, with: .color(Color.primary.opacity(row.owner == nil ? 0.24 : 0.48)),
+                                       style: StrokeStyle(lineWidth: 1.25, dash: row.owner == nil ? [3, 3] : []))
+                    }
+                }
+                .frame(width: 86, height: CGFloat(rows.count) * (rowHeight + gap) - gap)
+                .accessibilityHidden(true).allowsHitTesting(false)
+            }
+
+            LazyVStack(spacing: gap) {
+                ForEach(rows) { row in
+                    HStack(spacing: FizzSpacing.row) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                FizzStatusDot(tint: FizzTheme.statusSuccess)
+                                Text(verbatim: ":\(row.conflict.port)").font(FizzTypography.mono(.semibold))
+                                Text(verbatim: row.label).font(FizzTypography.caption(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Text(verbatim: row.process.displayCommand).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: "PID \(row.process.pid) · UID \(row.process.uid.map(String.init) ?? "—")").foregroundStyle(.secondary)
+                        }
+                        .font(FizzTypography.monoSmall).textSelection(.enabled)
+                        .help(row.process.displayCommand)
+                        Spacer(minLength: 4)
+                        listenerActions(row)
+                    }
+                    .padding(.horizontal, FizzSpacing.row)
+                    .frame(height: rowHeight)
+                    .fizzCard(radius: FizzRadius.control)
+                }
+            }
+        }
+        .disabled(stopping || refreshing)
+    }
+
     @ViewBuilder
     private var listenerRows: some View {
         if !rows.isEmpty {
@@ -149,29 +212,33 @@ struct DeveloperPortList: View {
 
             Spacer(minLength: FizzSpacing.row)
 
-            HStack(spacing: 6) {
-                if let owner = row.owner, row.conflict.occupants.count == 1, !row.process.previewHosts.isEmpty {
-                    FizzActionButton(title: FizzL10n.text("预览", "Preview"), height: .compact) {
-                        Task {
-                            guard isRegistered(owner),
-                                  let url = await PortConflictService.previewURL(
-                                      port: row.conflict.port, occupant: row.process, project: owner
-                                  ), isRegistered(owner) else {
-                                show(.refused(FizzL10n.text("监听进程已变化，无法打开受管预览", "The listener has changed. The managed preview could not be opened.")))
-                                revision += 1
-                                return
-                            }
-                            SystemActions.openURL(url)
-                        }
-                    }
-                }
-                FizzActionButton(title: FizzL10n.text("停止…", "Stop…"), height: .compact, role: .destructive) { pending = row }
-                    .disabled(!row.process.canStop)
-            }
-            .fixedSize(horizontal: true, vertical: false)
+            listenerActions(row)
         }
         .padding(.vertical, FizzSpacing.row)
         .disabled(stopping || refreshing)
+    }
+
+    private func listenerActions(_ row: DeveloperListener) -> some View {
+        HStack(spacing: 6) {
+            if let owner = row.owner, row.conflict.occupants.count == 1, !row.process.previewHosts.isEmpty {
+                FizzActionButton(title: FizzL10n.text("预览", "Preview"), height: .compact) {
+                    Task {
+                        guard isRegistered(owner),
+                              let url = await PortConflictService.previewURL(
+                                  port: row.conflict.port, occupant: row.process, project: owner
+                              ), isRegistered(owner) else {
+                            show(.refused(FizzL10n.text("监听进程已变化，无法打开受管预览", "The listener has changed. The managed preview could not be opened.")))
+                            revision += 1
+                            return
+                        }
+                        SystemActions.openURL(url)
+                    }
+                }
+            }
+            FizzActionButton(title: FizzL10n.text("停止…", "Stop…"), height: .compact, role: .destructive) { pending = row }
+                .disabled(!row.process.canStop)
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func isRegistered(_ project: PreviewProject) -> Bool {

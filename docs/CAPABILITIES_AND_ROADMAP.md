@@ -1,9 +1,25 @@
 # FizzDeck 现有能力全量梳理与后续演进路线
 
-> **当前公开版本**：macOS 原生端 [`v0.9.3`（Build `26`）](releases/v0.9.3.md)｜ [公开下载](https://github.com/CClishan/Fizzdeck/releases/latest) ｜ [官网](https://koroo.top/fizzdeck)
+> **当前公开版本**：macOS 原生端 [`v0.9.9`（Build `33`）](releases/v0.9.9.md)｜ [公开下载](https://github.com/CClishan/Fizzdeck/releases/latest) ｜ [官网](https://koroo.top/fizzdeck)
 > Build 13 保留独立源码和安装包；Build 16 汇总三个后续阶段，见[发行说明](releases/v0.8.0.md)。Build 24–26 合并为[一次公开发布](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.3)（ad-hoc 签名，无 Team ID，未经 Apple 公证）。
 
 ---
+
+## Wake MCP 能力对照（2026-11-30）
+
+[Wake 的五个工具](https://wake.cool/docs/mcp/#tools)给 Agent 提供「找项目 → 找会话 → 找证据」的链路。FizzDeck 可以在此基础上回答一个不同的问题：**这个项目上次做到哪，现在卡在哪，从哪里接得上？**
+
+| Wake 接口 | 输入与返回 | FizzDeck 可以补上的能力 |
+|---|---|---|
+| [`wake_list_sessions`](https://wake.cool/docs/mcp/#wake_list_sessions) | `project / agents / since / limit` → 最新会话、工具、时间、模型及稳定引用，排除归档 | **首批。** 复用已关联的日志与项目归属，按更新时间给短摘要和会话 ID。已有项目深链；外部直达单条会话还需扩展路由。 |
+| [`wake_search`](https://wake.cool/docs/mcp/#wake_search) | `query` + 项目／工具／时间 → 按会话分组的命中片段和消息序号；可找到归档会话 | **首批。** 先开放现有脱敏摘要索引，能查任务意图、最后请求、错误和改动文件；明确返回 `coverage: summary`。关键词匹配全文、归档日志和消息级引用另做。 |
+| [`wake_list_projects`](https://wake.cool/docs/mcp/#wake_list_projects) | `since / limit` → 有已索引会话的目录、最近活动与会话数 | **需要跨项目选择时再加。** 只列显式授权的已入库项目。当前目录优先匹配精确路径，再匹配最深项目根；同名返回歧义，父目录不扩大授权。 |
+| [`wake_get_session`](https://wake.cool/docs/mcp/#wake_get_session) | `key / from_seq / max_messages / max_chars` → 分页原文；工具和思考默认不展开 | FizzDeck 现有详情是摘要、文件、用量与回场入口。先返回有来源的概要；原文需要逐工具消息解析、稳定锚点、分页预算和独立授权。 |
+| [`wake_list_memories`](https://wake.cool/docs/mcp/#wake_list_memories) | 可筛项目／工具 → 记忆或指令文件引用；全局记忆也可能出现 | 暂缓。项目接力卡已有脱敏交接内容；先利用它。将来如有需求，只增加用户选中的项目资料。 |
+
+**接入方式。** [Wake 把 MCP 可执行文件放在 App 内](https://wake.cool/docs/mcp/#where-it-lives)，设置页复制客户端配置，客户端用 `stdio` 按需启动；它不负责刷新索引。FizzDeck 可以用同一分工：App 写已授权的快照；独立 CLI 只读，返回索引时间及可连接状态。现有 `SessionSearchIndex` 用读写方式打开数据库；不能把这个入口直接交给 CLI。首版不替用户注册客户端、不自动注入历史、不监听网络端口。
+
+**FizzDeck 独有接口。** 试用顺序是 `fizzdeck_list_sessions` → `fizzdeck_search` → `fizzdeck_get_project_status`。最后一个把 Git 分支、未保存改动、最近一次体检、服务状态和版本保护标记的现有记录拼成项目卡，并附来源时间。体检、端口和运行状态有部分只在 App 内存里，开放前先做最小快照；过期显示时间，不在 MCP 调用时扫描仓库、探测端口或启动服务。建议下一轮 MCP 专项先验收前两个接口：项目隔离、误匹配时无越权回退、脱敏、结果上限、索引过期及关闭入口，再决定 `1.0` 的范围。
 
 ## 本轮版本与验证边界（2026-11-29）
 

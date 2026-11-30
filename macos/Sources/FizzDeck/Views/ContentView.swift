@@ -260,11 +260,9 @@ private struct WelcomeView: View {
         } description: {
             Text(FizzL10n.text("扫描常用目录，查看体积、Git 状态、AI 会话和可清理项。文件不会被修改。", "Scan your folders to see project sizes, Git status, AI sessions, and reclaimable space. Your files stay unchanged."))
         } actions: {
-            Button(FizzL10n.text("添加项目目录", "Add project folder")) {
+            FizzActionButton(title: FizzL10n.text("添加项目目录", "Add project folder"), prominence: .primary) {
                 Task { await store.addRoot() }
             }
-            .buttonStyle(.glassProminent)
-            .tint(FizzTheme.accent)
         }
     }
 }

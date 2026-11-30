@@ -59,9 +59,9 @@ final class RasterTests: XCTestCase {
         for (sessions, level) in [(0, 0), (1, 1), (25, 1), (26, 2), (70, 3), (100, 4), (.max, 4)] {
             XCTAssertEqual(FizzRasterHeatCell.level(count: sessions, peak: 100), level)
             let path = FizzRasterHeatCell(level: level).path(in: rect)
-            XCTAssertEqual(path.boundingRect.height, CGFloat(level + 1) * 2)
+            XCTAssertEqual(path.boundingRect.height, 4 + CGFloat(level) * 1.5, accuracy: 0.001)
             XCTAssertEqual(path.boundingRect.maxY, rect.maxY)
-            XCTAssertTrue(path.contains(CGPoint(x: rect.minX + 1.5, y: rect.maxY - 1)))
+            XCTAssertTrue(path.contains(CGPoint(x: rect.minX + 0.5, y: rect.maxY - 1)), "The ink should stay legible on 1× displays")
             XCTAssertFalse(path.contains(CGPoint(x: rect.minX + 3, y: rect.maxY - 1)))
         }
         XCTAssertEqual(FizzRasterHeatCell.level(count: 1, peak: 0), 0)

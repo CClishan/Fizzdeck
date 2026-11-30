@@ -14,15 +14,17 @@ struct ProjectInfoTabView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: FizzSpacing.section) {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 if !hasGitRepository {
                     nonGitGuidePanel
                 }
-                infoAndNotePanel
-                stackAndSizePanel
+                ProjectBentoGrid {
+                    infoAndNotePanel
+                    stackAndSizePanel
+                }
                 documentsListPanel
             }
-            .padding(FizzSpacing.page)
+            .projectBentoInsets()
         }
         .fizzTracksScrollPastTop()
     }
@@ -39,7 +41,7 @@ struct ProjectInfoTabView: View {
     }
 
     private var infoAndNotePanel: some View {
-        Panel(title: FizzL10n.text("项目信息与备注", "Project info and notes"), symbol: "note.text") {
+        Panel(title: FizzL10n.text("简介与备注", "About and notes"), symbol: "note.text", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 if !project.intro.text.isEmpty {
                     Text(project.intro.text)
@@ -50,10 +52,6 @@ struct ProjectInfoTabView: View {
 
                 FlowLayout(spacing: FizzSpacing.row) {
                     TagChip(text: project.kind.title, tint: .secondary, compact: true)
-                    TagChip(text: project.groupTitle, compact: true)
-                    if let branch = project.branch {
-                        TagChip(text: branch, tint: Color.secondary, compact: true)
-                    }
                 }
 
                 HStack(spacing: FizzSpacing.row) {
@@ -79,8 +77,21 @@ struct ProjectInfoTabView: View {
     }
 
     private var stackAndSizePanel: some View {
-        Panel(title: FizzL10n.text("技术栈与空间", "Technology and storage"), symbol: "square.stack.3d.up") {
+        Panel(title: FizzL10n.text("储存与技术栈", "Storage and stack"), symbol: "internaldrive", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                let ready = project.sizeLoadState == .ready
+                HStack(alignment: .top, spacing: FizzSpacing.grid) {
+                    ProjectBentoMetric(title: FizzL10n.text("占用空间", "Disk usage"), value: ready ? Format.bytes(project.size.totalBytes) : "—")
+                    ProjectBentoMetric(title: FizzL10n.text("可清理", "Reclaimable"), value: ready ? Format.bytes(project.cleanup.reusableBytes) : "—")
+                }
+                if !ready {
+                    ProgressView(FizzL10n.text("正在统计空间…", "Calculating storage…")).controlSize(.small)
+                } else if project.size.totalBytes > 0 {
+                    ProgressView(value: min(1, Double(project.cleanup.reusableBytes) / Double(project.size.totalBytes)))
+                        .tint(.secondary).controlSize(.small)
+                        .accessibilityLabel(FizzL10n.text("可清理空间占比", "Reclaimable share of disk usage"))
+                }
+
                 let stackItems = project.stacks.flatMap(\.displayItems)
                 if stackItems.isEmpty {
                     Text(FizzL10n.text("暂未识别到主要技术栈标签", "No technology stack identified yet"))
@@ -94,22 +105,10 @@ struct ProjectInfoTabView: View {
                     }
                 }
 
-                Divider()
-                    .opacity(0.25)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(FizzL10n.text("占用空间", "Disk usage"))
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-                    Text(project.sizeLoadState == .ready ? Format.bytes(project.size.totalBytes) : FizzL10n.text("统计中…", "Calculating…"))
-                        .font(FizzTypography.mono(.semibold))
-                }
             }
         } accessory: {
-            FizzActionButton(
-                title: project.cleanup.reusableBytes > 0
-                    ? FizzL10n.text("清理空间（可省 \(Format.bytes(project.cleanup.reusableBytes))）", "Free up \(Format.bytes(project.cleanup.reusableBytes))…")
-                    : FizzL10n.text("清理空间…", "Free up space…"),
+            FizzIconButton(
+                title: FizzL10n.text("清理空间…", "Free up space…"),
                 symbol: "trash.slash",
                 height: .compact,
                 action: onShowCleanup
@@ -160,6 +159,8 @@ struct ProjectInfoTabView: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .fizzQuietFocus()
+                            .accessibilityAddTraits(inspector?.isSameSelection(as: .document(doc)) == true ? .isSelected : [])
                             .accessibilityHint(FizzCopy.openInspectorHint)
 
                             FizzIconButton(title: FizzL10n.text("复制 \(doc.file) 路径", "Copy path to \(doc.file)"), symbol: "doc.on.doc", height: .compact) {
@@ -172,7 +173,10 @@ struct ProjectInfoTabView: View {
                             }
                             .help(FizzL10n.text("用默认应用打开", "Open in default app"))
                         }
+                        .padding(.horizontal, FizzSpacing.row)
                         .padding(.vertical, 8)
+                        .background(inspector?.isSameSelection(as: .document(doc)) == true ? FizzTheme.selectedFill : .clear,
+                                    in: RoundedRectangle(cornerRadius: FizzRadius.control))
 
                         if doc.id != docs.last?.id {
                             Divider()

@@ -105,6 +105,77 @@ final class DoctorServiceTests: XCTestCase {
         XCTAssertTrue(idleKinds.contains(.notAGitRepo))
     }
 
+    func testDoctorGroupsFindingsByCoreCheckAndKeepsIdleSecurityVisible() throws {
+        let first = makeProject(path: "/tmp/first-qa-project")
+        let second = makeProject(path: "/tmp/second-qa-project")
+        let focus = FocusPartition(focused: [.init(project: first, reason: .manual)], overflowActiveCount: 0, idle: [second])
+        func report(_ project: RepoProject, _ kinds: [DoctorIssueKind]) -> DoctorProjectReport {
+            DoctorProjectReport(projectPath: project.path, checkedAt: .now, issues: kinds.map { kind in
+                DoctorIssue(projectPath: project.path, kind: kind, severity: .warning, title: kind.rawValue, detail: "", fixAction: nil)
+            })
+        }
+        let groups = DoctorCheckGroup.build(focus, reports: [
+            first.path: report(first, [.missingDependencies, .runtimeVersionMismatch, .cloudBehind]),
+            second.path: report(second, [.trackedSecrets, .notAGitRepo]),
+        ])
+        let runtime = try XCTUnwrap(groups[.runtime])
+        XCTAssertEqual(runtime.map(\.id), [first.path])
+        XCTAssertEqual(runtime.first?.issues.map(\.kind), [.missingDependencies, .runtimeVersionMismatch])
+        XCTAssertEqual(groups[.version]?.map(\.id), [first.path])
+        XCTAssertEqual(groups[.configuration]?.first?.id, second.path)
+        XCTAssertEqual(groups[.configuration]?.first?.idle, true)
+        XCTAssertNil(groups[.ports])
+    }
+
+    func testCategoryCleanupOnlyMovesChosenCategoryInChosenProject() async throws {
+        let root = try makeTempDirectory(name: "category-cleanup")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectA = root.appendingPathComponent("project-a"), projectB = root.appendingPathComponent("project-b")
+        for directory in [projectA, projectB] {
+            for name in ["node_modules", ".next", "dist"] {
+                try FileManager.default.createDirectory(at: directory.appendingPathComponent(name), withIntermediateDirectories: true)
+            }
+        }
+        var first = makeProject(path: projectA.path), second = makeProject(path: projectB.path)
+        first.cleanup = await CleanupScanner.scan(projectA, precomputedDirectoryBytes: ["node_modules": 1_200, ".next": 80, "dist": 120])
+        second.cleanup = await CleanupScanner.scan(projectB, precomputedDirectoryBytes: ["node_modules": 600, ".next": 40, "dist": 60])
+        let groups = DoctorCleanupGroup.build([second, first])
+        XCTAssertEqual(groups.map(\.id), [.dependencies, .builds])
+        XCTAssertEqual(groups.map(\.bytes), [1_800, 300])
+        let dependency = try XCTUnwrap(groups.first?.projects.first)
+        XCTAssertEqual(dependency.id, projectA.path)
+        XCTAssertEqual(dependency.items.map(\.label), ["node_modules"])
+        let target = root.appendingPathComponent("moved-for-test")
+        let result = DoctorService.trashCleanupItems(dependency.items, in: projectA) { source in
+            try FileManager.default.moveItem(at: source, to: target)
+        }
+        XCTAssertNil(result.error)
+        XCTAssertEqual(result.trashedCount, 1)
+        XCTAssertTrue(FileTools.exists(target))
+        XCTAssertFalse(FileTools.exists(projectA.appendingPathComponent("node_modules")))
+        XCTAssertTrue(FileTools.exists(projectA.appendingPathComponent(".next")))
+        XCTAssertTrue(FileTools.exists(projectA.appendingPathComponent("dist")))
+        XCTAssertTrue(FileTools.exists(projectB.appendingPathComponent("node_modules")))
+    }
+
+    func testMachineCPUUsesSampleDeltaAndHandlesCounterWrap() throws {
+        let start = MachineLoad.CPU(user: .max - 2, system: 60, idle: 50, nice: 30)
+        let next = MachineLoad.CPU(user: 1, system: 62, idle: 68, nice: 30)
+        XCTAssertNil(start.fraction(since: start))
+        XCTAssertEqual(try XCTUnwrap(next.fraction(since: start)), 0.25, accuracy: 0.0001)
+    }
+
+    func testGPUUsesDriverPercentAndKeepsMissingDistinctFromIdle() {
+        let device = "Device Utilization %"
+        let activity = "GPU Activity(%)"
+        XCTAssertEqual(MachineLoad.gpuFraction(in: [device: 0, activity: 74]), 0)
+        XCTAssertEqual(MachineLoad.gpuFraction(in: [device: true, activity: 32.5]), 0.325)
+        XCTAssertNil(MachineLoad.gpuFraction(in: [:]))
+        for invalid in [-1.0, 101, Double.infinity, Double.nan] {
+            XCTAssertNil(MachineLoad.gpuFraction(in: [device: invalid]))
+        }
+    }
+
     func testInspectProjectDetectsTrackedSecretsOnlyInCommittedFiles() async throws {
         let dir = try makeTempDirectory(name: "secrets")
         defer { try? FileManager.default.removeItem(at: dir) }

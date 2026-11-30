@@ -16,50 +16,23 @@ struct ProjectDetailView: View {
     @State private var gitRefreshToken = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            ProjectHero(
-                project: project,
-                onShowHandoff: { showingHandoffSheet = true }
-            )
-            Group {
-                switch tab {
-                case .progress:
-                    ProgressTabView(project: project, inspector: $inspector)
-                case .run:
-                    RunTabView(project: project, inspector: $inspector)
-                case .version:
-                    GitTabView(
-                        project: project,
-                        detail: detail,
-                        loading: loadingDetail,
-                        inspector: $inspector,
-                        refreshToken: gitRefreshToken
-                    ) {
-                        await store.refreshGit(for: project.path)
-                        await reloadDetail()
-                    }
-                    .id(project.path)
-                case .info:
-                    ProjectInfoTabView(
-                        project: project,
-                        docs: detail.docs,
-                        noteDraft: $noteDraft,
-                        saveNote: {
-                            store.setNote(noteDraft, for: project)
-                            ToastCenter.shared.show(FizzL10n.text("备注已保存", "Saved note"), symbol: "checkmark.circle.fill", tint: FizzTheme.statusSuccess)
-                        },
-                        onShowCleanup: {
-                            showingCleanupSheet = true
-                        },
-                        inspector: $inspector
-                    )
-                }
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ProjectHero(project: project, onShowHandoff: { showingHandoffSheet = true })
+                tabContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) { FizzScrollTopHairline(visible: scrolledPastTop) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .top) {
-                FizzScrollTopHairline(
-                    visible: scrolledPastTop
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+
+            if let inspector {
+                ProjectInspectorPanel(
+                    project: project, detail: detail, selection: inspector,
+                    onClose: { self.inspector = nil }, onGitChanged: refreshAfterInspectorGitChange
                 )
+                .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
+                .padding([.vertical, .trailing], FizzSpacing.page)
             }
         }
         .task(id: project.path) {
@@ -111,27 +84,10 @@ struct ProjectDetailView: View {
             .frame(minWidth: 680, minHeight: 460)
         }
         .focusedSceneValue(\.fizzProjectTab, $tab)
-        .inspector(isPresented: inspectorIsPresented) {
-            if let inspector {
-                ProjectInspectorPanel(
-                    project: project,
-                    detail: detail,
-                    selection: inspector,
-                    onClose: { self.inspector = nil },
-                    onGitChanged: refreshAfterInspectorGitChange
-                )
-                .inspectorColumnWidth(
-                    min: ProjectInspectorLayoutPolicy.minColumnWidth,
-                    ideal: ProjectInspectorLayoutPolicy.idealColumnWidth,
-                    max: ProjectInspectorLayoutPolicy.maxColumnWidth
-                )
-            }
-        }
-        // Keep the native inspector below the toolbar, including when it is closed.
         .padding(.top, FizzSpacing.row)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                FizzSegmentedCapsule(items: ProjectTab.allCases, selection: $tab, height: .compact) { item, _ in
+                FizzSegmentedCapsule(items: ProjectTab.allCases, selection: $tab, height: .compact, keyboardNavigation: true) { item, _ in
                     Text(item.title(for: copyMode)).font(FizzTypography.caption)
                 }
                 .accessibilityElement(children: .contain)
@@ -142,15 +98,24 @@ struct ProjectDetailView: View {
         }
     }
 
-    private var inspectorIsPresented: Binding<Bool> {
-        Binding(
-            get: { inspector != nil },
-            set: { presented in
-                if !presented {
-                    inspector = nil
-                }
+    @ViewBuilder private var tabContent: some View {
+        switch tab {
+        case .progress:
+            ProgressTabView(project: project, inspector: $inspector)
+        case .run:
+            RunTabView(project: project, inspector: $inspector)
+        case .version:
+            GitTabView(project: project, detail: detail, loading: loadingDetail, inspector: $inspector, refreshToken: gitRefreshToken) {
+                await store.refreshGit(for: project.path)
+                await reloadDetail()
             }
-        )
+            .id(project.path)
+        case .info:
+            ProjectInfoTabView(project: project, docs: detail.docs, noteDraft: $noteDraft, saveNote: {
+                store.setNote(noteDraft, for: project)
+                ToastCenter.shared.show(FizzL10n.text("备注已保存", "Saved note"), symbol: "checkmark.circle.fill", tint: FizzTheme.statusSuccess)
+            }, onShowCleanup: { showingCleanupSheet = true }, inspector: $inspector)
+        }
     }
 
     private func applyRequestedCleanupSheet() {
@@ -191,48 +156,37 @@ extension FocusedValues {
 private struct ProjectHero: View {
     let project: RepoProject
     let onShowHandoff: () -> Void
+    @State private var wide = true
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: FizzSpacing.grid) {
-                ProjectBadgeIcon(project: project, size: 42, framed: true)
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .center, spacing: FizzSpacing.grid))
+                          : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.row))
+        layout {
+            HStack(spacing: FizzSpacing.grid) {
+                ProjectBadgeIcon(project: project, size: 36, framed: true)
                 heroIdentity
-                ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .layoutPriority(1)
             }
-            .frame(minWidth: ProjectDetailLayoutPolicy.wideHeroMinimumWidth)
-
-            VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                HStack(alignment: .top, spacing: FizzSpacing.grid) {
-                    ProjectBadgeIcon(project: project, size: 42, framed: true)
-                    heroIdentity
-                }
-                ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 54)
-            }
+            ProjectHeroActions(project: project, onShowHandoff: onShowHandoff)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
         }
-        .padding(FizzSpacing.panel)
-        .fizzCard(radius: FizzRadius.panel)
-        .overlay(alignment: .topLeading) {
-            ProjectRasterStrip(project: project, ticks: 5)
-                .frame(width: 20, height: 7)
-                .padding(.leading, FizzSpacing.panel)
-                .padding(.top, 4)
-        }
-        .padding(.horizontal, FizzSpacing.page)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding([.top, .horizontal], FizzSpacing.page)
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.size.width - 2 * FizzSpacing.page >= ProjectDetailLayoutPolicy.wideHeroMinimumWidth
+        } action: { wide = $0 }
     }
 
     private var heroIdentity: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 7) {
                 Text(project.displayName)
                     .font(FizzTypography.pageTitle)
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .help(project.displayName)
+                    .accessibilityAddTraits(.isHeader)
 
                 if project.port == .running {
                     RunningPulseDot()
@@ -241,34 +195,25 @@ private struct ProjectHero: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Text(verbatim: PathTools.displayPath(project.path))
-                .font(FizzTypography.mono)
+                .font(FizzTypography.monoSmall)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(project.path)
 
-            FlowLayout(spacing: 6) {
-                TagChip(text: project.groupTitle)
-                    .frame(maxWidth: 200)
-                    .help(project.groupTitle)
+            HStack(spacing: 8) {
+                Text(project.groupTitle)
                 if let branch = project.branch {
-                    TagChip(text: branch, tint: Color.secondary)
-                        .frame(maxWidth: 200)
+                    FizzIcon(.xs, symbol: "arrow.triangle.branch").accessibilityHidden(true)
+                    Text(verbatim: branch).font(FizzTypography.monoSmall).truncationMode(.middle)
                         .help(branch)
                 }
                 if project.dirtyCount > 0 {
-                    TagChip(text: FizzL10n.text("\(project.dirtyCount) 个改动", "\(project.dirtyCount) \(project.dirtyCount == 1 ? "change" : "changes")"), tint: FizzTheme.statusWarning)
-                }
-                if let tool = project.sessions.lastTool {
-                    TagChip(
-                        text: DetectedTool(rawValue: tool)?.title ?? tool.capitalized,
-                        tint: Color.secondary
-                    )
-                }
-                if let test = project.test {
-                    TagChip(text: test.label)
+                    Text(FizzL10n.text("\(project.dirtyCount) 个改动", SessionSummaryText.englishCount(project.dirtyCount, "change")))
+                        .fixedSize()
                 }
             }
+            .font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -13,7 +13,7 @@ let package = Package(
         .executableTarget(
             name: "FizzDeck",
             path: "Sources/FizzDeck",
-            resources: [.copy("../../Resources/Fonts"), .copy("../../Resources/Icons/Models")],
+            resources: [.copy("../../Resources/Icons/Models"), .copy("../../Resources/Icons/Tools")],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
             ]

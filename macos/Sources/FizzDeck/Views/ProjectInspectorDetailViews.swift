@@ -160,7 +160,7 @@ struct ProjectFileInspector: View {
                         .font(FizzTypography.body)
                         .foregroundStyle(.secondary)
                 } else {
-                    ScrollView([.vertical, .horizontal]) {
+                    ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(diff.sections) { section in
                                 Text(section.title)

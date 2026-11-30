@@ -4,11 +4,12 @@ struct FizzRasterMeter: View {
     let fraction: Double
     let ticks: Int
     let tint: Color
+    var trackTint = FizzTheme.hairline
 
     var body: some View {
         Canvas { context, size in
             let paths = Self.paths(fraction: fraction, ticks: ticks, in: size)
-            context.fill(paths.unlit, with: .color(FizzTheme.hairline))
+            context.fill(paths.unlit, with: .color(trackTint))
             context.fill(paths.lit, with: .color(tint))
         }
         .allowsHitTesting(false)
@@ -70,6 +71,10 @@ struct AIWorkingEqualizer: View {
 struct FizzRasterHeatCell: Shape {
     let level: Int
 
+    static func neutralInk(level: Int) -> Color {
+        level == 0 ? Color.primary.opacity(0.15) : Color.primary.opacity(0.40 + Double(level) * 0.14)
+    }
+
     static func level(count: Int, peak: Int) -> Int {
         guard count > 0, peak > 0 else { return 0 }
         return Int((4 * Double(min(count, peak)) / Double(peak)).rounded(.up))
@@ -80,8 +85,8 @@ struct FizzRasterHeatCell: Shape {
         guard rect.width.isFinite, rect.width > 0, rect.height.isFinite, rect.height > 0 else { return path }
         let count = Int(min(3, max(1, (rect.width / 3).rounded(.down))))
         let pitch = rect.width / CGFloat(count)
-        let width = min(1.5, pitch)
-        let height = rect.height * (CGFloat(1 + min(4, max(0, level))) / 5)
+        let width = min(3.0, pitch * 0.78)
+        let height = rect.height * (0.4 + 0.15 * CGFloat(min(4, max(0, level))))
         for index in 0..<count {
             let x = rect.minX + (CGFloat(index) + 0.5) * pitch - width / 2
             path.addRect(CGRect(x: x, y: rect.maxY - height, width: width, height: height))

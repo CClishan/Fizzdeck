@@ -134,35 +134,29 @@ struct ProgressTabView: View {
                 requestedSharePath = project.path
             }
             .disabled(requestedSharePath != nil)
-            Picker(FizzL10n.text("视图模式", "View mode"), selection: $viewMode) {
-                ForEach(ViewMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
+            FizzSegmentedCapsule(items: ViewMode.allCases, selection: $viewMode, height: .compact, keyboardNavigation: true) { mode, _ in
+                Text(mode.title).font(FizzTypography.caption)
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .frame(width: 190, height: FizzControlHeight.standard.rawValue)
-            .focusable(interactions: .edit)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(FizzL10n.text("视图模式", "View mode"))
         }
         .padding(.horizontal, FizzSpacing.page)
-        .padding(.top, FizzSpacing.page)
+        .padding(.top, FizzSpacing.row)
     }
 
     private var timelineScrollView: some View {
         ScrollViewReader { scrollProxy in
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                    whereWeLeftOffCard
-                    ProjectActivityPanel(project: project)
-                        .id(project.path)
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                    ProjectBentoGrid {
+                        whereWeLeftOffCard
+                        ProjectActivityPanel(project: project).id(project.path)
+                    }
                     TimelineView(.everyMinute) { clock in
-                        VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                            timelineSection(now: clock.date)
-                        }
+                        timelineSection(now: clock.date)
                     }
                 }
-                .padding([.horizontal, .bottom], FizzSpacing.page)
-                .padding(.top, FizzSpacing.section)
+                .projectBentoInsets()
             }
             .fizzTracksScrollPastTop()
             .onAppear {
@@ -180,16 +174,12 @@ struct ProgressTabView: View {
             copyMode: copyMode
         )
 
-        return Panel(title: FizzL10n.text("做到哪了", "Where you left off"), symbol: "sparkles.rectangle.stack") {
+        return Panel(title: FizzL10n.text("做到哪了", "Where you left off"), symbol: "sparkles.rectangle.stack", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                TagChip(
-                    text: projectSummary.isAIGenerated ? FizzL10n.text("✦ AI 总结", "✦ AI summary") : FizzL10n.text("自动整理", "Automatic summary"),
-                    tint: projectSummary.isAIGenerated ? Color.secondary : .secondary,
-                    compact: true
-                )
-
                 if projectSummary.isAIGenerated {
                     VStack(alignment: .leading, spacing: 4) {
+                        Text(FizzL10n.text("AI 总结", "AI summary"))
+                            .font(FizzTypography.caption).foregroundStyle(.secondary)
                         Text(projectSummary.headline)
                             .font(FizzTypography.cardTitle)
                             .foregroundStyle(.primary)
@@ -232,11 +222,6 @@ struct ProgressTabView: View {
                                     .font(FizzTypography.body(.medium))
                                     .lineLimit(1)
                                 Spacer(minLength: 8)
-                                if !session.touchedFiles.isEmpty {
-                                    Text(FizzL10n.text("改了 \(session.touchedFiles.count) 个文件", "Changed \(session.touchedFiles.count) \(session.touchedFiles.count == 1 ? "file" : "files")"))
-                                        .font(FizzTypography.micro)
-                                        .foregroundStyle(.secondary)
-                                }
                                 Text(Format.relative(session.modified))
                                     .font(FizzTypography.micro)
                                     .foregroundStyle(.tertiary)
@@ -287,14 +272,14 @@ struct ProgressTabView: View {
                     .disabled(isRefreshingAISummary)
                     .accessibilityValue(isRefreshingAISummary ? FizzL10n.text("重新生成中", "Regenerating") : "")
                 } else if !aiSummaryEnabled {
-                    FizzActionButton(title: FizzL10n.text("开启 AI 总结", "Enable AI summaries"), height: .compact) {
+                    FizzIconButton(title: FizzL10n.text("开启 AI 总结", "Enable AI summaries"), symbol: "sparkles", height: .compact) {
                         openSettings()
                     }
                 }
 
                 if !conversations.isEmpty, project.dirtyCount > 0 {
                     FizzActionButton(
-                        title: isCreatingMark ? FizzL10n.text("记录中…", "Recording…") : FizzL10n.text("记一下当前状态", "Mark this point"),
+                        title: isCreatingMark ? FizzL10n.text("记录中…", "Recording…") : FizzL10n.text("标记当前状态", "Mark this point"),
                         symbol: "bookmark",
                         height: .compact
                     ) {
@@ -311,26 +296,27 @@ struct ProgressTabView: View {
         let projectMarks = store.marks(for: project.path)
         let marksBySession = associatedMarksBySession(in: projectMarks)
         let attachedIDs = Set(marksBySession.values.map(\.id))
-        ForEach(projectMarks.filter { !attachedIDs.contains($0.id) }) { mark in
-            markNodeRow(mark, now: now, standalone: true)
-        }
-        if !dayGroups.isEmpty {
-            VStack(alignment: .leading, spacing: FizzSpacing.panel) {
-                ForEach(dayGroups) { group in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(group.title)
-                            .font(FizzTypography.cardTitle)
-                            .foregroundStyle(.secondary)
-
-                        VStack(spacing: 8) {
+        let groups = dayGroups
+        if !groups.isEmpty || !projectMarks.isEmpty {
+            Panel(title: ViewMode.timeline.title, symbol: "clock.arrow.circlepath") {
+                LazyVStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                    ForEach(projectMarks.filter { !attachedIDs.contains($0.id) }) { mark in
+                        markNodeRow(mark, now: now, standalone: true)
+                    }
+                    ForEach(groups) { group in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(group.title)
+                                .font(FizzTypography.caption(.semibold)).foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.leading, FizzSpacing.row)
                             ForEach(group.sessions, id: \.stableID) { session in
-                                let mark = marksBySession[session.stableID]
-                                VStack(alignment: .leading, spacing: 5) {
-                                    if let mark {
-                                        markNodeRow(mark, now: now)
-                                    }
-                                    sessionTimelineCard(session)
-                                        .id(session.id)
+                                if let mark = marksBySession[session.stableID] {
+                                    markNodeRow(mark, now: now)
+                                }
+                                sessionTimelineRow(session).id(session.id)
+                                if session.stableID != group.sessions.last?.stableID {
+                                    FizzSectionDivider()
+                                        .padding(.horizontal, FizzSpacing.row)
                                 }
                             }
                         }
@@ -404,141 +390,63 @@ struct ProgressTabView: View {
             selected ? FizzTheme.selectedFill : Color.clear,
             in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
         )
+        .fizzQuietFocus()
         .accessibilityLabel(FizzL10n.text("查看标记：\(mark.projectCheckpointTitle)", "Inspect checkpoint: \(mark.projectCheckpointTitle)"))
         .accessibilityHint(FizzCopy.openInspectorHint)
     }
 
-    private func sessionTimelineCard(_ session: SessionRecord) -> some View {
-        let toolTitle = HomeDashboardModel.toolTitle(session.tool)
-        let aiSummary = summaryEngine.cachedOrRuleBasedSessionSummary(
-            for: session,
-            projectName: project.displayName,
-            copyMode: copyMode
-        )
-        let isLive = store.activeAISessionIDs.contains(session.stableID)
-        let isHighlighted = highlightedSessionID == session.id
+    private func sessionTimelineRow(_ session: SessionRecord) -> some View {
+        let tool = HomeDashboardModel.toolTitle(session.tool)
+        let title = session.primaryIntent ?? FizzL10n.text("\(tool) 会话", "\(tool) session")
+        let summary = summaryEngine.cachedOrRuleBasedSessionSummary(for: session, projectName: project.displayName, copyMode: copyMode)
+        let live = store.activeAISessionIDs.contains(session.stableID)
+        let highlighted = highlightedSessionID == session.id
         let selected = inspector?.isSameSelection(as: .session(session)) == true
-        let visibleFiles = Array(session.touchedFiles.prefix(3))
-        let overflowCount = max(0, session.touchedFiles.count - 3)
+        let status = live ? FizzL10n.text("进行中", "In progress") : session.endedWithError ? FizzL10n.text("报错结束", "Ended with an error") : nil
+        let duration = session.durationMinutes.flatMap { $0 > 0 ? FizzL10n.text("\($0) 分钟", "\($0) min") : nil }
+        let cost = Format.cost(session.costUSD, estimated: session.costIsEstimate ?? false)
+        let fileCount = session.touchedFiles.isEmpty ? nil : FizzL10n.text("\(session.touchedFiles.count) 个文件", SessionSummaryText.englishCount(session.touchedFiles.count, "file"))
+        let metadata = ([tool, duration, cost, fileCount, status] as [String?]).compactMap { $0 }.joined(separator: " · ")
 
         return Button {
             inspector = .session(session)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    TagChip(
-                        text: toolTitle,
-                        tint: .secondary,
-                        compact: true
-                    )
-
-                    if let mins = session.durationMinutes, mins > 0 {
-                        Text(FizzL10n.text("\(mins) 分钟", "\(mins) min"))
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let cost = Format.cost(session.costUSD, estimated: session.costIsEstimate ?? false) {
-                        Text(cost)
-                            .font(FizzTypography.mono)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Text(Format.relative(session.modified))
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.tertiary)
-
-                    Spacer(minLength: 0)
-
-                    if isLive {
-                        HStack(spacing: 4) {
-                            RunningPulseDot()
-                            Text(FizzL10n.text("进行中", "In progress"))
-                                .font(FizzTypography.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else if session.endedWithError {
-                        TagChip(text: FizzL10n.text("⚠ 报错结束", "⚠ Ended with an error"), tint: FizzTheme.statusWarning, compact: true)
-                    } else {
-                        Text(FizzL10n.text("✓ 正常结束", "✓ Finished"))
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
+            HStack(alignment: .top, spacing: FizzSpacing.row) {
+                Group {
+                    if live { RunningPulseDot() }
+                    else {
+                        FizzIcon(.sm, symbol: session.endedWithError ? "exclamationmark.circle" : "bubble.left")
+                            .foregroundStyle(session.endedWithError ? FizzTheme.statusWarning : .secondary)
                     }
                 }
+                .frame(width: 16, height: 17).accessibilityHidden(true)
 
-                Text(FizzL10n.text("「\(session.primaryIntent ?? "\(toolTitle) 会话")」", "“\(session.primaryIntent ?? "\(toolTitle) session")”"))
-                    .font(FizzTypography.body(.medium))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                if aiSummary.isAIGenerated {
-                    Text("✦ \(aiSummary.headline)")
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if !visibleFiles.isEmpty {
-                    FlowLayout(spacing: 5) {
-                        ForEach(visibleFiles, id: \.self) { file in
-                            Text(URL(fileURLWithPath: file).lastPathComponent)
-                                .font(FizzTypography.monoSmall)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(FizzTheme.recessedFill, in: Capsule())
-                                .frame(maxWidth: 200)
-                                .help(file)
-                        }
-                        if overflowCount > 0 {
-                            Text("+\(overflowCount)")
-                                .font(FizzTypography.monoSmall(.medium))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(FizzTheme.recessedFill, in: Capsule())
-                        }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: title).font(FizzTypography.body(.medium)).lineLimit(2)
+                    Text(verbatim: metadata).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
+                    if summary.isAIGenerated, summary.headline != title {
+                        Text(verbatim: summary.headline).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    if session.endedWithError, let error = session.lastError, !error.isEmpty {
+                        Text(verbatim: error).font(FizzTypography.monoSmall).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-
-                if session.endedWithError, let err = session.lastError, !err.isEmpty {
-                    Text(err)
-                        .font(FizzTypography.mono)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
-                }
-
-                HStack(spacing: 6) {
-                    Text(FizzL10n.text("查看会话", "Inspect session"))
-                        .font(FizzTypography.caption(.medium))
-                        .foregroundStyle(.secondary)
-                    FizzIcon(.xs, symbol: "chevron.right")
-                        .foregroundStyle(.tertiary)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Format.relative(session.modified)).font(FizzTypography.caption).foregroundStyle(.secondary).fixedSize()
+                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    .padding(.top, 3)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(FizzSpacing.panel)
+            .padding(.horizontal, FizzSpacing.row).padding(.vertical, FizzSpacing.row)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .fizzCard(radius: FizzRadius.card,
-                  fill: selected ? FizzTheme.selectedFill : isHighlighted ? FizzTheme.recessedFill : FizzTheme.cardFill)
-        .fizzQuietFocus(radius: FizzRadius.card)
-        .accessibilityLabel(FizzL10n.text(
-            "\(toolTitle) 会话：\(session.primaryIntent ?? "无标题")",
-            "\(toolTitle) session: \(session.primaryIntent ?? "Untitled")"
-        ))
+        .background(selected || highlighted ? FizzTheme.selectedFill : .clear, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+        .fizzQuietFocus()
+        .accessibilityLabel(FizzL10n.text("\(tool) 会话：\(title)", "\(tool) session: \(title)"))
+        .accessibilityValue([metadata, Format.relative(session.modified)].joined(separator: " · "))
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(FizzCopy.openInspectorHint)
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: isHighlighted || selected)
+        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: highlighted || selected)
     }
 
     private func applyRequestedSession(proxy: ScrollViewProxy) {

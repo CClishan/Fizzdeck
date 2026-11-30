@@ -51,16 +51,10 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
 }
 
 enum ProjectInspectorLayoutPolicy {
-    static let minColumnWidth: CGFloat = 300
     static let idealColumnWidth: CGFloat = 336
-    static let maxColumnWidth: CGFloat = 380
 
-    static func mainContentWidth(
-        windowWidth: CGFloat,
-        sidebarWidth: CGFloat,
-        columnWidth: CGFloat = idealColumnWidth
-    ) -> CGFloat {
-        max(0, windowWidth - sidebarWidth - columnWidth)
+    static func mainContentWidth(windowWidth: CGFloat, sidebarWidth: CGFloat) -> CGFloat {
+        max(0, windowWidth - sidebarWidth - idealColumnWidth)
     }
 }
 

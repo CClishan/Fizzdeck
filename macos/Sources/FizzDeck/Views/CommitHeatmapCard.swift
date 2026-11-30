@@ -7,8 +7,8 @@ enum CommitHeatmapLayout {
         range: HeatmapRange
     ) -> (dotSize: CGFloat, spacing: CGFloat) {
         let cols = max(1, columnCount)
-        let preferredSize: CGFloat = range == .weeks26 ? 8.5 : 5.2
-        let preferredSpacing: CGFloat = range == .weeks26 ? 4.0 : 2.2
+        let preferredSize: CGFloat = range == .weeks26 ? 12 : 8.5
+        let preferredSpacing: CGFloat = range == .weeks26 ? 3.5 : 2.4
         guard availableWidth > 20 else {
             return (preferredSize, preferredSpacing)
         }
@@ -266,12 +266,11 @@ private struct CommitHeatmapContent: View {
     }
 
     private func dotColor(level: Int) -> Color {
-        if onExpand != nil && level > 0 { return Color.primary.opacity(Double(level) * 0.2) }
+        if onExpand != nil || level == 0 { return FizzRasterHeatCell.neutralInk(level: level) }
         return switch level {
-        case 0: FizzTheme.selectedFill
-        case 1: FizzTheme.accent.opacity(0.30)
-        case 2: FizzTheme.accent.opacity(0.50)
-        case 3: FizzTheme.accent.opacity(0.73)
+        case 1: FizzTheme.accent.opacity(0.48)
+        case 2: FizzTheme.accent.opacity(0.65)
+        case 3: FizzTheme.accent.opacity(0.82)
         default: FizzTheme.accent
         }
     }
@@ -298,7 +297,7 @@ private struct CommitHeatmapContent: View {
                 ForEach(0...4, id: \.self) { level in
                     FizzRasterHeatCell(level: level)
                         .fill(dotColor(level: level))
-                        .frame(width: 6, height: 6)
+                        .frame(width: 9, height: 9)
                 }
             }
             .accessibilityHidden(true)

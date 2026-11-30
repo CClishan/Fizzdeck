@@ -43,35 +43,15 @@ struct SessionsTabView: View {
                 )
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: FizzSpacing.section) {
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 180, maximum: 280), spacing: FizzSpacing.grid)],
-                            spacing: FizzSpacing.grid
-                        ) {
-                            GlassStatCard(
-                                title: FizzL10n.text("会话总数", "Total sessions"),
-                                value: "\(project.sessions.sessionCount)",
-                                detail: project.sessions.detected
-                                    .map { DetectedTool(rawValue: $0)?.title ?? $0.capitalized }
-                                    .joined(separator: " · "),
-                                symbol: "bubble.left.and.bubble.right",
-                                tint: Color.secondary
-                            )
-                            GlassStatCard(
-                                title: FizzL10n.text("最近会话", "Latest session"),
-                                value: Format.relative(project.sessions.lastSessionAt),
-                                detail: project.sessions.lastTool?.capitalized,
-                                symbol: "clock",
-                                tint: Color.secondary
-                            )
-                            if project.sessions.totalTokens > 0 {
-                                GlassStatCard(
-                                    title: FizzL10n.text("Token 用量", "Token usage"),
-                                    value: Format.tokens(project.sessions.totalTokens),
-                                    detail: costDetail,
-                                    symbol: "chart.bar.doc.horizontal",
-                                    tint: FizzTheme.statusWarning
-                                )
+                    VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                        Panel(title: FizzL10n.text("会话概况", "Session overview"), symbol: "bubble.left.and.bubble.right") {
+                            HStack(alignment: .top, spacing: FizzSpacing.grid) {
+                                ProjectBentoMetric(title: FizzL10n.text("会话总数", "Total sessions"), value: String(project.sessions.sessionCount))
+                                ProjectBentoMetric(title: FizzL10n.text("最近会话", "Latest session"), value: Format.relative(project.sessions.lastSessionAt))
+                                if project.sessions.totalTokens > 0 {
+                                    ProjectBentoMetric(title: "Tokens", value: Format.tokens(project.sessions.totalTokens))
+                                        .help(costDetail)
+                                }
                             }
                         }
 
@@ -130,7 +110,7 @@ struct SessionsTabView: View {
                             toolPicker
                         }
                     }
-                    .padding(FizzSpacing.page)
+                    .projectBentoInsets()
                 }
                 .fizzTracksScrollPastTop()
                 .onChange(of: project.path) {

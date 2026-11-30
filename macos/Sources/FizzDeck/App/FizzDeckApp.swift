@@ -15,7 +15,7 @@ struct FizzDeckApp: App {
     var body: some Scene {
         WindowGroup("FizzDeck", id: "main") {
             ContentView()
-                .font(FizzTypography.body)
+                .fizzInterfaceStyle()
                 .environment(store)
                 .environment(actions)
                 .preferredColorScheme(appearance.colorScheme)
@@ -92,7 +92,7 @@ struct FizzDeckApp: App {
             AppSettingsView()
                 .environment(store)
                 .environment(\.locale, FizzL10n.locale)
-                .font(FizzTypography.body)
+                .fizzInterfaceStyle()
         }
         .defaultSize(width: 720, height: 500)
 
@@ -109,7 +109,6 @@ struct FizzDeckApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        FizzTypography.registerBundledFonts()
         AppearancePreferences.applyStoredAppearance()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)

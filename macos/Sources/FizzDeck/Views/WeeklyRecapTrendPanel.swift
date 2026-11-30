@@ -6,6 +6,7 @@ struct WeeklyRecapTrendPanel: View {
     @Binding var metric: WeeklyRecapMetric
     @Binding var hiddenProjects: Set<String>
     @Binding var selectedProject: String?
+    private let barRatio: CGFloat = 0.78
 
     var body: some View {
         let items = analysis.contributions(metric, excluding: hiddenProjects)
@@ -35,7 +36,7 @@ struct WeeklyRecapTrendPanel: View {
                     chart.frame(maxWidth: .infinity)
                 }
             }
-            .frame(height: 175)
+            .frame(height: 192)
         } accessory: {
             FizzSegmentedCapsule(items: WeeklyRecapMetric.chartMetrics, selection: $metric, height: .compact, keyboardNavigation: true) { item, _ in
                 Text(item.title).font(FizzTypography.caption)
@@ -109,7 +110,7 @@ struct WeeklyRecapTrendPanel: View {
                     ForEach(stacks.indices, id: \.self) { index in
                         ForEach(stacks[index]) { mark in
                             BarMark(x: .value(FizzL10n.text("日期", "Date"), categories[index]),
-                                    yStart: .value(metric.title, mark.lower), yEnd: .value(metric.title, mark.upper), width: .ratio(0.66))
+                                    yStart: .value(metric.title, mark.lower), yEnd: .value(metric.title, mark.upper), width: .ratio(barRatio))
                                 .foregroundStyle(color(mark.id))
                                 .accessibilityLabel("\(mark.name) · \(categories[index])")
                                 .accessibilityValue(metric.label(mark.upper - mark.lower))
@@ -138,7 +139,7 @@ struct WeeklyRecapTrendPanel: View {
                             guard area.contains(point), let date: String = proxy.value(atX: point.x - area.minX),
                                   let index = categories.firstIndex(of: date), let y: Double = proxy.value(atY: point.y - area.minY),
                                   let barWidth = proxy.positionRange(forX: date),
-                                  abs(point.x - area.minX - (barWidth.lowerBound + barWidth.upperBound) / 2) <= (barWidth.upperBound - barWidth.lowerBound) * 0.33,
+                                  abs(point.x - area.minX - (barWidth.lowerBound + barWidth.upperBound) / 2) <= (barWidth.upperBound - barWidth.lowerBound) * barRatio / 2,
                                   let mark = stacks[index].first(where: { y >= $0.lower && y <= $0.upper }) else { return }
                             select(mark.id)
                         }

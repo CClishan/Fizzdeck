@@ -61,14 +61,13 @@ struct GitTabView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let git = detail.git {
             ScrollView {
-                VStack(alignment: .leading, spacing: FizzSpacing.section) {
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     ProjectBentoGrid {
                         statusPanel(git)
-                        if copyMode == .plain && showInlineSaveVersion {
-                            inlineSaveVersionCard(git)
-                        }
                         commitPanel
                     }
+                    if copyMode == .plain && showInlineSaveVersion { inlineSaveVersionCard(git) }
+                    filesPanel(git)
                     GitWorktreePanel(
                         directory: directory,
                         gitRefresh: worktreeRefresh,
@@ -76,7 +75,6 @@ struct GitTabView: View {
                         isWriting: $worktreeWriteInProgress,
                         onGitChanged: refreshAfterWorktreeWrite
                     )
-                    filesPanel(git)
                     if copyMode == .pro {
                         branchesPanel(git)
                     } else {
@@ -89,7 +87,7 @@ struct GitTabView: View {
                     }
                     commitsPanel
                 }
-                .padding(FizzSpacing.page)
+                .projectBentoInsets()
             }
             .fizzTracksScrollPastTop()
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -125,7 +123,7 @@ struct GitTabView: View {
                 } accessory: {
                     EnableVersionProtectionButton(project: project, prominence: .primary)
                 }
-                .padding(FizzSpacing.page)
+                .projectBentoInsets()
             }
             .fizzTracksScrollPastTop()
         }
@@ -133,6 +131,8 @@ struct GitTabView: View {
 
     private func statusPanel(_ git: GitDetail) -> some View {
         let changeCount = changes.isEmpty ? git.changedCount : changes.count
+        let hasUpstream = git.branches.first { $0.name == project.branch }?.upstream?.isEmpty == false
+            || git.ahead > 0 || git.behind > 0
         let statusSentence = FizzCopy.projectStatusSummary(
             dirtyCount: changeCount,
             ahead: git.ahead,
@@ -143,33 +143,30 @@ struct GitTabView: View {
         return Panel(
             title: copyMode == .plain ? FizzL10n.text("当前版本状态", "Version status") : FizzL10n.text("状态", "Status"),
             symbol: "point.3.connected.trianglepath.dotted",
+            fillHeight: true,
             content: {
+                HStack(alignment: .top, spacing: FizzSpacing.row) {
+                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("改动文件", "Changed files") : FizzL10n.text("未提交", "Uncommitted"), value: String(changeCount))
+                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待上传", "To upload") : FizzL10n.text("领先", "Ahead"), value: hasUpstream ? String(git.ahead) : "—")
+                    ProjectBentoMetric(title: copyMode == .plain ? FizzL10n.text("待拉取", "To pull") : FizzL10n.text("落后", "Behind"), value: hasUpstream ? String(git.behind) : "—")
+                }
                 if copyMode == .plain {
                     Text(statusSentence)
-                        .font(FizzTypography.body(.medium))
-                        .foregroundStyle(hasDirtyChanges ? .primary : .secondary)
-                        .help(FizzL10n.text("分支：\(project.branch ?? "—") · ↑\(git.ahead) ↓\(git.behind)", "Branch: \(project.branch ?? "—") · ↑\(git.ahead) ↓\(git.behind)"))
+                        .font(FizzTypography.caption)
+                        .foregroundStyle(.secondary)
                 } else {
                     LazyVGrid(
                         columns: [GridItem(.adaptive(minimum: 240), spacing: FizzSpacing.section)],
                         alignment: .leading,
                         spacing: FizzSpacing.row
                     ) {
-                        KeyValueRow(key: FizzL10n.text("当前分支", "Current branch"), value: project.branch ?? "—", mono: true)
-                        KeyValueRow(
-                            key: FizzL10n.text("未提交", "Uncommitted"),
-                            value: FizzL10n.text("\(changeCount) 个改动", "\(changeCount) \(changeCount == 1 ? "change" : "changes")"),
-                            tint: hasDirtyChanges ? FizzTheme.statusWarning : .secondary
-                        )
-                        KeyValueRow(key: FizzL10n.text("领先 / 落后", "Ahead / behind"), value: "↑ \(git.ahead)  ↓ \(git.behind)", mono: true)
                         KeyValueRow(key: "Stash", value: "\(git.stashCount)")
                         KeyValueRow(key: FizzL10n.text("已暂存 / 未暂存", "Staged / unstaged"), value: "\(stagedCount) / \(unstagedCount)", mono: true)
                         KeyValueRow(key: FizzL10n.text("最近标签", "Latest tag"), value: git.lastTag ?? "—", mono: true)
                     }
                 }
                 if let remote = git.remote {
-                    Divider()
-                        .padding(.vertical, 6)
+                    FizzSectionDivider()
                     remoteRow(remote)
                 }
             },
@@ -248,7 +245,9 @@ struct GitTabView: View {
                 Text(verbatim: remote)
                     .font(FizzTypography.mono)
                     .textSelection(.enabled)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .help(remote)
             }
 
             Spacer(minLength: 8)
@@ -268,7 +267,7 @@ struct GitTabView: View {
         let commitCopy = FizzCopy.commitAction(copyMode)
         let commitPushCopy = FizzCopy.commitAndPushAction(copyMode)
 
-        return Panel(title: commitCopy.text, symbol: "arrow.up.circle") {
+        return Panel(title: commitCopy.text, symbol: "arrow.up.circle", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 TextField(copyMode == .plain ? FizzL10n.text("写一句这次改了什么", "Describe what changed in one line") : FizzL10n.text("一行提交信息", "Commit message (one line)"), text: $commitMessage)
                     .textFieldStyle(.plain)
@@ -300,20 +299,14 @@ struct GitTabView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-        } accessory: {
-            HStack(spacing: FizzSpacing.row) {
-                FizzActionButton(title: commitCopy.text, height: .compact) {
-                    performCommit(push: false)
+                HStack(spacing: FizzSpacing.row) {
+                    Spacer(minLength: 0)
+                    FizzActionButton(title: commitCopy.text, height: .compact) { performCommit(push: false) }
+                        .help(commitCopy.proHint ?? FizzL10n.text("提交已暂存改动", "Commit staged changes"))
+                    FizzActionButton(title: commitPushCopy.text, height: .compact, prominence: .primary) { performCommit(push: true) }
+                        .help(commitPushCopy.proHint ?? FizzL10n.text("提交已暂存改动并推送当前分支", "Commit staged changes and push the current branch"))
                 }
                 .disabled(!canCommit)
-                .help(commitCopy.proHint ?? FizzL10n.text("提交已暂存改动", "Commit staged changes"))
-
-                FizzActionButton(title: commitPushCopy.text, height: .compact, prominence: .primary) {
-                    performCommit(push: true)
-                }
-                .disabled(!canCommit)
-                .help(commitPushCopy.proHint ?? FizzL10n.text("提交已暂存改动并推送当前分支", "Commit staged changes and push the current branch"))
             }
         }
     }
@@ -452,14 +445,17 @@ struct GitTabView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 5)
+            .padding(.horizontal, 6)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 5)
-        .padding(.horizontal, 6)
+        .buttonStyle(.plain)
         .background(
             selected ? FizzTheme.selectedFill : Color.clear,
             in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
         )
+        .fizzQuietFocus()
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(FizzL10n.text(
             "查看 \(change.path) 的详细改动",
             "Inspect changes to \(change.path)"
@@ -505,6 +501,7 @@ struct GitTabView: View {
                         selected ? FizzTheme.selectedFill : Color.clear,
                         in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                     )
+                    .fizzQuietFocus()
                     .accessibilityHint(FizzCopy.openInspectorHint)
 
                     if branch.id != git.branches.prefix(30).last?.id {
