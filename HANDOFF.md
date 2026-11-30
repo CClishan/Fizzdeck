@@ -1,6 +1,80 @@
 # FizzDeck 交接文档
 
-更新：2026-11-29。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-11-30。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## v0.9.9 / Build 33 · 已公开并替换本机 · 2026-11-30
+
+- [GitHub Latest](https://github.com/CClishan/Fizzdeck/releases/latest) 于 14:19（上海时间）切换至 v0.9.9。Build 29–32 合并随本版发布。[双语发行说明](docs/releases/v0.9.9.md)涵盖首次发现、会话统计和右侧详情、模型图标、深色修复及工作台热力图。
+- [arm64 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.9/FizzDeck-0.9.9-arm64.dmg)共 8,450,876 字节，SHA-256 为 `41d5fb2e61e22cc9ed2e9e731d7662e0b4923cd5f45e4a3bc510979c64f50121`。只读挂载核对版本、macOS 26.0 起、120 个资源（含 12 枚模型图标和许可）及三个 App Intents。ad-hoc 签名，无 Team ID，未经 Apple 公证。[草稿校验](output/release-v0.9.9/publish/verified-draft.json) · [公开附件匿名重下载](output/release-v0.9.9/publish/public-verification.json)；两个附件都与草稿一致。
+- `/Applications/FizzDeck.app` 从 Build 32 换为上述同一份 DMG，Build 33 主窗口已打开。换装仅替换应用包；[安装记录](output/release-v0.9.9/publish/installed.json)及[Build 32 回退压缩包](output/release-v0.9.9/publish/FizzDeck-0.9.8-build32-rollback.zip)保存在本机。
+- 发布标签指向源码提交 [`2b7d77d`](https://github.com/CClishan/Fizzdeck/commit/2b7d77d4ee4482bc79f6de7f01677d0a6672be75)。[源码 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46363709446)和[标签打包 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46364286670)通过。本机中英文各 454/454，托管 453 通过、1 项桌面压测跳过。Landing 未修改或部署，其现有下载按钮指向 Latest。[验收索引](progress.md)
+
+## 深色字色与会话模型标识 · 2026-11-30
+
+- 同一源码在深色实窗和离屏导出得到不同字色：离屏玻璃没有提供正常的标签前景，部分控件回退为黑色。共用按钮、选中分段、侧栏和工作台入口显式使用随外观切换的前景色。以后核对玻璃效果时，区分实际窗体截图和离屏渲染。
+- 会话列表按日志里的模型 ID 显示 LobeHub 标识；路由和工具名不能决定品牌。未识别的模型用通用图标。渐变 SVG 在 AppKit 可成功解码却只画出部分路径，改用同一上游提交的透明 PNG。12 枚图标连同许可随 App 打包，不需要联网加载。
+- 单会话详情移除缓存读取，摘要标题只显示 `Tokens`；总量和整体缓存统计沿用原口径。验证用同时含总量与缓存读数的隔离数据，安装中的 `0.9.8 / Build 32` 不变。[验收索引](progress.md)
+
+## 原生细描边与卡片布局 · 2026-11-30
+
+- 自绘框体统一 0.5pt 描边，浅色 10% 黑、暗色 10% 白，去掉额外阴影。会话列表有连续外框，同一天的行靠留白区分，仅跨本地活动日画分隔线。悬停和选中用中性灰底；主侧栏和会话列表保留灰色键盘焦点。复盘四项指标共用外框，窄窗排成两行。
+- 详情标签固定 84pt，右列左对齐。长文件名从中间省略，完整路径留在辅助功能和悬停提示中。项目库封面外圆角、内距、内图圆角分别为 20、10、10pt。
+- 工作台把提交热力图从周历中拆出，正文宽 960pt 起同排。卡片和完整热力图共用 26 周／12 个月设置，日期跳到项目库的提交日筛选。首次发现用浅灰对勾、当前弧环、待办虚线环和 1pt 细轨。项目运行页的服务与试跑、版本页的状态与提交，在卡片区宽 760pt 起尝试并排；日志、改动列表和展开的操作表单保留整行。
+- [严格构建](output/native-chrome-20261130/strict-build.log)通过，[原生全量测试](output/native-chrome-20261130/swift-test.log) 451 通过、1 项既有交互压测跳过、0 失败。桌面锁屏，离屏画面缺少部分系统玻璃效果，勿将其视为前台截图。1000pt 浅色和 1320pt 深色均通过 300 条会话的切换和滚动检查。已安装的 `0.9.8 / Build 32` 未替换。[详情离屏图](output/native-chrome-20261130/1000-light-render/detail-files.png) · [验收索引](progress.md)。
+
+## Build 32 · 本机安装 · 2026-11-30
+
+- 已用下方实窗验收对应的源码构建 `0.9.8 / Build 32`，替换 `/Applications/FizzDeck.app`，并确认新进程从该路径启动、主窗口已打开。Build 32 仅供本机验收。[安装记录](output/local-install-20261130/build-32/installed.json) · [Build 31 回退压缩包](output/local-install-20261130/build-32/FizzDeck-0.9.8-build31-rollback.zip)。临时应用副本已移除。
+
+## 对话详情外框与精简列表 · 2026-11-30
+
+- 对话详情与主内容共用页面背景。右侧用一条连续的圆角线包住标题、关闭钮和可独立滚动的正文。详情框宽 312pt，右侧和底部留 24pt。项目子页仍用原生 Inspector。
+- 最近对话只显示标题、项目和最近活动时间。工具和异常状态用图标提示，搜索结果同一行附命中摘要。单条会话的模型、Tokens 和费用在详情里查看；用量统计仍有汇总和排行。
+- 首次展开时列表会收窄。系统焦点框可能保留旧宽度并伸进留白，因此用行内焦点线。强调色只用于当前有键盘焦点的行。
+- 300 条隔离会话验证通过：[1000pt 浅色](output/conversations-frame-20261130/1000-light-verified/inspector.png) · [1320pt 深色](output/conversations-frame-20261130/1320-dark-verified/inspector.png) · [背景与外框取样](output/conversations-frame-20261130/layout-pixels.json)。点行尾空白可切换会话，右侧可独立滚动，收起前后列表均停在 288pt。也核对了 Esc、搜索排除、统计页入口和跳转项目。临时构建已移除，安装的 Build 31 可执行文件哈希未变。
+- [严格构建](output/conversations-frame-20261130/native-qa-build.log)无诊断，[原生全量测试](output/conversations-frame-20261130/swift-test-complete.log) 452 通过、1 项既有交互压测跳过、0 失败。
+
+## 上一轮对话右侧详情与文案 · 2026-11-30
+
+- 点击最近对话的任一行，或统计页的一条高用量会话，打开和项目子页相同的原生右侧详情。左侧仍是原列表。点击另一行切换详情，可用关闭按钮或 Esc 收起。筛选或搜索排除当前会话后收起详情。通过详情里的「在项目中查看」进入对应项目的进度页。
+- 两处共用会话信息、用量、错误及改动文件。窄窗打开详情时，统计摘要自动换成两行。当时列表仍显示总 Tokens 和费用。
+- 文案检查覆盖原生中英文界面、网页版、README 和现行使用指南。统一「右侧详情」「接力卡」「AI 工作时长」；依赖、AI 总结和授权文案说明具体动作与数据。网页版的 `git fetch` 叫「获取远端更新」，滚动七天的指标叫「近 7 天提交」。官网及演示仅检查，原发布内容不变。
+- 300 条隔离会话测试通过。1000pt 浅色中文和 1320pt 深色英文窗口的详情列均为 336pt，关闭前后列表滚动位置均为 288pt。已核对切换选中、费用列可点、Esc 收起、搜索排除选中项、高用量会话及跳转项目。[窄窗](output/conversations-inspector-20261130/1000-final/inspector.png) · [宽窗](output/conversations-inspector-20261130/1320-final/inspector.png) · [统计页](output/conversations-inspector-20261130/1000-final/statistics-inspector.png) · [清理记录](output/conversations-inspector-20261130/cleanup.json)。安装的 Build 31 未改。
+- [严格构建](output/conversations-inspector-20261130/strict-final.log)无诊断，[原生全量测试](output/conversations-inspector-20261130/swift-test-final.log) 452 通过、1 项既有压测跳过、0 失败。网页版临时构建和服务端语法检查通过。
+
+## 上一轮对话页统计与性能 · 2026-11-30
+
+- 「对话」默认打开近 30 天，顶部可切 7/30/90 天或全部，工具、项目、模型和状态共用筛选。最近列表展现标题、项目、工具、模型、用量及费用；按行尾箭头可看会话 ID、分项用量、错误和选中会话的恢复操作。标题保留跳到项目进度的入口。
+- 「用量统计」以对话数、原始总 Tokens、已记录的缓存读取、本地费用及 AI 工作时长为摘要；提供多指标趋势、项目及模型排行、记录到的对话轮次分布和高用量会话。缺值留空，费用显示未计价覆盖；整条会话按最后活动归期，不把缓存再加进总 Tokens。模型使用本机日志记录的模型。未接网关，也未引入归档历史或未记录的技能与工具调用。
+- 旧页在刷新时重复排序、分组并一次性构建全部会话卡片。新版从索引版本生成后台快照，最近列表按需排版，图表只在打开统计时生成。连续输入时保留同范围的上次结果；FTS、短词 LIKE 和内存后备先按范围筛选再限额。索引重建期间后台搜索最新快照；扫描按工作目录批量归属会话，匹配符号链接时只解析一次同路径。
+- 实窗验证覆盖展开会话、点击模型排行并回到筛选后的最近列表，输入搜索后仅显示一条命中，清除搜索仍保留模型筛选。分段按钮分别保留自身的辅助功能名称，外层标签会覆盖所有子项，不能用于命名分段组。[最近列表](output/conversations-20261130/perf/new/1000-pictures/recent.png) · [用量统计](output/conversations-20261130/perf/new/1320-pictures/statistics.png) · [轮次与高用量会话](output/conversations-20261130/perf/new/1320-pictures/statistics-bottom.png) · [会话详情](output/conversations-20261130/perf/new/1000-interactions/detail-expanded.png)。
+- 同机、同批 300 条会话原生窗口对照：1000 / 1320pt 的前三行同屏从 988 / 1042ms 降到 165 / 201ms；模拟滚动的最长主线程间隔从 198 / 185ms 降到 32 / 32ms。旧版各三轮取中位数，最终版各一轮；测试挂载前已载入会话，不衡量全应用启动或扫描。[实测报告](output/conversations-20261130/perf/RESULTS.md) · [隔离与清理](output/conversations-20261130/perf/isolation.json)。
+- [严格构建](output/conversations-20261130/strict-build-final.log)无诊断，[全量测试](output/conversations-20261130/swift-test-final.log) 452 通过、1 项既有交互压测跳过、0 失败。改动只在本地源码，现有安装及真实会话数据未动。
+
+## Build 31 · 本地界面修订 · 2026-11-30
+
+- **项目页头。** 原生 Inspector 紧贴工具栏时，860pt 的窗口只有 808pt 可用，项目标题和关闭钮却被排进了上面的 52pt；正文滚动救不回固定页头。把原本在标题卡里的顶部留白移到 `.inspector` 外侧，并去掉窄布局的硬性最小宽度，保留系统分栏。1000pt 和 1320pt 下，四个页签的标题均在工具栏下约 24pt，打开 336pt 操作区后关闭钮完整可见。进度正文滚下约 250pt 后可回顶。[窗口坐标与滚轮记录](output/native-layout-20261130/final-layout-proof.json) · [窄窗实拍](output/native-layout-20261130/project-inspector-verified.png)。
+- **设置与页底。** 移除设置窗口里重复的「设置 / ×」，保留系统标题栏和底部「完成」。浅色页面向底部渐变到 `#F4F5F7`；暗色不叠加渐变。[设置实拍](output/native-layout-20261130/settings-verified.png) · [暗色项目页](output/native-layout-20261130/project-dark-verified.png)。
+- **首次发现。** 用 `hw.model` 匹配系统声明的 Mac 设备图：本机 `Mac18,5` 对应 Mac mini、Apple M6；无对应资源只显示通用符号和实际型号。设备连到所选目录，扫描后分支显示该目录发现的项目。节点使用 Finder 图标和真实目录名，点击复用 `SystemActions.reveal`。图只使用现有的扫描结果，不额外遍历目录。[首次选择](output/native-layout-20261130/raw/final-discovery-places.png) · [扫描结果](output/native-layout-20261130/discovery-verified.png)。
+- **验收与范围。** [严格构建](output/native-layout-20261130/strict-build.log)无诊断，[最终全量](output/native-layout-20261130/swift-test.log) 446 项、445 通过、1 项既有交互压测跳过、0 失败。同步进行另一轮窗口操作时匿名分享卡像素断言曾失败一次，随后[单项](output/native-layout-20261130/png-test.log)和全量复跑均通过。验收只用临时目录；[临时 App 已移除](output/native-layout-20261130/cleanup.json)，安装的 Build 31 仍为原包。没有发布、打开用户的 Finder 目录或更改真实项目库。
+
+## Build 31 · 本机用量对账与旧包清理 · 2026-11-30
+
+- 对账先统一自然日和是否含缓存。Magpie「用量 → 概览」按网关请求统计，排除本地拒绝；「请求」页还可看会话日志。FizzDeck 复盘按已加入项目的本机会话汇总，整个会话归最后修改日。不要把两边相加；同一网关会话 ID 可能对应多个本地 rollout，要先分组再比较。
+- 两个已实证的问题：Build 31 的 Codex 索引只扫 `.codex/sessions`，归档后即使属于原项目也会退出复盘；路由别名无法命中模型价格时，tokens 仍计入、费用留空。本次只诊断，未改统计代码。窗口、聚合数字与按 ID 核对结果见仅存本机的[对账记录](output/local-audit-20261130/usage.json)。
+- 清理后只保留了 `/Applications/FizzDeck.app`（当时为 `0.9.8 / 31`）。包内容与原候选逐项核对，已从新位置启动并读回原项目库。旧 App、临时 QA 副本及独立安装包已移至废纸篓；下文早期候选和安装包路径是历史位置。源码包、截图、日志和发布记录保留。[原路径与恢复清单](output/local-audit-20261130/cleanup-result.json)。本次未发布新版本。
+
+## v0.9.6 / v0.9.7 / v0.9.8 · 本地候选待实窗验收 · 2026-11-29
+
+准备这些候选时，公开版及 GitHub Latest 为 `v0.9.5 / 28`。当时未提交、推送、签名、公证、发布或部署；没有改官网，也没有覆盖 `/Applications/FizzDeck.app`。
+
+- **Build 29 首次发现。** [候选](output/release-v0.9.6/candidate-r4/FizzDeck.app)实读 `0.9.6 / 29`。首启按位置、发现、权限三步工作；常用目录按需扫描，多选结果可筛选并入库，目录级失败可恢复，根配置原子追加且不覆盖损坏文件。首启默认不关联本机 AI 对话、不申请通知；两项之后可从权限页或设置开启。
+- **读权限状态修正。** 最新实现让 `walk` 返回根目录是否实际读取成功，而不是只判断路径仍为目录。新增边界：无可读项目的空目录计入“已读取”，整目录拒绝不计入；按目录重试后仍保留原勾选并只自动选择新增确定工程。[发现专项](output/release-v0.9.6/discovery-tests-r4.log) **15/15** 通过。
+- **Build 30 信息呈现与字体。** [候选](output/release-v0.9.7/candidate-final-r2/FizzDeck.app)实读 `0.9.7 / 30`。复盘改为紧凑指标带、按项目堆叠趋势、构成条、图内选择和会话明细；扫描报告增加三段构成与图例；工作台和项目库压缩页头、邻近筛选与结果数。界面标题、说明、按钮和中文正文使用系统字体，中文回落苹方；代码、路径、分支、命令、端口、快捷键、日志和指标读数使用 Obel Mono。
+- **Build 31 右侧操作区。** [候选](output/release-v0.9.8/candidate/FizzDeck.app)实读 `0.9.8 / 31`。项目子页继续先展示大卡、指标和列表；点击会话、文件、分支、提交、AI 标记、服务或文档后，主页面轻微收窄，右侧原生 Inspector 展示详情和操作。宽度 300–380pt、默认 336pt；项目头在窄窗自动换成两行。选择身份使用稳定 ID，标记固定状态变化不会清除主卡选中态；切换项目或页签清空操作区。
+- **构建与测试。** [Build 29 严格构建](output/release-v0.9.6/strict-build-r4.log)、[Build 30 严格构建](output/release-v0.9.7/strict-build-final-r2.log)和 [Build 31 严格构建](output/release-v0.9.8/strict-build.log)均 0 诊断；Build 31 [全量](output/release-v0.9.8/swift-test.log) **444 项、0 失败、1 项既有交互式图形压测跳过**，候选可执行文件与当前严格构建 SHA-256 相同。`git diff --check` 通过。
+- **审核材料。** [Build 29 源码包](output/release-v0.9.6/macos-source.tar.gz)与 [补丁](output/release-v0.9.6/review.patch)；[Build 30 源码包](output/release-v0.9.7/macos-source.tar.gz)、[完整补丁](output/release-v0.9.7/review.patch)与[仅 Build 30 补丁](output/release-v0.9.7/review-build30.patch)；[Build 31 审核索引](output/release-v0.9.8/REVIEW.md)、[源码包](output/release-v0.9.8/macos-source.tar.gz)、[完整补丁](output/release-v0.9.8/review.patch)与[仅 Build 31 补丁](output/release-v0.9.8/review-build31.patch)。Build 31 源码包 SHA-256 为 `8e510fb084bb107562f94ea854662c0696e9cb612ec464570b2a6c1c2004ae56`。
+- **隔离副本。** [Build 31 的 r2](output/release-v0.9.8/native-r2)使用 5 个真实临时 Git 项目、15 条本地会话、1 个可还原标记，以及独立 Bundle ID、临时 Foundation home、文件沙箱和窗口观察器。已取得 [1000pt 浅色中文运行页操作区实拍](output/release-v0.9.8/native-r2/raw/1000-light-zh-run-inspector.png)，确认主内容、336pt 操作区、日志和服务操作同时可见。桌面随后锁定；1320pt、暗色、英文、其余详情路径、键盘焦点和 Reduce Motion 尚未完成，因此本轮不能标记为可发布。
 
 ## 官网动态工作台 · 2026-11-29 · 已部署
 
@@ -11,7 +85,7 @@
 - FizzDeck `npm run build` 通过。线上 `/fizzdeck` 的 HTML SHA-256 为 `ddee7957e2cc4f7e881e1312470c3257fa6e765c2c1a60339b852febe3a4471d`，与本地一致；`landing-B_4m4VVz.js`、`landing-Ckczdvfr.css` 和 `jsx-runtime-CoGCbfok.js` 也与本地逐字节相同。
 - Chrome 线上验收覆盖 1440 / 390、中英文、语言切换与减弱动效；工作台动效前后状态正确，无横向溢出、控制台错误或 404。页面版本仍为 v0.9.3 / Build 26，下载仍指向 `releases/latest`，本次没有发布新的原生版本。
 
-## v0.9.5 / Build 28 · 已公开，GitHub Latest
+## v0.9.5 / Build 28 · 已公开（历史版本）
 
 [GitHub Release](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.5) · [双语发行说明](docs/releases/v0.9.5.md) · [审核索引](output/release-v0.9.5/REVIEW.md)。2026-11-29 14:30（上海时间）公开。Build 27 合并随 Build 28 分发，没有单独发布。官网未部署。
 

@@ -1,5 +1,61 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.9 / Build 33 发布与本机安装 · 2026-11-30
+
+- 发布树的 285 个原生源码和资源与验收指纹一致。[空缓存严格构建](output/release-v0.9.9/strict-build.log)零诊断，[简中](output/release-v0.9.9/test-zh.log)和[英文](output/release-v0.9.9/test-en.log)各 454/454。千项目、万条会话样本的表格滚动分别为 59.7 / 59.8 FPS；测试用独立目录已清理。
+- [源码 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46363709446)与[标签打包](https://github.com/CClishan/Fizzdeck/actions/runs/46364286670)通过。[公开 DMG](output/release-v0.9.9/publish/public-verification.json)与[本机安装来源](output/release-v0.9.9/publish/installed.json)的 SHA-256 一致。Build 33 从 `/Applications/FizzDeck.app` 启动，主窗口已打开。Build 32 保留回退压缩包，临时安装副本已清理。
+- [Landing 构建对照](output/release-v0.9.9/publish/landing-unchanged.json)与既有产物逐字节一致。没有部署官网。四张未跟踪的旧素材原样保留。
+
+## 深色字色与会话模型标识 · 2026-11-30
+
+- [深色工作台修改前](output/model-marks-20261130/1320-before-dark/workbench-offscreen.png)和[最终离屏图](output/model-marks-20261130/1320-final-render-dark-ax/workbench.png)可对照侧栏、继续会话、接力卡和热力图分段的字色。[修复后实窗](output/model-marks-20261130/1320-after-dark/workbench.png)也验证了字色；最终 PNG 版因桌面锁屏，改用原生视图离屏验证。
+- [1320pt 深色详情](output/model-marks-20261130/1320-final-render-dark-ax/inspector.png)和[1000pt 浅色详情](output/model-marks-20261130/1000-final-render-light-ax/inspector.png)均可看到 OpenAI、Claude、Gemini 等标识，未知模型仍显示对话图标。隔离样本有 2,781 总 Tokens 和 1,175 缓存读取；右栏只保留总量、输入、输出和费用。[深色](output/model-marks-20261130/1320-final-render-dark-ax/statistics.png)及[浅色用量统计](output/model-marks-20261130/1000-final-render-light-ax/statistics.png)的汇总标题均为 `Tokens`。
+- [严格构建](output/model-marks-20261130/strict-build.log)通过；[全量测试](output/model-marks-20261130/swift-test.log) 453 通过、1 项既有压测跳过、0 失败。12 枚图标哈希和许可证均在[测试包](output/model-marks-20261130/packaged-assets.json)中核对。已清理隔离目录，安装中的 `0.9.8 / Build 32` 哈希与原记录一致。[清理记录](output/model-marks-20261130/cleanup.json)
+
+## 原生细描边与卡片布局 · 2026-11-30
+
+- [会话窄窗](output/native-chrome-20261130/1000-light-render/inspector.png) · [会话宽窗](output/native-chrome-20261130/1320-dark-render/inspector.png) · [右侧文件名](output/native-chrome-20261130/1000-light-render/detail-files.png)。两档通过打开、切换、关闭和跳转项目，收起前后列表均停在 288pt；详情图可核对键值对齐及 `.v2.4.1.css` 尾缀。
+- [工作台与热力图并排](output/native-chrome-20261130/1320-dark-panels/workbench.png) · [窄窗复盘](output/native-chrome-20261130/1000-light-panels/recap.png) · [首次发现](output/native-chrome-20261130/1000-light-panels/first-run.png)。热力图使用临时仓库的真实 Git 提交。1000pt 时两张工作台卡片改为上下。
+- [运行双列](output/native-chrome-20261130/1320-dark-panels/project-run.png) · [Git 双列](output/native-chrome-20261130/1320-dark-panels/project-git.png) · [预留 Inspector 后的运行页](output/native-chrome-20261130/1320-dark-panels/project-run-inspector-width.png)。两档分别验证单列、双列及剩余正文宽度；这里单独渲染了项目页签。宽、窄布局有[坐标](output/native-chrome-20261130/1320-dark-panels/cards.json)和[坐标](output/native-chrome-20261130/1000-light-panels/cards.json)可查。
+- [原生严格构建](output/native-chrome-20261130/strict-build.log)无诊断。[全量回归](output/native-chrome-20261130/swift-test.log) 451 通过、1 项既有交互压测跳过、0 失败。前台交互因锁屏未复查。[隔离清理](output/native-chrome-20261130/cleanup.json)。
+
+## 对话详情外框与列表 · 2026-11-30
+
+- [浅色窄窗](output/conversations-frame-20261130/1000-light-verified/inspector.png)和[深色宽窗](output/conversations-frame-20261130/1320-dark-verified/inspector.png)共用背景，外框四边可见。开合时保留列表滚动位置，焦点线不伸进两栏之间的空隙。[浅色交互](output/conversations-frame-20261130/1000-light-verified/interactions.json) · [深色交互](output/conversations-frame-20261130/1320-dark-verified/interactions.json) · [隔离清理](output/conversations-frame-20261130/cleanup.json)。
+- [严格构建](output/conversations-frame-20261130/native-qa-build.log)无诊断，[全量回归](output/conversations-frame-20261130/swift-test-complete.log) 452 通过、1 跳过、0 失败。
+
+## 对话右侧详情与文案 · 2026-11-30
+
+- 1000pt 浅色中文和 1320pt 深色英文在 300 条隔离会话上通过。详情宽 336pt，关闭后保留左侧滚动位置。搜索排除当前会话后关闭详情，高用量会话复用详情入口，项目跳转匹配选中会话。[窄窗交互](output/conversations-inspector-20261130/1000-final/interactions.json) · [宽窗交互](output/conversations-inspector-20261130/1320-final/interactions.json)。
+- 完成原生、网页版和现行文档的文案检查。网页版在临时目录构建通过，`server.mjs` 语法检查通过。官网与演示未改。实窗使用的临时构建已[清理](output/conversations-inspector-20261130/cleanup.json)。
+- [严格构建](output/conversations-inspector-20261130/strict-final.log)无诊断，[全量测试](output/conversations-inspector-20261130/swift-test-final.log) 452 通过、1 跳过、0 失败。
+
+## 对话统计与列表性能 · 2026-11-30
+
+- 最近列表改用紧凑行和按需排版；新增可共用筛选的用量统计页。定向覆盖本机日期边界、费用和用量缺失、符号链接归属，以及范围内全文搜索先筛选后限额。
+- 1000pt 和 1320pt 已实拍两页；1000pt 验证行详情展开、由模型排行回到模型筛选，搜索一条会话并清除搜索。分别保存[筛选](output/conversations-20261130/perf/new/1000-interactions/model-scoped.png)、[命中](output/conversations-20261130/perf/new/1000-interactions/search.png)和[清除后](output/conversations-20261130/perf/new/1000-interactions/search-cleared.png)的窗体截图。
+- [同样本对照](output/conversations-20261130/perf/RESULTS.md)：首三行等待减少 81%–83%，模拟滚动主线程最长间隔降至约 32ms。旧版每档三轮取中位数，最终版每档一轮。[临时窗口与构建目录](output/conversations-20261130/perf/isolation.json)已清理。
+- 最终[严格构建](output/conversations-20261130/strict-build-final.log)无诊断，[全量测试](output/conversations-20261130/swift-test-final.log) 452 通过、1 跳过、0 失败。已安装 `0.9.8 / 31` 的可执行文件 SHA-256 与安装记录吻合。
+
+## 本机界面修订 · 2026-11-30
+
+- 项目页头、设置重复行和浅色页底已修复。1000 / 1320pt 各走通四个页签及右侧服务详情，标题和关闭钮都在工具栏下方。进度页下滚约 250pt 后返回顶部。[实窗与滚轮记录](output/native-layout-20261130/final-layout-proof.json)
+- 首次发现实机识别 Mac mini（Apple M6），取消勾选后相应节点消失；对三个临时 Git 项目完成真实扫描，逐一核对三组目录与项目分支。[发现结果实拍](output/native-layout-20261130/discovery-verified.png)
+- [全量测试](output/native-layout-20261130/swift-test.log) 445 通过、1 跳过、0 失败。临时 App 已退出并清理，没有更新系统安装。
+
+## v0.9.6 / v0.9.7 / v0.9.8 本地候选 · 2026-11-29
+
+- `0.9.6 / 29` 已实现首次发现、流式目录图、多选筛选、按目录恢复、原子入库和可选权限。`0.9.7 / 30` 已实现紧凑指标带、构成条、按项目堆叠趋势、图内选择、会话明细、扫描报告／工作台／项目库密度，以及系统字体与 Obel Mono 的分工。公开版仍是 `0.9.5 / 28`。
+- 最新修复把“已读取位置”改为以实际目录读取成功为准：空目录算已读取，整个拒绝的目录不算。发现专项 **15/15** 通过；Build 30 专项 **55/55**，全量 **441 项、0 失败**，仅既有的交互式图形压测跳过。严格并发构建均无诊断。
+- [Build 29 候选](output/release-v0.9.6/candidate-r4/FizzDeck.app) · [构建日志](output/release-v0.9.6/strict-build-r4.log) · [发现测试](output/release-v0.9.6/discovery-tests-r4.log) · [源码包](output/release-v0.9.6/macos-source.tar.gz) · [补丁](output/release-v0.9.6/review.patch)
+- [Build 30 候选](output/release-v0.9.7/candidate-final-r2/FizzDeck.app) · [构建日志](output/release-v0.9.7/strict-build-final-r2.log) · [专项测试](output/release-v0.9.7/targeted-tests-final-r2.log) · [全量测试](output/release-v0.9.7/swift-test-final-r2.log) · [源码包](output/release-v0.9.7/macos-source.tar.gz) · [完整补丁](output/release-v0.9.7/review.patch) · [仅 Build 30 补丁](output/release-v0.9.7/review-build30.patch)
+- 两份源码包 SHA-256 均为 `3bd958ca278705953e95ecee4eefa30335db7773a40af88e5d190cef9587c82e`。完整补丁和 Build 29＋30 拆分补丁都在 `HEAD` 的临时副本上重放，并逐字节匹配 337 个 `macos/` 文件。
+- [Build 29 首启验收副本](output/release-v0.9.6/native-r4)与 [Build 30 信息页验收副本](output/release-v0.9.7/native-final-r2)已生成，均带独立 Bundle ID、临时 home、文件沙箱和 AppKit 窗口观察器。桌面当前锁定；实窗像素、浅暗、中英、键盘和交互走查尚未完成。
+- `0.9.8 / 31` 将项目详情改为原生右侧 Inspector：主页面保留大卡片和数据，点击会话、文件、分支、提交、标记、服务或文档后再集中到操作区。宽度为 300–380pt、默认 336pt；1000pt 时项目头自动换行，切换项目或页签会清空操作区。
+- Build 31 严格并发构建无诊断；全量 **444 项、443 通过、0 失败、1 项既有交互式规模压测跳过**。候选二进制与当前严格构建 SHA-256 一致。1000pt 浅色中文运行页最终版实拍已通过主内容、336pt 操作区、日志与服务操作的组合检查。
+- [候选](output/release-v0.9.8/candidate/FizzDeck.app) · [构建日志](output/release-v0.9.8/strict-build.log) · [全量测试](output/release-v0.9.8/swift-test.log) · [源码包](output/release-v0.9.8/macos-source.tar.gz) · [完整补丁](output/release-v0.9.8/review.patch) · [仅 Build 31 补丁](output/release-v0.9.8/review-build31.patch) · [审核索引](output/release-v0.9.8/REVIEW.md)。源码包 SHA-256 为 `8e510fb084bb107562f94ea854662c0696e9cb612ec464570b2a6c1c2004ae56`。
+- Build 31 的 `native-r2` 使用 5 个真实临时 Git 项目、15 条本地会话、独立 Bundle ID、临时 home、文件沙箱和窗口观察器。当前完成 1000pt 浅色中文运行页实拍；桌面锁屏期间，1320pt、暗色、英文、其余详情路径、键盘焦点和 Reduce Motion 尚未完成。
+
 ## v0.9.5 / Build 28 · 2026-11-29
 
 - 独立复盘、单层分享、项目库玻璃批量岛、周历和侧栏 Peek 已实现。工作树与包含 agy 玻璃对比度调整的验收包一致。[审核索引](output/release-v0.9.5/REVIEW.md) · [发行说明](docs/releases/v0.9.5.md) · [相对 Build 27 的补丁](output/release-v0.9.5/review.patch)。
