@@ -1,5 +1,42 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.12 / Build 45 · 公开发版与本机换装
+
+- 发布源码 `156398f` 通过[主分支 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46587935206)与[标签打包 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46588674011)。从干净源码构建无警告，[中文](output/release-v0.9.12/strict-test-zh.log)与[英文](output/release-v0.9.12/strict-test-en.log)各 491 项通过、1 项既有压测跳过、0 失败。
+- [公开 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.12/FizzDeck-0.9.12-arm64.dmg)与已验草稿的 SHA-256 一致，下载 9,897,853 字节。[已换装 Build 45](output/release-v0.9.12/publish/installed.json)并确认[主窗口与原项目索引](output/release-v0.9.12/publish/installed-ui.json)；[Build 44 回退包](output/release-v0.9.12/publish/FizzDeck-0.9.11-build44-rollback.zip)已解包核对过。
+
+## 会话滚动、运行按钮与周费用 · Build 45
+
+- 本机 Build 44 在 19 条会话中复现空白；用同一批 25 条隔离会话做对照：[旧版](output/compact-sessions-20261201/baseline-verified.json)只有 17 个独立 ID，一次翻页几乎整屏空白；[新版](output/compact-sessions-20261201/native-verified.json)从相同缓存恢复 25 个独立 ID，连续滚到最后一条。专项覆盖活动与归档缓存复用、MCP 只接受文件自身的 ID。
+- 工作台实窗核对近 7 天 20 条会话的 `~$1.00+`（另有 7 次未计价）、明确 `$0`、无计价 `—`，以及只有 Git 提交的项目。运行详情中，启动服务和完整日志同一行；临时服务启动后预览、停止、日志三个按钮保持同高单行。回环 HTTP 返回预期内容，停止后端口关闭，[隔离环境已清理](output/compact-sessions-20261201/fixture-cleanup.json)。
+- [严格回归](output/compact-sessions-20261201/strict-final.log) 491 通过、1 项既有图形压测跳过、0 失败。200 项目的工作台聚合约 5.1ms（样本）。[候选 App](output/compact-sessions-20261201/candidate/FizzDeck.app)为 `0.9.12 / 45`；[验包](output/compact-sessions-20261201/bundle-verified.json)确认候选验收时本机仍为 Build 44。
+
+## 机型图与开发工具 Logo · Build 44
+
+- 隔离实窗确认工作台两侧连到 Mac mini（`Mac18,5`），三张项目卡同样式，点击打开「进度」，`···` 显示继续 Codex 会话和复制接力卡；待处理项只显示项目和原因，点击依赖提醒打开项目「运行」。右上角摘要和「接着做」标题已移除。
+- 体检最上方显示无外层背景的监听拓扑；[两个回环监听](output/mac-topology-20261201/fixture-listeners.json)各显示对应项目，Swift、Xcode、pnpm、Docker 的 Logo 在同一个原生窗口可见。离屏渲染确认宽版连线贴图、窄版回退到端口列表；悬停提亮与恢复尚未用真实鼠标实测。
+- [严格全量](output/mac-topology-20261201/strict-final.log) 489 通过、1 项既有交互压测跳过、0 失败。19 个工具 ID 对应的 18 枚 SVG 均通过 13pt 渲染及[随包资源核验](output/mac-topology-20261201/bundle-verified.json)。[候选 App](output/mac-topology-20261201/candidate/FizzDeck.app)为 `0.9.11 / 44`；[隔离副本及监听已清理](output/mac-topology-20261201/fixture-cleanup.json)。
+- [本机换装](output/mac-topology-20261201/installed.json)核对安装包与候选一致，含 175 个资源及三个 App Intents；项目目录、设置与 Agent 授权校验一致。[Build 43 回退包](output/mac-topology-20261201/FizzDeck-0.9.10-build43-rollback.zip)解包校验通过。安装版实窗确认同一 Mac mini、项目卡 `···` 的两项操作、待处理项直达「运行」、体检首块及工具 Logo。体检检测到一个系统监听，未操作任何服务。设备指针悬停仍待手验，窗口停在体检页。仅本机换装。
+
+## 工作台接线、统计与工具链 · Build 43
+
+- [工作台浅色](output/native-layout-install-20261201/workbench-light.png) · [暗色](output/native-layout-install-20261201/workbench-dark.png) · [窄窗](output/native-layout-install-20261201/workbench-compact.png)。隔离实窗口确认接线、待处理分列，点「开发服务」仅保留两项。四张活动卡共用 690pt 阈值和等宽公式；200 个项目工作台聚合约 4.0ms（样本）。
+- [端口拓扑](output/native-layout-install-20261201/ports-dark.png) · [窄版](output/native-layout-install-20261201/ports-compact.png)。[两个回环监听](output/native-layout-install-20261201/fixture-listeners.json)均实测 HTTP 和 PID，体检实窗分别显示所属项目和「外部监听」。未确认停止；[隔离清理](output/native-layout-install-20261201/fixture-cleanup.json)只退出测试副本与两个自建监听。
+- 统计实窗核对 Agent、费用同排；三项目各一行，初始无右栏。点 Atlas 显示三条未归档会话，切 Birch 显示两条，切到 30 天保留 Birch、可关闭。统计总数另含一条归档，未进入右栏。[严格回归](output/native-layout-install-20261201/strict-final.log) 486 通过、1 项既有交互压测跳过、0 失败。离屏 AX 无窗口树时不用于自动回归，保留数据及宽度测试，用实际窗口验证交互。
+- [换装](output/native-layout-install-20261201/installed.json)核对已验的 arm64 候选与已安装包一致，含 158 个资源和三个 App Intents。本机主窗已打开；Swift、Xcode、pnpm、Docker 及 DeepSeek Harness `0.2.2-rc.5` 实读成功。[Build 42 回退包](output/native-layout-install-20261201/FizzDeck-0.9.9.9-build42-rollback.zip)已验证。只换装本机，使用构建时版本覆盖，未提交、推送或公开发布。
+
+## 归档统计与工作台周摘要 · 2026-12-01
+
+- 隔离实窗以真实临时 Git 仓库核对：Cedar 3 次提交／2 次对话，Maple 2／1，Birch 1／0。点 Cedar 行进入「进度」；只有归档活动的 Granite 未出现在工作台周卡片。[浅色窄版预览](output/archive-workbench/workbench-en-light.png) · [深色宽版预览](output/archive-workbench/workbench-zh-dark.png)。
+- 同一实窗，近 7 天合计 5 次、6,006,000 Tokens，全部历史 6 次、56,006,000 Tokens；明细和「对话」页都是 3 条未归档记录。用归档专属语句搜索得 0 条，未归档对照检索得 2 条。实时加入一份归档后，近 7 天增至 6 次、6,506,000 Tokens；[增量验收](output/archive-workbench-20261201/incremental.json)记录原会话缓存未动，归档缓存无正文。
+- [严格全量](output/archive-workbench-20261201/strict-final.log) 482 通过、1 项既有交互压测跳过；归档条数提示的[最终专项](output/archive-workbench-20261201/final-label-tests.log) 34 通过。归档测试覆盖大日志中段用量、修改时间与活动时间不一致、去重、精确目录匹配及独立监听。200 个项目的工作台周统计为 4.1 ms（测试样本）。[最终实窗与清理](output/archive-workbench-20261201/native-final.json)核实「含 3 次 Codex 归档」和重启后复用缓存；[本地候选](output/archive-workbench-20261201/candidate/FizzDeck.app)未替换已安装版本。
+
+## 菜单栏 Logo 与快捷卡片 · 2026-12-01
+
+- 实拍系统菜单栏：[浅色 Logo + 1](output/menu-bar-20261201/logo-light.png) · [深色 Logo](output/menu-bar-20261201/logo-dark.png)。对应状态项宽度为 45pt 和 33pt，一律高 24pt。深色空态的待处理数为零。
+- 在隔离 App 的原生预览弹层中，用本地样本验证「接着做」「需要你看一下」「开发服务」「复盘」四个入口及「检查更新 → 关于」。弹层根不要设置 `accessibilityIdentifier`，否则子按钮的独立标识会被覆盖。系统状态项的展开未通过自动操作复验；面板外观及跳转来自同一生产视图的原生预览。
+- [严格全量](output/menu-bar-20261201/strict-complete.log) 476 通过、1 项既有压测跳过、0 失败。[本地候选](output/menu-bar-20261201/candidate/FizzDeck.app)已构建，[隔离副本](output/menu-bar-20261201/cleanup.json)已退出并清理。安装中的 Build 42 可执行文件校验值和本机换装记录一致。
+
 ## 复盘六色和模型标价 · Build 42
 
 - 隔离 App 读入 98 条测试会话，30 天内 83 条。1320pt 深色简中、1320／1160pt 浅色英文核对星期分布、收窄后的活动摘要、Agent 堆叠周趋势及三组排行。Agent 切提问、项目切提问、模型切 Tokens，其他卡保留各自指标；周轴显示柱所属的周一。测试数据和 App 配置独立，未触碰真实会话数据。

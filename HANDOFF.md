@@ -2,6 +2,42 @@
 
 更新：2026-12-01。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## v0.9.12 / Build 45 · 会话滚动、运行按钮与周费用 · 已公开并换装
+
+- Codex 分支 rollout 的 `session_id` 可以沿用父会话，文件自己的身份取 `id`。旧索引优先取 `session_id`，本机复现 19 条记录中 9 条共用一个 ID，导致「全部会话」滚动出现整屏空白。索引、归档统计和授权原文核验现共用同一规则；已有缓存只读一次首行来校正 ID，复用原统计。会话分隔线归入各自的懒加载行。
+- 开发服务侧栏操作统一为 24pt 单行，运行时保留预览图标。「这周做了什么」新增美元费用列，按同一近 7 天的会话汇总；`~` 为估算，`+` 表示部分未计价，无可用价格用 `—`，来源记录零费用用 `$0`。
+- [功能验收](progress.md#会话滚动运行按钮与周费用--build-45)覆盖同一批 25 条会话的旧版复现、新版滚动、缓存迁移和隔离服务操作。中英文严格回归和托管回归均为 491 通过、1 项既有压测跳过、0 失败。
+- 上海时间 14:26，[GitHub Latest](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.12) 切到 Build 45。[arm64 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.12/FizzDeck-0.9.12-arm64.dmg) 为 9,897,853 字节，SHA-256 `707e728439ac604dea62b847217dba1670a0f35bb1e73c2fc5ae1f8eaa95949c`。只读挂载核对 171 个资源、六个 MCP 工具和三个 App Intents。ad-hoc 签名，无 Team ID，未公证。匿名重下的 DMG 和校验文件与草稿逐字节一致。[验包](output/release-v0.9.12/publish/verified-draft.json) · [匿名下载](output/release-v0.9.12/publish/public-verification.json)。
+- 上海时间 14:26，用同一份公开 DMG 从 Build 44 换装到 Build 45。主窗口已打开，项目目录、设置、Agent 授权校验一致；原项目 19 条会话对应 19 个独立 ID，旧版只有 11 个。窗口采集无法读取安装版画面，滚动和费用列的视觉验收以已验候选为准。[换装记录](output/release-v0.9.12/publish/installed.json) · [窗口与索引复核](output/release-v0.9.12/publish/installed-ui.json) · [Build 44 回退包](output/release-v0.9.12/publish/FizzDeck-0.9.11-build44-rollback.zip)。
+- 原生实现与标签指向 [`156398f`](https://github.com/CClishan/Fizzdeck/commit/156398f3587bc85f5a961e4b55372cd161a64305)。[源码 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46587935206)和[标签 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46588674011)均通过。官网未部署，工作区原有网页修改保留。
+
+## v0.9.11 / Build 44 · 机型图与开发工具 Logo · 已换装本机
+
+- 工作台和开发监听共用机型识别及 macOS 自带图标。本机识别为 Mac mini（`Mac18,5`）；没有对应图标时用系统符号。连线锚在裁掉透明边距的机器图边缘，悬停只提亮对应支线。
+- 工作台移除右上角近 7 天摘要和「接着做」标题，三张项目卡统一，继续会话与复制接力卡收进 `···`。待处理项只显示项目与原因，点击直达对应项目页签。
+- 开发监听移到体检首块，去掉拓扑外层背景；开发环境新增 Swift、Xcode、pnpm、Docker 等工具标识。
+- 上海时间 13:30 从 Build 43 换装。安装包与已验候选一致，项目目录、设置和 Agent 授权校验一致；已在安装版打开工作台、项目「运行」和体检。后台操作不能移动系统指针，悬停移入与移出仍待手验。[验收](progress.md#机型图与开发工具-logo--build-44) · [换装记录](output/mac-topology-20261201/installed.json) · [Build 43 回退包](output/mac-topology-20261201/FizzDeck-0.9.10-build43-rollback.zip)。
+
+## v0.9.10 / Build 43 · 工作台接线、统计与工具链 · 已换装本机
+
+- 工作台用本机节点连接项目卡与待处理 Bento；「运行与健康」宽窗分类和项目按可用宽度分两列。「这周做了什么／提交热力图」与统计「活跃节奏／按小时」共用列宽规则：正文净宽 690pt 起扣 12pt 间距等分，窄窗叠放。
+- 「复盘」导航与页标题改成「统计」。Agent 周趋势和估算费用在 760pt 起并排；会话明细一项目一行，点开右栏，可切项目和周期。归档仍只进入统计，不进入会话明细、搜索、恢复或 MCP。此次换装也包含此前留在本地的菜单栏 Logo／卡片改版。
+- 体检原只查三个 Agent CLI，漏了 `/Applications/DeepSeek Harness.app`。现在验证 App 包内可执行项、终端命令和本机会话记录，分别展示安装与记录证据。开发监听同端口合卡；进程身份、工作目录与配置端口吻合才标为外部项目监听，该匹配不授予受管预览或停止权限。拓扑复用单次 `lsof`，没有轮询计时器。
+- 上海时间 12:42 换装 `0.9.10 / 43`，新主窗口已打开，已安装版实读 DeepSeek Harness `0.2.2-rc.5`。项目根、设置与 Agent 授权校验一致。见[验收](progress.md#工作台接线统计与工具链--build-43)、[换装记录](output/native-layout-install-20261201/installed.json)和 [Build 42 回退包](output/native-layout-install-20261201/FizzDeck-0.9.9.9-build42-rollback.zip)。无提交、推送或公开发版。
+
+## 归档统计与工作台周摘要 · 随 Build 43 换装
+
+- Codex 归档只有工作目录与已入库项目精确匹配，才在后台读取统计。单独监听归档目录，避免归档写入触发普通会话索引；未变文件复用统计缓存。按会话 ID 去重，有未归档记录时优先采用；日期取日志最后活动时间，文件修改时间只用于缓存失效。累计 Tokens 不叠加中间快照。
+- 归档只纳入复盘汇总、趋势和排行，不进会话明细、搜索、恢复或 MCP。数据来自本机日志，不直接填入网关的计量结果；缺可信模型或用量时按现有规则留空。
+- 工作台「这周做了什么」按项目列近 7 个自然日的 Git 提交与对话，点一行进入项目进度。Git 沿用作者过滤，对话只读未归档会话；没有完成索引时用 `—`。AI 版沿用「复盘 → AI 润色」和单次同意，只发送汇总数字。
+- [实窗与严格回归](progress.md#归档统计与工作台周摘要--2026-12-01)验证近 7 天、全部历史、增量更新与搜索隔离。未重算网关对账值。
+
+## 菜单栏 Logo 与快捷卡片 · 随 Build 43 换装
+
+- macOS 菜单栏用单色 FizzDeck Logo，待处理数为零时不显示数字。把 SVG 的 `NSImage` 复制为 16pt 模板图；只约束 SwiftUI frame 会让系统按 SVG 原始尺寸排版，使用 `Label` 则可能省略数字，保留 `HStack`。
+- 展开为原生窗口样式，四张卡直达项目进度、工作台、运行中的项目和复盘。复用已索引的数据，展开时不发起额外扫描。`···` 保留项目、接力卡、体检和服务操作；底部可直接进入「关于」检查更新。
+- [原生验收](progress.md#菜单栏-logo-与快捷卡片--2026-12-01)：深浅菜单栏 Logo 已实拍；四张卡和检查更新在隔离的原生面板点通。严格全量 476 通过、1 项既有压测跳过。
+
 ## v0.9.9.9 / Build 42 · 复盘、六色和模型标价 · 本机版
 
 - 原生有彩色统一引用亮紫、亮蓝、青绿、草绿、橙和玫红。主侧栏、设置导航及窗口工具栏使用同一中性图标色；项目识别点仍按项目取色。[色彩规则](docs/COLOR_RULES.md)
