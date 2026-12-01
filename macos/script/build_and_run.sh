@@ -6,11 +6,11 @@ APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 case "$MODE" in
   run|--build-only|--sign-local|sign-local|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify) ;;
-  *) echo "usage: [VERSION=0.9.9.9 BUILD_NUM=42 FIZZDECK_BUILD_CONFIGURATION=debug] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
+  *) echo "usage: [VERSION=0.9.12 BUILD_NUM=45 FIZZDECK_BUILD_CONFIGURATION=debug] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
 esac
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.9.9}"
-BUILD_NUM="${BUILD_NUM:-42}"
+VERSION="${VERSION:-0.9.12}"
+BUILD_NUM="${BUILD_NUM:-45}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${FIZZDECK_DIST_DIR:-$ROOT_DIR/dist}"

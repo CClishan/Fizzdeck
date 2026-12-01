@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 import XCTest
 @testable import FizzDeck
 
@@ -55,6 +56,111 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
+    }
+
+    func testArchivedStatisticsAppearOnlyInRecapTotalsAndUseLastActivityForPeriod() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 28_800))
+        let now = try XCTUnwrap(Format.isoDate("2026-12-01T04:00:00Z"))
+        let boundary = try XCTUnwrap(Format.isoDate("2026-11-24T16:00:00Z")) // Wednesday in local time.
+        let livePath = "/tmp/live", archivePath = "/tmp/archived-only"
+        let live = SessionRecord(tool: "codex", id: "restored", cwd: livePath, startedAt: nil, modified: now,
+                                 lastUser: "Live title", usage: .init(totalTokens: 60), endedWithError: true)
+        let otherTool = SessionRecord(tool: "claude", id: "old", cwd: livePath, startedAt: nil, modified: now,
+                                      usage: .init(totalTokens: 40))
+        let a = makeProject(path: livePath, name: "Live", sessions: [live, otherTool])
+        let b = makeProject(path: archivePath, name: "Archive", sessions: [])
+        func archived(_ id: String, _ activity: Date, input: Int) -> ArchivedCodexStatistics {
+            .init(id: id, lastActivity: activity, model: "gpt-5.4",
+                  usage: .init(inputTokens: input, outputTokens: 100, totalTokens: input + 100), prompts: 2, agentSeconds: 120)
+        }
+        let archive = [archivePath: [archived("restored", boundary.addingTimeInterval(-1), input: 60_000),
+                                    archived("recent", boundary, input: 2_000),
+                                    archived("old", boundary.addingTimeInterval(-1), input: 3_000),
+                                    archived("future", now.addingTimeInterval(1), input: 5_000)]]
+        let week = WeeklyRecapService.build(projects: [a, b], archivedCodex: archive, now: now, calendar: calendar)
+        XCTAssertEqual(week.windowStart, boundary)
+        XCTAssertEqual(week.sessionCount, 3)
+        XCTAssertEqual(week.analysis.totals.archivedSessions, 1)
+        XCTAssertEqual(RecapMetricReading(.sessions, analysis: week.analysis, range: .week).detail, "含 1 次 Codex 归档")
+        XCTAssertEqual(week.analysis.totals.tokens, 2_200)
+        XCTAssertEqual(week.analysis.totals.errorRate, 0.5)
+        XCTAssertEqual(week.analysis.previous?.sessions, 1)
+        XCTAssertEqual(week.analysis.previous?.tokens, 3_100)
+        XCTAssertEqual(week.analysis.weekdaySessions[2], 1)
+        XCTAssertEqual(week.analysis.hourlySessions[0], 1)
+        XCTAssertEqual(week.analysis.projectRanks.first { $0.id == archivePath }?.totals.prompts, 2)
+        XCTAssertEqual(week.analysis.modelRanks.first { $0.id == "gpt-5.4" }?.totals.agentSeconds, 120)
+        XCTAssertEqual(week.analysis.tools.first { $0.id == "codex" }?.totals.tokens, 2_160)
+        XCTAssertEqual(DashboardMetrics.costBreakdown(ranks: week.analysis.projectRanks, mode: .byProject).first?.id, archivePath)
+        XCTAssertEqual(Set(week.analysis.sessions.map(\.record.stableID)), ["codex:restored", "claude:old"])
+        XCTAssertTrue(b.sessions.recentSessions.isEmpty)
+        XCTAssertFalse(week.markdown.contains("recent"))
+
+        let history = WeeklyRecapService.build(projects: [a, b], archivedCodex: archive, range: .all, now: now, calendar: calendar)
+        XCTAssertEqual(history.sessionCount, 4)
+        XCTAssertEqual(history.analysis.totals.archivedSessions, 2)
+        XCTAssertEqual(history.windowStart, calendar.startOfDay(for: boundary.addingTimeInterval(-1)))
+        let archiveOnly = WeeklyRecapService.build(projects: [b], archivedCodex: [archivePath: [archived("recent", boundary, input: 2_000)]],
+                                                  now: now, calendar: calendar)
+        XCTAssertEqual(archiveOnly.sessionCount, 1)
+        XCTAssertTrue(archiveOnly.analysis.sessions.isEmpty)
+        XCTAssertNil(archiveOnly.analysis.totals.errorRate)
+    }
+
+    func testProjectDetailsOnlySummarizeBrowsableSessionsInTheSelectedPeriod() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = now.addingTimeInterval(-10 * 86_400)
+        let a = "/tmp/alpha", b = "/tmp/beta", archiveOnly = "/tmp/archive-only"
+        let recent = SessionRecord(tool: "codex", id: "new", cwd: a, startedAt: nil, modified: now,
+                                   turnCount: 3, agentTimeSeconds: 60)
+        let older = SessionRecord(tool: "codex", id: "old", cwd: a, startedAt: nil, modified: old, turnCount: 2)
+        let other = SessionRecord(tool: "claude", id: "other", cwd: b, startedAt: nil, modified: old)
+        let projects = [makeProject(path: a, name: "Same name", sessions: [older, recent]),
+                        makeProject(path: b, name: "Same name", sessions: [other]),
+                        makeProject(path: archiveOnly, name: "Archive", sessions: [])]
+        let archive = ArchivedCodexStatistics(id: "archived", lastActivity: now, model: nil,
+                                             usage: nil, prompts: 88, agentSeconds: 1_000)
+        let archive2 = ArchivedCodexStatistics(id: "another-archive", lastActivity: now, model: nil,
+                                              usage: nil, prompts: 99, agentSeconds: 1_000)
+        let archives = [a: [archive], archiveOnly: [archive2]]
+        let week = WeeklyRecapService.build(projects: projects, archivedCodex: archives, now: now)
+        XCTAssertEqual(week.sessionCount, 3)
+        let weekRows = WeeklyRecapSessionProject.group(week.analysis.sessions)
+        XCTAssertEqual(weekRows.map(\.id), [a])
+        let first = try XCTUnwrap(weekRows.first)
+        XCTAssertEqual(first.sessions.map(\.record.id), ["new"])
+        XCTAssertEqual(first.totals.value(.agentTime), 60)
+        XCTAssertEqual(first.totals.prompts, 3)
+
+        let month = WeeklyRecapService.build(projects: projects, archivedCodex: archives, range: .month, now: now)
+        XCTAssertEqual(month.sessionCount, 5)
+        let monthRows = WeeklyRecapSessionProject.group(month.analysis.sessions)
+        XCTAssertEqual(monthRows.map(\.id), [a, b])
+        XCTAssertEqual(monthRows.first?.sessions.map(\.record.id), ["new", "old"])
+        XCTAssertEqual(monthRows.first?.totals.prompts, 5)
+        XCTAssertNil(monthRows.last?.totals.value(.agentTime))
+    }
+
+    @MainActor
+    func testAgentAndCostCardsStackOnNarrowContentAndRetainEmptyStates() {
+        let recap = WeeklyRecapService.build(projects: [])
+        func size(_ content: some View) -> CGSize {
+            NSHostingView(rootView: content).fittingSize
+        }
+        func cards(_ width: CGFloat) -> CGSize {
+            size(WeeklyRecapAgentCostCards(recap: recap, byTool: [], byProject: [], width: width))
+        }
+        let wide = cards(800), narrow = cards(690)
+        let timeline = size(WeeklyRecapAgentTimeline(recap: recap).frame(width: 690))
+        let cost = size(AICostBreakdownCard(byTool: [], byProject: []).frame(width: 690))
+        let headerHeight = FizzControlHeight.compact.rawValue + 2 * FizzSpacing.panel
+        XCTAssertGreaterThan(timeline.height, headerHeight)
+        XCTAssertGreaterThan(cost.height, headerHeight)
+        XCTAssertEqual(wide.width, 800, accuracy: 1)
+        XCTAssertEqual(narrow.width, 690, accuracy: 1)
+        XCTAssertGreaterThan(narrow.height, wide.height + 30)
+        XCTAssertEqual(narrow.height, timeline.height + cost.height + FizzSpacing.grid, accuracy: 1)
     }
 
     func testLastSevenDaysAggregationSortingAndTopFiles() {

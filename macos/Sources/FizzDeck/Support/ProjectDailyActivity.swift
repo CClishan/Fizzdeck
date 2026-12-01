@@ -4,12 +4,14 @@ struct SessionCostTotal: Equatable, Sendable {
     private(set) var subtotal = 0.0
     private(set) var priced = 0
     private(set) var unpriced = 0
+    private(set) var includesEstimate = false
 
     mutating func add(_ session: SessionRecord, countZeroAsUnpriced: Bool = false) {
         let cost = session.costUSD ?? PricingCatalog.estimate(model: session.model, usage: session.usage, tool: session.tool)
         if let cost, cost.isFinite, cost >= 0, !countZeroAsUnpriced || cost > 0 || session.costIsEstimate == false {
             subtotal += cost
             priced += 1
+            includesEstimate = includesEstimate || session.costUSD == nil || session.costIsEstimate == true
         } else {
             unpriced += 1
         }
@@ -19,6 +21,7 @@ struct SessionCostTotal: Equatable, Sendable {
         subtotal += other.subtotal
         priced += other.priced
         unpriced += other.unpriced
+        includesEstimate = includesEstimate || other.includesEstimate
     }
 
     var amount: Double? { priced > 0 ? subtotal : nil }

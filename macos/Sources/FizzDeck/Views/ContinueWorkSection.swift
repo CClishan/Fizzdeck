@@ -3,137 +3,101 @@ import SwiftUI
 struct ContinueWorkSection: View {
     @Environment(RepositoryStore.self) private var store
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
-    let items: [ContinueWorkItem]
+    let onProjectHover: (String, Bool) -> Void
 
     var body: some View {
-        Panel(title: FizzCopy.continueWorkTitle(copyMode), symbol: "play.circle", fillHeight: true) {
-            if let first = items.first {
-                VStack(spacing: FizzSpacing.row) {
-                    ContinueWorkRow(item: first, featured: true, copyMode: copyMode) { open(first) }
-                    ForEach(items.dropFirst()) { item in
-                        ContinueWorkRow(item: item, featured: false, copyMode: copyMode) { open(item) }
-                    }
+        let limit = copyMode == .plain ? 3 : 4
+        let items = store.localSessionsLinked ? DashboardMetrics.continueWorkItems(projects: store.projects, limit: limit) : []
+        return VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            if items.isEmpty {
+                ForEach(HomeSort.recent.sort(store.projects).prefix(limit)) { project in
+                    projectCard(project)
                 }
             } else {
-                let projects = HomeSort.recent.sort(store.projects).prefix(3)
-                ForEach(projects) { project in
-                    HStack(spacing: FizzSpacing.row) {
-                        ProjectAccentDot(path: project.path)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: project.displayName)
-                                .font(FizzTypography.cardTitle)
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .help(project.displayName)
-                            if let recent = project.recent {
-                                Text(Format.relative(recent))
-                                    .font(FizzTypography.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        FizzActionButton(title: FizzL10n.text("打开进度", "Open Progress"), height: .compact,
-                                         prominence: project.path == projects.first?.path ? .primary : .secondary,
-                                         keyboardNavigation: true) {
-                            store.openProject(project, tab: .progress)
-                        }
-                        .fixedSize()
-                        .accessibilityLabel(FizzL10n.text("打开 \(project.displayName) 的进度", "Open Progress for \(project.displayName)"))
-                    }
+                ForEach(items, id: \.project.path) { item in
+                    projectCard(item.project, item: item)
                 }
             }
         }
     }
 
-    private func open(_ item: ContinueWorkItem) {
-        store.openProject(item.project, tab: .progress, sessionID: item.session.id)
+    private func projectCard(_ project: RepoProject, item: ContinueWorkItem? = nil) -> some View {
+        ContinueWorkCard(project: project, item: item) {
+            store.openProject(project, tab: .progress, sessionID: item?.session.id)
+        }
+        .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.project(project.path): $0] }
+        .onHover { onProjectHover(project.path, $0) }
+        .onDisappear { onProjectHover(project.path, false) }
     }
 }
 
-private struct ContinueWorkRow: View {
-    let item: ContinueWorkItem
-    let featured: Bool
-    let copyMode: CopyMode
+private struct ContinueWorkCard: View {
+    let project: RepoProject
+    let item: ContinueWorkItem?
     let onOpen: () -> Void
 
-    private var summary: String {
-        if featured, copyMode == .plain, let cached = SummaryEngine.shared.sessionSummaries[item.session.stableID],
-           cached.isAIGenerated, cached.fingerprint == SummaryCacheStore.sessionFingerprint(for: item.session) {
-            return cached.headline
-        }
-        let cleaned = SessionSummaryText.clean(item.summary)
-        return cleaned.isEmpty ? FizzL10n.text("\(item.toolTitle) 会话", "\(item.toolTitle) session") : cleaned
-    }
-
-    private var metadataLine: String {
-        var parts = [Format.relative(item.modified)]
-        if item.touchedFileCount > 0 { parts.append(FizzL10n.text("改了 \(item.touchedFileCount) 个文件", "\(SessionSummaryText.englishCount(item.touchedFileCount, "file")) changed")) }
-        if let minutes = item.durationMinutes, minutes > 0 { parts.append(FizzL10n.text("\(minutes) 分钟", "\(minutes) min")) }
-        if let cost = Format.cost(item.session.costUSD, estimated: item.session.costIsEstimate ?? false) {
-            parts.append(cost)
-        }
-        return parts.joined(separator: " · ")
-    }
+    @State private var showsActions = false
 
     var body: some View {
-        if featured {
-            VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                projectLink
-                FlowLayout(spacing: FizzSpacing.row) {
-                    SessionContinueButton(project: item.project, style: .prominent)
-                    HandoffCopyButton(project: item.project, compact: true)
+        let showActions = { showsActions = true }
+        ZStack(alignment: .trailing) {
+            Button(action: onOpen) {
+                HStack(spacing: FizzSpacing.row) {
+                    ProjectAccentDot(path: project.path)
+                    projectSummary
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(.primary)
+                .padding(.leading, FizzSpacing.card)
+                .padding(.trailing, FizzSpacing.card + FizzSpacing.row + FizzControlHeight.compact.rawValue)
+                .padding(.vertical, FizzSpacing.row)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .contentShape(RoundedRectangle(cornerRadius: FizzRadius.card))
             }
-            .task(id: copyMode == .plain ? item.session : nil) {
-                guard copyMode == .plain else { return }
-                _ = SummaryEngine.shared.cachedOrRuleBasedSessionSummary(
-                    for: item.session, projectName: item.project.displayName, copyMode: copyMode
-                )
-            }
-        } else {
-            HStack(spacing: FizzSpacing.row) {
-                projectLink
-                SessionContinueButton(project: item.project, style: .compact)
-            }
-            .padding(.vertical, 4)
-            .fizzProgressiveRow()
+            .buttonStyle(.plain)
+            .fizzKeyboardAction(action: onOpen)
+            .help(FizzL10n.text("查看 \(project.displayName) 的进度", "View Progress for \(project.displayName)"))
+
+            FizzIconButton(title: FizzL10n.text("\(project.displayName) 的项目操作", "Actions for \(project.displayName)"),
+                           symbol: "ellipsis", height: .compact, action: showActions)
+                .fizzKeyboardAction(action: showActions)
+                .popover(isPresented: $showsActions) {
+                    HStack(spacing: FizzSpacing.row) {
+                        if item != nil { SessionContinueButton(project: project) }
+                        HandoffCopyButton(project: project, compact: true)
+                    }
+                    .fixedSize()
+                    .padding(FizzSpacing.card)
+                }
+                .padding(.trailing, FizzSpacing.card)
         }
+        .fizzCard(radius: FizzRadius.card)
     }
 
-    private var projectLink: some View {
-        Button(action: onOpen) {
-            HStack(alignment: .top, spacing: FizzSpacing.row) {
-                ProjectAccentDot(path: item.project.path).padding(.top, 6)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(item.project.displayName)
-                            .font(FizzTypography.cardTitle)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if item.endedWithError {
-                            FizzIcon(.xs, symbol: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.secondary)
-                                .accessibilityLabel(FizzL10n.text("报错结束", "Failed"))
-                        }
-                        if featured { HomeToolBadge(tool: item.session.tool, compact: true).fixedSize() }
-                    }
-                    Text(summary)
-                        .font(featured ? FizzTypography.body : FizzTypography.caption)
+    private var projectSummary: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(verbatim: project.displayName)
+                    .font(FizzTypography.cardTitle)
+                    .lineLimit(1)
+                if item?.endedWithError == true {
+                    FizzIcon(.xs, symbol: "exclamationmark.triangle.fill")
                         .foregroundStyle(.secondary)
-                        .lineLimit(featured ? 2 : 1)
-                    Text(featured ? metadataLine : Format.relative(item.modified))
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(FizzL10n.text("报错结束", "Failed"))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .foregroundStyle(.primary)
-            .contentShape(Rectangle())
+            if let date = item?.modified ?? project.recent {
+                HStack(spacing: 4) {
+                    if let item {
+                        Text(verbatim: item.summary)
+                        Text("·").accessibilityHidden(true)
+                    }
+                    Text(Format.relative(date)).fixedSize()
+                }
+                .font(FizzTypography.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
         }
-        .buttonStyle(.plain)
-        .fizzKeyboardAction(!featured, action: onOpen)
-        .help(FizzL10n.text("查看 \(item.project.displayName) 的进度", "View Progress for \(item.project.displayName)"))
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

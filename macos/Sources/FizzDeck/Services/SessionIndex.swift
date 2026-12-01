@@ -13,7 +13,7 @@ enum SessionTestResult: String, Codable, Sendable, Hashable {
 
 struct SessionRecord: Codable, Sendable, Hashable {
     let tool: String
-    let id: String
+    fileprivate(set) var id: String
     let cwd: String?
     let startedAt: Date?
     let modified: Date
@@ -142,9 +142,10 @@ struct SessionRecord: Codable, Sendable, Hashable {
 private struct SessionCacheEntry: Codable {
     let mtime: TimeInterval
     let fileSize: Int64
-    let record: SessionRecord?
+    var record: SessionRecord?
     var databaseRevision: Int64? = nil
     var metricsVersion: Int? = nil
+    var usesCodexRolloutID: Bool? = nil
 }
 
 private struct SessionCachePayload: Codable {
@@ -190,10 +191,16 @@ enum SessionIndex {
             let key = PathTools.normalize(file.path)
             let stamp = fileStamp(file)
             if let stamp,
-               let cached = cache[key],
+               var cached = cache[key],
                cached.metricsVersion == transcriptMetricsVersion,
                abs(cached.mtime - stamp.mtime) < 0.001,
                cached.fileSize == stamp.fileSize {
+                if cached.usesCodexRolloutID != true, cached.record != nil, let header = codexHeader(in: file) {
+                    // The previous metrics are still valid for this file; only its identifier was wrong.
+                    cached.record?.id = header.id
+                    cached.usesCodexRolloutID = true
+                    changed = true
+                }
                 nextCache[key] = cached
                 if let record = cached.record { records.append(record.sourced(at: key)) }
                 continue
@@ -202,7 +209,8 @@ enum SessionIndex {
             if let record { records.append(record.sourced(at: key)) }
             if let stamp {
                 nextCache[key] = SessionCacheEntry(
-                    mtime: stamp.mtime, fileSize: stamp.fileSize, record: record, metricsVersion: transcriptMetricsVersion
+                    mtime: stamp.mtime, fileSize: stamp.fileSize, record: record, metricsVersion: transcriptMetricsVersion,
+                    usesCodexRolloutID: true
                 )
                 changed = true
             }
@@ -681,21 +689,31 @@ enum SessionIndex {
         return files
     }
 
-    private static func parseCodex(_ file: URL) -> SessionRecord? {
-        guard let stamp = fileStamp(file) else { return nil }
-        let modified = Date(timeIntervalSince1970: stamp.mtime)
-        let head = FileTools.head(file, bytes: 32 * 1024)
-        guard let firstLine = head.split(separator: "\n").first,
-              let data = String(firstLine).data(using: .utf8),
-              let meta = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    static func codexRolloutID(_ id: String?, legacyID: String?) -> String? {
+        // A fork can keep the parent in session_id while id identifies this rollout.
+        if let id, !id.isEmpty { return id }
+        if let legacyID, !legacyID.isEmpty { return legacyID }
+        return nil
+    }
+
+    private static func codexHeader(in file: URL) -> (id: String, cwd: String, startedAt: Date?)? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 32 * 1024),
+              let firstLine = data.split(separator: 0x0A, maxSplits: 1).first,
+              let meta = try? JSONSerialization.jsonObject(with: firstLine) as? [String: Any],
               let payload = meta["payload"] as? [String: Any],
               let cwd = payload["cwd"] as? String
         else { return nil }
 
-        let id = (payload["session_id"] as? String)
-            ?? (payload["id"] as? String)
+        let id = codexRolloutID(payload["id"] as? String, legacyID: payload["session_id"] as? String)
             ?? file.deletingPathExtension().lastPathComponent
-        let startedAt = (meta["timestamp"] as? String).flatMap(Format.isoDate)
+        return (id, cwd, (meta["timestamp"] as? String).flatMap(Format.isoDate))
+    }
+
+    private static func parseCodex(_ file: URL) -> SessionRecord? {
+        guard let stamp = fileStamp(file), let (id, cwd, startedAt) = codexHeader(in: file) else { return nil }
+        let modified = Date(timeIntervalSince1970: stamp.mtime)
 
         var firstUser: String?
         var lastUser: String?

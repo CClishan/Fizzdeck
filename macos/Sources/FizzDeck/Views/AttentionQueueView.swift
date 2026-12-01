@@ -18,6 +18,8 @@ struct AttentionQueueView: View {
     var fillHeight = false
     var workbenchItems: [ProjectAttentionItem]?
     var workbenchDate: Date?
+    var bentoWidth: CGFloat?
+    var onBentoHover: ((String, Bool) -> Void)?
     private let collapsedLimit = 4
     private var now: Date { workbenchDate ?? localDate }
 
@@ -80,32 +82,12 @@ struct AttentionQueueView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, FizzSpacing.row)
+            } else if let bentoWidth {
+                bento(rows, width: bentoWidth)
             } else {
                 VStack(spacing: 0) {
                     ForEach(rows) { item in
-                        AttentionRow(
-                            item: item,
-                            inlineAction: item.inlineAction,
-                            isActing: isActing(item),
-                            copied: copiedItemID == item.id,
-                            feedback: feedback[item.id],
-                            copyMode: copyMode,
-                            open: { store.openAttentionItem(item) },
-                            dismissExpiry: item.expiringMarks.isEmpty ? nil : { dismissExpiry(item) },
-                            perform: { perform($0, for: item) }
-                        ) {
-                            if item.kind == .expiringMarks {
-                                Button(FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), systemImage: "bell.slash") { dismissExpiry(item) }
-                            } else {
-                                Menu(FizzL10n.text("稍后提醒", "Remind me later")) {
-                                    Button(FizzL10n.text("1 小时后", "In an hour")) { snooze(item, until: Date().addingTimeInterval(60 * 60)) }
-                                    Button(FizzL10n.text("明天 9:00", "Tomorrow at 9:00 AM")) { snooze(item, until: tomorrowMorning) }
-                                }
-                                Divider()
-                                Button(FizzL10n.text("忽略此提醒", "Mute this reminder"), systemImage: "bell.slash") { mute(item) }
-                            }
-                        }
-
+                        row(item)
                         if item.id != rows.last?.id {
                             Divider().opacity(0.38)
                         }
@@ -152,13 +134,54 @@ struct AttentionQueueView: View {
         }
     }
 
+    private func bento(_ rows: [ProjectAttentionItem], width: CGFloat) -> some View {
+        let columns = width >= 360 && rows.count > 1 ? 2 : 1
+        let column = GridItem(.flexible(minimum: 0), spacing: FizzSpacing.row, alignment: .topLeading)
+        return LazyVGrid(columns: Array(repeating: column, count: columns), spacing: FizzSpacing.row) {
+            ForEach(rows) { item in
+                row(item, inBento: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill)
+                    .onHover { onBentoHover?(item.id, $0) }
+                    .onDisappear { onBentoHover?(item.id, false) }
+            }
+        }
+    }
+
+    private func row(_ item: ProjectAttentionItem, inBento: Bool = false) -> some View {
+        AttentionRow(
+            item: item,
+            inlineAction: item.inlineAction,
+            isActing: isActing(item),
+            copied: copiedItemID == item.id,
+            feedback: feedback[item.id],
+            copyMode: copyMode,
+            inBento: inBento,
+            open: { store.openAttentionItem(item) },
+            dismissExpiry: item.expiringMarks.isEmpty ? nil : { dismissExpiry(item) },
+            perform: { perform($0, for: item) }
+        ) {
+            if item.kind == .expiringMarks {
+                Button(FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), systemImage: "bell.slash") { dismissExpiry(item) }
+            } else {
+                Menu(FizzL10n.text("稍后提醒", "Remind me later")) {
+                    Button(FizzL10n.text("1 小时后", "In an hour")) { snooze(item, until: Date().addingTimeInterval(60 * 60)) }
+                    Button(FizzL10n.text("明天 9:00", "Tomorrow at 9:00 AM")) { snooze(item, until: tomorrowMorning) }
+                }
+                Divider()
+                Button(FizzL10n.text("忽略此提醒", "Mute this reminder"), systemImage: "bell.slash") { mute(item) }
+            }
+        }
+    }
+
     private var categoryTabs: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             FizzSegmentedCapsule(
                 items: [nil] + availableKinds.map(\.kind),
                 selection: $selectedKind,
                 height: .compact,
-                horizontalPadding: 9
+                horizontalPadding: 9,
+                keyboardNavigation: bentoWidth != nil
             ) { kind, _ in
                 HStack(spacing: 4) {
                     Text(kind?.shortTitle ?? FizzL10n.text("全部", "All"))
@@ -302,6 +325,7 @@ private struct AttentionRow<ContextActions: View>: View {
     let copied: Bool
     let feedback: AttentionFeedback?
     var copyMode: CopyMode = .plain
+    var inBento = false
     let open: () -> Void
     let dismissExpiry: (() -> Void)?
     let perform: (AttentionInlineAction) -> Void
@@ -323,60 +347,74 @@ private struct AttentionRow<ContextActions: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: FizzSpacing.row) {
-            Button(action: open) {
-                HStack(spacing: FizzSpacing.row) {
-                    FizzIcon(.sm, symbol: item.kind.symbol)
-                        .foregroundStyle(.secondary)
-                        .frame(width: FizzControlHeight.compact.rawValue)
-                        .accessibilityHidden(true)
+        let layout = inBento ? AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.row))
+            : AnyLayout(HStackLayout(spacing: FizzSpacing.row))
+        return layout {
+            itemLink
+            if isActing || inlineAction != nil || dismissExpiry != nil {
+                HStack(spacing: FizzSpacing.row) { actionButtons }
+            }
+        }
+        .padding(.vertical, FizzSpacing.row)
+        .padding(.horizontal, inBento ? FizzSpacing.row : 0)
+        .fizzProgressiveRow(highlight: true)
+    }
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 4) { nameAndTag }.fixedSize()
-                            VStack(alignment: .leading, spacing: 2) { nameAndTag }
-                        }
+    private var itemLink: some View {
+        Button(action: open) {
+            HStack(spacing: FizzSpacing.row) {
+                FizzIcon(.sm, symbol: item.kind.symbol)
+                    .foregroundStyle(.secondary)
+                    .frame(width: inBento ? 16 : FizzControlHeight.compact.rawValue)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) { nameAndTag }.fixedSize()
+                        VStack(alignment: .leading, spacing: 2) { nameAndTag }
+                    }
+                    if let message = feedback?.message ?? (inBento ? nil : item.detail) {
                         HStack(spacing: 4) {
                             if feedback?.failed == true { FizzStatusDot(tint: FizzTheme.statusDanger) }
-                            Text(feedback?.message ?? item.detail)
+                            Text(message)
                                 .font(FizzTypography.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(.plain)
-            .fizzKeyboardAction(action: open)
-            .help(item.kind == .expiringMarks ? FizzL10n.text("查看最早到期的标记，可在详情中永久保留", "Open the first mark to expire. Pin it in Progress to keep it.") : FizzL10n.text("打开 \(item.project.displayName) 的\(item.kind.tab.title(for: copyMode))；右键可稍后或忽略", "Open \(item.kind.tab.title(for: copyMode)) for \(item.project.displayName). Right-click to snooze or mute this reminder."))
-            .contextMenu { contextActions }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: open)
+        .help(item.kind == .expiringMarks ? FizzL10n.text("查看最早到期的标记，可在详情中永久保留", "Open the first mark to expire. Pin it in Progress to keep it.") : FizzL10n.text("打开 \(item.project.displayName) 的\(item.kind.tab.title(for: copyMode))；右键可稍后或忽略", "Open \(item.kind.tab.title(for: copyMode)) for \(item.project.displayName). Right-click to snooze or mute this reminder."))
+        .contextMenu { contextActions }
+    }
 
-            if isActing {
-                ProgressView()
-                    .controlSize(.mini)
-                    .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
-            } else if let inlineAction {
-                let act = { perform(inlineAction) }
-                if copyMode == .plain || inlineAction == .pinMark {
-                    let title = inlineAction == .pinMark && item.expiringMarks.count > 1 ? FizzL10n.text("固定最早到期", "Pin earliest") : inlineAction.plainTitle
-                    FizzActionButton(title: copied ? FizzL10n.text("已复制", "Copied") : title, height: .compact, keyboardNavigation: true, action: act)
-                        .fizzSecondaryAction()
-                } else {
-                    FizzIconButton(title: inlineAction.title, symbol: copied ? "checkmark" : inlineAction.symbol, height: .compact, action: act)
-                        .fizzKeyboardAction(action: act)
-                        .fizzSecondaryAction()
-                }
-            }
-            if let dismissExpiry {
-                FizzIconButton(title: FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), symbol: "bell.slash", height: .compact, action: dismissExpiry)
-                    .fizzKeyboardAction(action: dismissExpiry)
-                    .fizzSecondaryAction()
+    @ViewBuilder private var actionButtons: some View {
+        if isActing {
+            ProgressView()
+                .controlSize(.mini)
+                .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
+        } else if let inlineAction {
+            let act = { perform(inlineAction) }
+            if copyMode == .plain || inlineAction == .pinMark {
+                let title = inlineAction == .pinMark && item.expiringMarks.count > 1 ? FizzL10n.text("固定最早到期", "Pin earliest") : inlineAction.plainTitle
+                FizzActionButton(title: copied ? FizzL10n.text("已复制", "Copied") : title, height: .compact, keyboardNavigation: true, action: act)
+                    .fizzSecondaryAction(!inBento)
+            } else {
+                FizzIconButton(title: inlineAction.title, symbol: copied ? "checkmark" : inlineAction.symbol, height: .compact, action: act)
+                    .fizzKeyboardAction(action: act)
+                    .fizzSecondaryAction(!inBento)
             }
         }
-        .padding(.vertical, FizzSpacing.row)
-        .fizzProgressiveRow(highlight: true)
+        if let dismissExpiry {
+            FizzIconButton(title: FizzL10n.text("忽略本批提醒", "Dismiss these reminders"), symbol: "bell.slash", height: .compact, action: dismissExpiry)
+                .fizzKeyboardAction(action: dismissExpiry)
+                .fizzSecondaryAction(!inBento)
+        }
     }
 }
 

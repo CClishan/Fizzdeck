@@ -105,6 +105,7 @@ struct RecapMetricReading {
 
     var detail: String {
         if metric == .sessions {
+            if totals.archivedSessions > 0 { return totals.detail(metric) }
             guard let peakIndex else { return FizzL10n.text("本周期无对话", "No sessions this period") }
             let date = bucketTitle(at: peakIndex)
             return FizzL10n.text("\(date) 对话最多", "Busiest: \(date)")

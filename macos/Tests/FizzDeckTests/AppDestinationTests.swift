@@ -20,9 +20,9 @@ final class AppDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testCommandFourOpensRecapAndClearsProjectContext() throws {
+    func testCommandFourOpensStatisticsAndClearsProjectContext() throws {
         let store = RepositoryStore()
-        for (language, expected) in [(FizzLanguage.chinese, "复盘"), (.english, "Recap")] {
+        for (language, expected) in [(FizzLanguage.chinese, "统计"), (.english, "Statistics")] {
             try FizzL10n.$languageOverride.withValue(language) {
                 let commands = AppDestination.workspaceCommands
                 XCTAssertEqual(Set(commands.map(\.key)).count, commands.count)

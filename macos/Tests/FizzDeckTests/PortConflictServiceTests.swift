@@ -234,7 +234,12 @@ final class PortConflictServiceTests: ChineseInterfaceTestCase {
         let (second, _) = try await startListener(in: dir, port: port, log: "external.log").waitUntilReady()
         let shared = try await DeveloperListener.scan(ports: [port], projects: [project])
         XCTAssertEqual(shared.count, 2)
-        XCTAssertNil(shared.first(where: { $0.process.pid == second.processIdentifier })?.owner)
+        let external = try XCTUnwrap(shared.first { $0.process.pid == second.processIdentifier })
+        XCTAssertNil(external.owner)
+        XCTAssertEqual(external.displayProject, project)
+        let externalIdentity = try XCTUnwrap(external.process.identity)
+        XCTAssertNil(PreviewProject.match(externalIdentity, on: port == 1 ? 2 : port - 1, among: [project]))
+        XCTAssertNil(PreviewProject.match(externalIdentity, on: port, among: [project, samePort]))
         let both = try XCTUnwrap(shared.first?.conflict)
         let noSelection = await PortConflictService.terminateConfirmed(both.confirmedByUser())
         XCTAssertFalse(noSelection.succeeded)
@@ -246,6 +251,8 @@ final class PortConflictServiceTests: ChineseInterfaceTestCase {
         XCTAssertTrue(second.isRunning)
         let remaining = try await PortConflictService.snapshot(ports: [port])
         XCTAssertEqual(remaining.first?.occupants.map(\.pid), [second.processIdentifier])
+        let externalPreview = await PortConflictService.previewURL(port: port, occupant: external.process, project: project)
+        XCTAssertNil(externalPreview)
     }
 
     func testStalePIDOwnerCommandGenerationOrManagedProofNeverSignalsTheFixture() async throws {

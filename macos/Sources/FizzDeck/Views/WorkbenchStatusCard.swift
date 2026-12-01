@@ -68,6 +68,7 @@ struct WorkbenchStatusCard: View {
     let runningProjects: [RepoProject]
     let cloudProjects: [RepoProject]
     let healthAlerts: [HealthAlert]
+    let width: CGFloat
     private let rowLimit = 3
 
     private var groups: [Group] {
@@ -100,18 +101,15 @@ struct WorkbenchStatusCard: View {
         let groups = groups
         let visible = groups.filter { selected == nil || selected == $0.id }
         if !groups.isEmpty {
+            let contentWidth = max(0, width - FizzSpacing.panel * 2)
+            let paired = selected == nil && visible.count > 1 && contentWidth >= 600
+            let groupWidth = paired ? (contentWidth - FizzSpacing.grid) / 2 : contentWidth
+            let column = GridItem(.flexible(minimum: 0), spacing: FizzSpacing.grid, alignment: .topLeading)
             Panel(title: FizzL10n.text("运行与健康", "Services and health"), symbol: "bolt.heart") {
                 if groups.count > 1 { filterBar(groups) }
-                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                LazyVGrid(columns: Array(repeating: column, count: paired ? 2 : 1), spacing: FizzSpacing.grid) {
                     ForEach(visible) { group in
-                        VStack(alignment: .leading, spacing: 0) {
-                            if selected == nil { groupHeading(group.id) }
-                            let rows = expanded ? group.entries[...] : group.entries.prefix(rowLimit)
-                            ForEach(rows) { entry in
-                                if entry.id != rows.first?.id { FizzSectionDivider() }
-                                projectRow(entry, category: group.id)
-                            }
-                        }
+                        groupContent(group, width: groupWidth)
                     }
                 }
             } accessory: {
@@ -127,6 +125,21 @@ struct WorkbenchStatusCard: View {
             }
             .onChange(of: groups.map(\.id)) { _, categories in
                 if let selected, !categories.contains(selected) { self.selected = nil }
+            }
+        }
+    }
+
+    private func groupContent(_ group: Group, width: CGFloat) -> some View {
+        let entries = expanded ? group.entries[...] : group.entries.prefix(rowLimit)
+        let minimumEntryWidth: CGFloat = group.id == .services ? 224 : 170
+        let paired = entries.count > 1 && width >= minimumEntryWidth * 2 + FizzSpacing.row
+        let column = GridItem(.flexible(minimum: 0), spacing: FizzSpacing.row, alignment: .topLeading)
+        return VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            if selected == nil { groupHeading(group.id) }
+            LazyVGrid(columns: Array(repeating: column, count: paired ? 2 : 1), spacing: FizzSpacing.row) {
+                ForEach(entries) { entry in
+                    projectRow(entry, category: group.id)
+                }
             }
         }
     }
@@ -155,51 +168,64 @@ struct WorkbenchStatusCard: View {
         }
         .foregroundStyle(.secondary)
         .accessibilityAddTraits(.isHeader)
-        .padding(.bottom, 3)
     }
 
     private func projectRow(_ entry: Entry, category: Category) -> some View {
-        HStack(spacing: FizzSpacing.row) {
-            Button {
-                if let project = entry.project {
-                    store.openProject(project, tab: category.tab)
-                    if category == .cleanup { store.requestedCleanupSheet = true }
-                } else {
-                    store.openCleanup()
-                }
-            } label: {
+        let open = {
+            if let project = entry.project {
+                store.openProject(project, tab: category.tab)
+                if category == .cleanup { store.requestedCleanupSheet = true }
+            } else {
+                store.openCleanup()
+            }
+        }
+        return HStack(spacing: FizzSpacing.row) {
+            Button(action: open) {
                 HStack(spacing: FizzSpacing.row) {
                     if let project = entry.project {
                         ProjectBadgeIcon(project: project, size: 21, framed: false)
+                            .accessibilityHidden(true)
                     } else {
                         FizzIcon(.md, symbol: category.symbol).frame(width: 21).accessibilityHidden(true)
                     }
-                    Text(verbatim: entry.title).font(FizzTypography.body(.medium)).lineLimit(1)
-                    Spacer(minLength: 5)
-                    if let detail = entry.detail {
-                        Text(verbatim: detail).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: entry.title).font(FizzTypography.body(.medium)).lineLimit(2)
+                        if let detail = entry.detail {
+                            Text(verbatim: detail).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
                 }
-                .padding(.vertical, 6).padding(.horizontal, 4)
+                .padding(.vertical, 6)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).fizzQuietFocus()
+            .buttonStyle(.plain)
+            .fizzKeyboardAction(action: open)
+            .fizzQuietFocus()
             .accessibilityElement(children: .combine)
+            .help(entry.title)
 
             if category == .services, let project = entry.project {
-                FizzActionButton(title: FizzL10n.text("停止…", "Stop…"), height: .compact, role: .destructive) {
+                FizzActionButton(title: FizzL10n.text("停止…", "Stop…"), height: .compact, role: .destructive, keyboardNavigation: true) {
                     Task { await actions.stop(project, store: store) }
                 }
                 .disabled(actions.isBusy(project.path))
+                .accessibilityLabel(FizzL10n.text("停止 \(entry.title)…", "Stop \(entry.title)…"))
                 if actions.developmentLaunches[project.path]?.previewURL != nil {
-                    FizzIconButton(title: FizzL10n.text("预览", "Preview"), symbol: "arrow.up.right", height: .compact) {
+                    let preview: () -> Void = {
                         Task { await actions.openDevelopmentPreview(for: project) }
                     }
+                    FizzIconButton(title: FizzL10n.text("预览", "Preview"), symbol: "arrow.up.right", height: .compact, action: preview)
+                        .fizzKeyboardAction(action: preview)
+                        .accessibilityLabel(FizzL10n.text("预览 \(entry.title)", "Preview \(entry.title)"))
                 }
             }
         }
         .frame(minHeight: 36)
+        .padding(.horizontal, FizzSpacing.row)
+        .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill)
     }
 
 }

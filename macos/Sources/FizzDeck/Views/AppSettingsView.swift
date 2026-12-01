@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct AppSettingsView: View {
+    var updateRequest = 0
     @AppStorage(AppearancePreferences.key) private var appearance: AppAppearance = .system
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismissWindow) private var dismissWindow
@@ -24,6 +25,9 @@ struct AppSettingsView: View {
         .background(FizzBackground())
         .preferredColorScheme(appearance.colorScheme)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: page)
+        .onChange(of: updateRequest, initial: true) { _, request in
+            if request > 0 { page = .about }
+        }
     }
 
     private var settingsBody: some View {
@@ -56,7 +60,7 @@ struct AppSettingsView: View {
                 case .aiAndMarks:
                     AIAndMarksSettingsPage()
                 case .about:
-                    AboutSettingsPage()
+                    AboutSettingsPage(updateRequest: updateRequest)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -404,6 +408,7 @@ private struct SessionsSettingsPage: View {
 }
 
 private struct AboutSettingsPage: View {
+    let updateRequest: Int
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var updater = AppUpdateController()
@@ -491,10 +496,9 @@ private struct AboutSettingsPage: View {
                 value: updater.state
             )
         }
-        .task {
-            if case .idle = updater.state {
-                await updater.check()
-            }
+        // The menu bar can request a fresh check while this pane is already visible.
+        .onChange(of: updateRequest, initial: true) { _, _ in
+            if !updater.isBusy { Task { await updater.check() } }
         }
         .alert(
             FizzL10n.text("无法自动安装", "Couldn’t install the update"),

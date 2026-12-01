@@ -2,17 +2,14 @@ import Foundation
 
 enum HoverPeekTarget: Equatable, Sendable {
     case project(String)
-    case activity(TimelineBlock, day: Date)
 
     var path: String {
         switch self {
         case .project(let path): path
-        case .activity(let block, _): block.projectPath
         }
     }
 }
 
-/// Both entry points project the same indexed project. Only the caption belongs to the hovered event.
 struct HoverPeekModel: Equatable, Sendable {
     let title: String
     let metadata: String
@@ -33,14 +30,9 @@ struct HoverPeekModel: Equatable, Sendable {
         else { resumable = conversations.filter(canResume).min(by: newestFirst) }
 
         var caption: [String] = []
-        switch target {
-        case .activity(let block, let day):
-            caption = [Format.monthDay(day), block.detail]
-        case .project:
-            if let latest { caption = [HomeDashboardModel.toolTitle(latest.tool), Format.shortDate(latest.modified)] }
-            else if let date = project.recent { caption = [Format.shortDate(date)] }
-            if let branch = project.branch, !branch.isEmpty { caption.append(branch) }
-        }
+        if let latest { caption = [HomeDashboardModel.toolTitle(latest.tool), Format.shortDate(latest.modified)] }
+        else if let date = project.recent { caption = [Format.shortDate(date)] }
+        if let branch = project.branch, !branch.isEmpty { caption.append(branch) }
         if projectStatus == .aiWorking { caption.append(FizzL10n.text("AI 正在工作", "AI is working")) }
         if projectStatus == .broken { caption.append(FizzL10n.text("运行或对话报错", "Run or conversation failed")) }
 

@@ -193,18 +193,25 @@ struct DeveloperListener: Identifiable, Sendable {
     let process: PortOccupant
     let owner: PreviewProject?
     let possibleOrphan: Bool
+    var matchedProject: PreviewProject? = nil
     var id: String { "\(conflict.port):\(process.pid)" }
-    var label: String { owner.map { FizzL10n.text("受管 · \($0.title)", "Managed · \($0.title)") } ?? (possibleOrphan ? FizzL10n.text("未受管 · 疑似孤儿", "Unmanaged · possibly orphaned") : FizzL10n.text("未受管", "Unmanaged")) }
+    var displayProject: PreviewProject? { owner ?? matchedProject }
+    var label: String {
+        if let owner { return FizzL10n.text("受管 · \(owner.title)", "Managed · \(owner.title)") }
+        if let matchedProject { return FizzL10n.text("外部监听 · \(matchedProject.title)", "External · \(matchedProject.title)") }
+        return possibleOrphan ? FizzL10n.text("未受管 · 疑似孤儿", "Unmanaged · possibly orphaned") : FizzL10n.text("未受管", "Unmanaged")
+    }
 
     static func scan(ports: Set<Int>, projects: [PreviewProject]) async throws -> [Self] {
         try await PortConflictService.snapshot(ports: ports).flatMap { conflict in
             conflict.occupants.map { item in
                 let owner = item.canStop ? PreviewProject.owner(of: item.pid, among: projects) : nil
+                let matchedProject = owner == nil ? item.identity.flatMap { PreviewProject.match($0, on: conflict.port, among: projects) } : nil
                 // launchd is also the legitimate parent of many agents; never call PPID 1 alone an orphan.
                 let runtime = item.identity.map { URL(fileURLWithPath: $0.executable).lastPathComponent.lowercased() } ?? ""
                 let devRuntime = ["node", "bun", "deno", "ruby", "java", "php"].contains(runtime) || runtime.hasPrefix("python")
                 let orphan = owner == nil && devRuntime && ListenerIdentity.bsdInfo(item.pid)?.pbi_ppid == 1
-                return Self(conflict: conflict, process: item, owner: owner, possibleOrphan: orphan)
+                return Self(conflict: conflict, process: item, owner: owner, possibleOrphan: orphan, matchedProject: matchedProject)
             }
         }
     }

@@ -54,7 +54,7 @@ enum AppDestination: Equatable, Hashable, Sendable {
         [("1", FizzL10n.text("工作台", "Workbench"), .dashboard),
          ("2", FizzL10n.text("项目库", "Library"), .library()),
          ("3", FizzL10n.text("体检", "Doctor"), .cleanup),
-         ("4", FizzL10n.text("复盘", "Recap"), .recap)]
+         ("4", FizzCopy.statisticsNavTitle, .recap)]
     }
 
     var isDashboard: Bool {

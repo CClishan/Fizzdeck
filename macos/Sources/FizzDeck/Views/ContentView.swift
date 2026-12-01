@@ -185,7 +185,7 @@ struct ContentView: View {
     private var detailContent: some View {
         switch store.destination {
         case .dashboard:
-            WorkbenchDashboardView(onShowRecap: store.openRecap)
+            WorkbenchDashboardView()
         case .conversations:
             ConversationsWorkspaceView(onShowRecap: store.openRecap)
         case .recap:

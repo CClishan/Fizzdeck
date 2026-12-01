@@ -1095,13 +1095,14 @@ private struct ProjectDevelopmentInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                VStack(spacing: FizzSpacing.row) {
+                HStack(spacing: FizzSpacing.row) {
                     if project.run != nil {
                         FizzActionButton(
                             title: running
                                 ? FizzL10n.text("停止服务", "Stop service")
                                 : FizzL10n.text("启动服务", "Start service"),
                             symbol: running ? "stop.fill" : "play.fill",
+                            height: .compact,
                             prominence: running ? .secondary : .primary
                         ) {
                             if running {
@@ -1110,29 +1111,25 @@ private struct ProjectDevelopmentInspector: View {
                                 Task { await actions.launch(project, store: store) }
                             }
                         }
-                        .frame(maxWidth: .infinity)
                         .disabled(busy || (!running && (launch != nil || (project.run?.port ?? 0) == 0)))
                     }
 
-                    HStack(spacing: FizzSpacing.row) {
-                        if running {
-                            FizzActionButton(
-                                title: FizzL10n.text("打开页面", "Open page"),
-                                symbol: "safari",
-                                height: .compact
-                            ) {
-                                Task { await actions.openDevelopmentPreview(for: project) }
-                            }
-                        }
-                        FizzActionButton(
-                            title: FizzL10n.text("完整日志", "Full log"),
-                            symbol: "terminal",
+                    if running {
+                        FizzIconButton(
+                            title: FizzL10n.text("打开页面", "Open page"),
+                            symbol: "safari",
                             height: .compact
                         ) {
-                            actions.openLog(for: project)
+                            Task { await actions.openDevelopmentPreview(for: project) }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    FizzActionButton(
+                        title: FizzL10n.text("完整日志", "Full log"),
+                        symbol: "terminal",
+                        height: .compact
+                    ) {
+                        actions.openLog(for: project)
+                    }
                 }
             }
 

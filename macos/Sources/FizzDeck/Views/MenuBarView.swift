@@ -7,32 +7,13 @@ struct MenuBarLabel: View {
 
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     private static let initialDate = Date()
+    private static let statusLogo: NSImage? = {
+        guard let image = FizzAsset.logo(for: .light)?.copy() as? NSImage, image.size.height > 0 else { return nil }
+        image.size = NSSize(width: 16 * image.size.width / image.size.height, height: 16)
+        image.isTemplate = true
+        return image
+    }()
     @State private var asOf = MenuBarLabel.initialDate
-
-    private func attentionCount(at now: Date) -> Int {
-        let focusedPaths = copyMode == .plain
-            ? ProjectFocusPolicy.partition(projects: store.projects, now: now).focusedPaths
-            : nil
-        let items = ProjectAttentionQueue
-            .items(
-                projects: store.projects,
-                testRuns: actions.testRuns,
-                focusedPaths: focusedPaths,
-                copyMode: copyMode,
-                doctorReports: store.doctorReports
-            )
-            .filter { item in
-                if copyMode == .plain && !item.kind.isCritical {
-                    return false
-                }
-                return !store.isAttentionSuppressed(
-                    for: item.project,
-                    kind: item.kind,
-                    at: now
-                )
-            }
-        return MenuBarAttentionSummary.count(items: items)
-    }
 
     static func nextExpiry(in projects: [RepoProject], mode: CopyMode, after asOf: Date,
                            preference: (RepoProject, ProjectAttentionKind) -> AttentionPreference?) -> Date? {
@@ -55,20 +36,24 @@ struct MenuBarLabel: View {
     }
 
     var body: some View {
-        let count = attentionCount(at: asOf)
+        let focused = copyMode == .plain ? ProjectFocusPolicy.partition(projects: store.projects, now: asOf).focusedPaths : nil
+        let count = menuBarAttentionCount(store, actions: actions, mode: copyMode, focusedPaths: focused, now: asOf)
         let deadline = Self.nextExpiry(in: store.projects, mode: copyMode, after: asOf, preference: store.attentionPreference)
-        let feedback = MenuBarHandoff.shared.feedback.current
-        let description = MenuBarHandoff.shared.feedbackTitle ?? FizzL10n.text("待处理 \(count) 项", "\(count) pending")
-        // Status-item layout snapshots this view: keep its shape and image size stable.
+        let pending = FizzL10n.text("待处理 \(count) 项", "\(count) pending")
+        let description = [pending, MenuBarHandoff.shared.feedbackTitle].compactMap { $0 }.joined(separator: " · ")
+        let badge = count > 0 ? count.formatted(.number.locale(FizzL10n.locale)) : nil
+        let title = [badge, MenuBarHandoff.shared.feedbackBadge].compactMap { $0 }.joined(separator: " ")
         HStack(spacing: 4) {
-            if count == 0, feedback == nil, let mark = FizzAsset.logo(for: .light) {
-                Image(nsImage: mark).resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: FizzIconSize.sm.rawValue, height: FizzIconSize.sm.rawValue)
+            if let mark = Self.statusLogo {
+                Image(nsImage: mark).renderingMode(.template)
             } else {
-                FizzIcon(.sm, symbol: feedback?.symbol ?? (count > 0 ? "exclamationmark.circle.fill" : "checkmark.circle"))
+                Image(systemName: "bubble.left.and.bubble.right")
             }
-            Text("\(count)").font(FizzTypography.caption(.semibold))
+            if !title.isEmpty {
+                Text(verbatim: title).font(FizzTypography.caption(.semibold))
+            }
         }
+        .fixedSize()
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(FizzL10n.text("FizzDeck，\(description)", "FizzDeck, \(description)"))
@@ -83,31 +68,27 @@ struct MenuBarLabel: View {
     }
 }
 
+@MainActor
+private func menuBarAttentionCount(_ store: RepositoryStore, actions: ProjectActions, mode: CopyMode,
+                                   focusedPaths: Set<String>?, now: Date) -> Int {
+    let items = ProjectAttentionQueue.items(
+        projects: store.projects, testRuns: actions.testRuns, focusedPaths: focusedPaths,
+        copyMode: mode, doctorReports: store.doctorReports
+    ).filter {
+        (mode == .pro || $0.kind.isCritical) && !store.isAttentionSuppressed(for: $0.project, kind: $0.kind, at: now)
+    }
+    return MenuBarAttentionSummary.count(items: items)
+}
+
 struct MenuBarMenu: View {
     let store: RepositoryStore
     let actions: ProjectActions
+    let requestUpdate: () -> Void
 
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
-
-    private func attentionCount(focusedPaths: Set<String>?) -> Int {
-        let now = Date()
-        return ProjectAttentionQueue
-            .items(
-                projects: store.projects,
-                testRuns: actions.testRuns,
-                focusedPaths: focusedPaths,
-                copyMode: copyMode,
-                doctorReports: store.doctorReports
-            )
-            .count {
-                !store.isAttentionSuppressed(
-                    for: $0.project,
-                    kind: $0.kind,
-                    at: now
-                )
-            }
-    }
 
     private var runningProjects: [RepoProject] {
         store.projects
@@ -116,81 +97,144 @@ struct MenuBarMenu: View {
     }
 
     var body: some View {
-        let partition = ProjectFocusPolicy.partition(projects: store.projects)
+        let now = Date()
+        let partition = ProjectFocusPolicy.partition(projects: store.projects, now: now)
         let focused = MenuBarRemoteProject.top(in: partition, activeAIPaths: store.activeAIProjectPaths)
-        let count = attentionCount(focusedPaths: copyMode == .plain ? partition.focusedPaths : nil)
+        let count = menuBarAttentionCount(store, actions: actions, mode: copyMode,
+                                         focusedPaths: copyMode == .plain ? partition.focusedPaths : nil, now: now)
         let running = runningProjects
-        Group {
-            if let title = MenuBarHandoff.shared.feedbackTitle {
-                Text(title)
-            }
-            Section(FizzL10n.text("关注项目", "Followed projects")) {
-                if focused.isEmpty {
-                    Text(FizzL10n.text("暂无关注项目", "No followed projects"))
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Button(action: showWorkbench) {
+                    HStack(spacing: 5) {
+                        Text("FizzDeck").font(FizzTypography.sectionTitle(.bold))
+                        FizzIcon(.xs, symbol: "chevron.right", ink: FizzTheme.tertiaryInk)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 26).contentShape(Rectangle())
                 }
-                ForEach(focused) { item in projectMenu(item) }
+                .buttonStyle(.plain)
+                .fizzKeyboardAction(action: showWorkbench)
+                .fizzQuietFocus()
+                .accessibilityLabel(FizzL10n.text("打开 FizzDeck 工作台", "Open FizzDeck Workbench"))
+                Spacer(minLength: 0)
+                moreMenu(focused: focused, running: running)
+            }
+            .padding(.leading, 7)
+
+            VStack(spacing: 8) {
+                MenuBarCard(title: FizzL10n.text("接着做", "Pick up work"),
+                            detail: focused.first?.title ?? FizzL10n.text("暂无关注项目", "No followed projects"),
+                            symbol: "folder", id: "resume") {
+                    if let first = focused.first {
+                        store.openProject(first.project, tab: .progress)
+                        presentMainWindow()
+                    } else {
+                        showWorkbench()
+                    }
+                }
+                MenuBarCard(title: FizzCopy.attentionTitle(copyMode),
+                            detail: count > 0 ? FizzL10n.text("\(count) 项待处理", "\(count) pending") : FizzL10n.text("暂无待处理", "Nothing pending"),
+                            symbol: "bell", id: "attention", action: showWorkbench)
+                MenuBarCard(title: FizzL10n.text("开发服务", "Dev services"),
+                            detail: FizzL10n.text("\(running.count) 个项目运行中", "\(SessionSummaryText.englishCount(running.count, "project")) running"),
+                            symbol: "terminal", id: "running") {
+                    store.openLibrary(LibraryQuery(runningOnly: true))
+                    presentMainWindow()
+                }
+                MenuBarCard(title: FizzCopy.statisticsNavTitle, detail: recapSummary(at: now),
+                            symbol: "chart.bar.xaxis", id: "recap") {
+                    store.openRecap()
+                    presentMainWindow()
+                }
             }
 
-            Divider()
-            Button(FizzL10n.text("打开总览", "Open Workbench")) {
-                store.openDashboard()
-                presentMainWindow()
+            VStack(spacing: 2) {
+                command(FizzL10n.text("设置…", "Settings…"), id: "settings", shortcut: "⌘,") { showSettings() }
+                    .keyboardShortcut(",", modifiers: .command)
+                command(FizzL10n.text("检查更新…", "Check for Updates…"), id: "updates") { showSettings(checking: true) }
+                FizzSectionDivider().padding(.horizontal, 7).padding(.vertical, 2)
+                command(FizzL10n.text("退出 FizzDeck", "Quit FizzDeck"), id: "quit", shortcut: "⌘Q") { NSApp.terminate(nil) }
+                    .keyboardShortcut("q", modifiers: .command)
+            }
+        }
+        .padding(12)
+        .frame(width: 300)
+    }
+
+    private func recapSummary(at now: Date) -> String {
+        guard store.localSessionsLinked else { return FizzL10n.text("未关联本机对话", "Local conversations not linked") }
+        guard !store.isLoadingLocalSessions else { return FizzL10n.text("正在索引本机对话…", "Indexing local conversations…") }
+        let count = DashboardMetrics.weeklyConversationTotals(projects: store.projects, now: now).sessions
+        return FizzL10n.text("近 7 天 \(count) 次对话", "Past 7 days: \(SessionSummaryText.englishCount(count, "conversation"))")
+    }
+
+    private func moreMenu(focused: [MenuBarRemoteProject], running: [RepoProject]) -> some View {
+        Menu {
+            if !focused.isEmpty {
+                Section(FizzL10n.text("关注项目", "Followed projects")) {
+                    ForEach(focused) { item in projectMenu(item) }
+                }
             }
             Button(FizzL10n.text("查看全部体检", "Open Doctor")) {
                 store.openCleanup()
                 presentMainWindow()
             }
-
-            if count > 0 {
-                Divider()
-                Section(FizzCopy.attentionTitle(copyMode)) {
-                    Button(FizzL10n.text("查看 \(count) 项\(FizzCopy.attentionTitle(copyMode))", "\(FizzCopy.attentionTitle(copyMode)): \(count)")) {
-                        store.openDashboard()
-                        presentMainWindow()
-                    }
-                }
-            }
-
             if !running.isEmpty {
-                Divider()
                 Section(FizzL10n.text("正在运行的服务", "Running services")) {
                     ForEach(running) { project in
+                        let name = SecretRedactor.redact(project.displayName).text
                         if let launch = actions.developmentLaunches[project.path], launch.previewURL != nil {
-                            MenuBarServiceRow {
+                            Button(FizzL10n.text("打开 \(name) 预览 · :\(launch.port)", "Preview \(name) · :\(launch.port)")) {
                                 Task { await actions.openDevelopmentPreview(for: project) }
-                            } content: {
-                                HStack(spacing: 8) {
-                                    RunningPulseDot()
-                                    Text(FizzL10n.text("打开 \(project.displayName) 预览", "Preview \(project.displayName)"))
-                                        .lineLimit(1)
-                                    Spacer(minLength: 12)
-                                    Text(verbatim: ":\(launch.port)")
-                                        .font(FizzTypography.monoSmall)
-                                        .foregroundStyle(.secondary)
-                                }
                             }
                         }
-                        MenuBarServiceRow {
+                        Button(FizzL10n.text("停止 \(name)…", "Stop \(name)…")) {
                             Task { await actions.stop(project, store: store, presentNotice: presentMainWindow) }
-                        } content: {
-                            HStack(spacing: 8) {
-                                FizzIcon(.xs, symbol: "stop.fill")
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 9)
-                                Text(FizzL10n.text("停止 \(project.displayName)…", "Stop \(project.displayName)…"))
-                                    .lineLimit(1)
-                                Spacer(minLength: 12)
-                            }
                         }
                     }
                 }
             }
-
-            Divider()
-            Button(FizzL10n.text("退出 FizzDeck", "Quit FizzDeck")) {
-                NSApp.terminate(nil)
-            }
+        } label: {
+            FizzIcon(.md, symbol: "ellipsis", ink: FizzTheme.secondaryInk)
+                .frame(width: 29, height: 26)
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(FizzL10n.text("更多操作", "More actions"))
+        .accessibilityIdentifier("menu-bar.more")
+    }
+
+    private func command(_ title: String, id: String, shortcut: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(FizzTypography.body)
+                Spacer(minLength: 8)
+                if let shortcut {
+                    Text(verbatim: shortcut).font(FizzTypography.caption)
+                        .foregroundStyle(FizzTheme.tertiaryInk).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 8).frame(minHeight: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: action)
+        .fizzQuietFocus()
+        .accessibilityIdentifier("menu-bar.\(id)")
+    }
+
+    private func showWorkbench() {
+        store.openDashboard()
+        presentMainWindow()
+    }
+
+    private func showSettings(checking: Bool = false) {
+        if checking { requestUpdate() }
+        dismiss()
+        NSApp.activate(ignoringOtherApps: true)
+        openSettings()
     }
 
     private func projectMenu(_ item: MenuBarRemoteProject) -> some View {
@@ -269,6 +313,7 @@ struct MenuBarMenu: View {
     }
 
     private func presentMainWindow() {
+        dismiss()
         if let window = NSApp.windows.first(where: {
             $0.canBecomeMain && $0.title == "FizzDeck"
         }) {
@@ -332,6 +377,10 @@ final class MenuBarHandoff {
     }
 
     var feedbackTitle: String? { feedback.current == nil ? nil : copyTitle }
+    var feedbackBadge: String? {
+        guard feedback.current != nil else { return nil }
+        return lastCopySucceeded ? FizzL10n.text("已复制", "Copied") : FizzL10n.text("复制失败", "Copy failed")
+    }
 
     func copy(
         _ project: RepoProject, scenario: HandoffCardScenario = .resume, copyMode: CopyMode, actions: ProjectActions,
@@ -347,32 +396,42 @@ final class MenuBarHandoff {
     }
 }
 
-private struct MenuBarServiceRow<Content: View>: View {
+private struct MenuBarCard: View {
     @State private var hovering = false
 
+    let title: String
+    let detail: String
+    let symbol: String
+    let id: String
     let action: () -> Void
-    @ViewBuilder let content: Content
-
-    init(
-        action: @escaping () -> Void,
-        @ViewBuilder content: () -> Content
-    ) {
-        self.action = action
-        self.content = content()
-    }
 
     var body: some View {
         Button(action: action) {
-            content
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(
-                    hovering ? FizzTheme.selectedFill.opacity(0.65) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                )
-                .contentShape(Rectangle())
+            HStack(spacing: 12) {
+                FizzIcon(.lg, symbol: symbol, ink: FizzTheme.secondaryInk)
+                    .frame(width: 36, height: 36)
+                    .background(FizzTheme.selectedFill, in: .rect(cornerRadius: FizzRadius.inset))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(FizzTypography.sectionTitle)
+                    Text(verbatim: detail).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                FizzIcon(.xs, symbol: "chevron.right", ink: FizzTheme.tertiaryInk)
+                    .accessibilityHidden(true)
+            }
+            .padding(11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(FizzTheme.elevatedFill.opacity(hovering ? 1 : 0.94), in: .rect(cornerRadius: FizzRadius.card))
+            .contentShape(.rect(cornerRadius: FizzRadius.card))
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .fizzKeyboardAction(action: action)
+        .fizzQuietFocus(radius: FizzRadius.card)
+        .accessibilityLabel(title)
+        .accessibilityValue(detail)
+        .accessibilityIdentifier("menu-bar.\(id)")
     }
 }

@@ -131,6 +131,25 @@ final class WorkspaceWatcherTests: XCTestCase {
         XCTAssertTrue(changed)
     }
 
+    func testArchiveWritesDoNotRefreshTheLiveSessionIndex() async throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let archives = home.appendingPathComponent(CodexArchiveIndex.relativeRoot, isDirectory: true)
+        try FileManager.default.createDirectory(at: archives, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        var changes: [WorkspaceChange] = []
+        let watcher = WorkspaceWatcher(homeDirectory: home, sessionRoots: [CodexArchiveIndex.relativeRoot], debounceInterval: 0.1) {
+            changes.append($0)
+        }
+        watcher.start()
+        defer { watcher.stop() }
+
+        try Data("{}\n".utf8).write(to: archives.appendingPathComponent("rollout-test.jsonl"))
+        let delivered = await waitUntil(timeout: 4) { changes.contains(.archives) }
+        XCTAssertTrue(delivered)
+        XCTAssertFalse(changes.contains(.sessions))
+    }
+
     func testWatcherIgnoresGitFilesOutsideHeadAndIndex() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("FizzDeckWatchGitFilter-\(UUID().uuidString)", isDirectory: true)

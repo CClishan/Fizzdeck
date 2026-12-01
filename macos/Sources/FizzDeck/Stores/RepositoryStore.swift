@@ -76,6 +76,8 @@ final class RepositoryStore {
     var pendingSizeCount = 0
     var scannedAt: Date?
     private(set) var sessionIndexRevision: UInt = 0
+    private(set) var archiveStatisticsRevision: UInt = 0
+    @ObservationIgnored private(set) var archivedCodexStatistics: [String: [ArchivedCodexStatistics]] = [:]
     var scanDuration: TimeInterval = 0
     var requestedTab: ProjectTab?
     var requestedSessionID: String?
@@ -128,6 +130,8 @@ final class RepositoryStore {
     private var isRefreshingSessions = false
     private var refreshSessionsAfterScan = false
     private var scheduledSessionRefresh: Task<Void, Never>?
+    @ObservationIgnored private var archiveStatisticsTask: Task<Void, Never>?
+    @ObservationIgnored private var archiveStatisticsNeedsRefresh = false
     private let sessionSearchIndex: SessionSearchIndex
     private var sessionSearchRebuildTask: Task<Void, Never>?
     @ObservationIgnored private var sessionSearchGeneration: UInt = 0
@@ -249,6 +253,7 @@ final class RepositoryStore {
         guard !projects.isEmpty else { return }
         for index in projects.indices { projects[index].sessionLoadState = .loading }
         startWorkspaceWatcher()
+        refreshArchiveStatistics()
         Task { await refreshSessions() }
     }
 
@@ -264,6 +269,7 @@ final class RepositoryStore {
         self.roots = roots
         guard !roots.isEmpty else {
             projects = []
+            refreshArchiveStatistics()
             agentSources = [:]
             if hasIndexedSessionSearch || sessionSearchRebuildTask != nil { scheduleSessionSearchRebuild() }
             scannedAt = Date()
@@ -330,6 +336,7 @@ final class RepositoryStore {
         startSizeEnrichment(for: projects.map(\.path))
         startCommitActivityRefresh(for: projects)
         flushDeferredSessionRefresh()
+        refreshArchiveStatistics()
         scheduleSessionSearchRebuild()
         Task { await refreshActiveAISessions() }
         syncFocusedChecks()
@@ -371,6 +378,7 @@ final class RepositoryStore {
 
         startSizeEnrichment(for: paths)
         startCommitActivityRefresh(for: self.projects)
+        refreshArchiveStatistics()
         scheduleSessionSearchRebuild()
         syncFocusedChecks()
     }
@@ -462,6 +470,7 @@ final class RepositoryStore {
         agentSources[project.path] = nil
         self.roots = roots
         projects.removeAll { $0.path == project.path }
+        refreshArchiveStatistics()
         scheduleSessionSearchRebuild()
         forgetDoctorReport(project.path)
         syncFocusedChecks()
@@ -560,6 +569,7 @@ final class RepositoryStore {
         try? MetaStore.save(metadata)
 
         projects.removeAll { $0.path == project.path }
+        refreshArchiveStatistics()
         scheduleSessionSearchRebuild()
         forgetDoctorReport(project.path)
         syncFocusedChecks()
@@ -1000,6 +1010,38 @@ final class RepositoryStore {
 
     func stopWatchingGit() {
         workspaceWatcher?.setGitPath(nil)
+    }
+
+    private func refreshArchiveStatistics() {
+        let paths = Set(projects.map(\.path))
+        guard localSessionsLinked, !paths.isEmpty else {
+            archiveStatisticsTask?.cancel()
+            if !archivedCodexStatistics.isEmpty {
+                archivedCodexStatistics = [:]
+                archiveStatisticsRevision &+= 1
+            }
+            return
+        }
+        guard archiveStatisticsTask == nil else {
+            archiveStatisticsNeedsRefresh = true
+            return
+        }
+        archiveStatisticsTask = Task.detached(priority: .utility) { [weak self] in
+            let result = CodexArchiveIndex.build(projectPaths: Array(paths))
+            await self?.finishArchiveStatistics(result, paths: paths)
+        }
+    }
+
+    private func finishArchiveStatistics(_ result: [String: [ArchivedCodexStatistics]]?, paths: Set<String>) {
+        archiveStatisticsTask = nil
+        if localSessionsLinked, paths == Set(projects.map(\.path)), let result, result != archivedCodexStatistics {
+            archivedCodexStatistics = result
+            archiveStatisticsRevision &+= 1
+        }
+        if archiveStatisticsNeedsRefresh {
+            archiveStatisticsNeedsRefresh = false
+            refreshArchiveStatistics()
+        }
     }
 
     func refreshSessions() async {
@@ -1549,6 +1591,8 @@ final class RepositoryStore {
                 Task { @MainActor [weak self] in
                     await self?.refreshSessions()
                 }
+            case .archives:
+                self.refreshArchiveStatistics()
             case .git:
                 guard let path = self.selectedProject?.path else { return }
                 Task { @MainActor [weak self] in

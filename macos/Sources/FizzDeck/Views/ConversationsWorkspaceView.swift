@@ -68,7 +68,7 @@ struct ConversationsWorkspaceView: View {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 FizzPageHeader(title: FizzCopy.conversationsNavTitle,
                                subtitle: FizzL10n.text("已关联到项目的本机对话", "Local conversations linked to projects")) {
-                    FizzActionButton(title: FizzL10n.text("复盘", "Recap"), symbol: "calendar.badge.clock", keyboardNavigation: true, action: onShowRecap)
+                    FizzActionButton(title: FizzCopy.statisticsNavTitle, symbol: "calendar.badge.clock", keyboardNavigation: true, action: onShowRecap)
                 }
                 if linked {
                     navigation

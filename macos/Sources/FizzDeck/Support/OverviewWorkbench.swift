@@ -190,6 +190,12 @@ enum OverviewLayoutPolicy {
         hasLogs && hasActivity && width >= sideBySideMinWidth
     }
 
+    /// Supply the width inside the page padding. Nil stacks two full-width cards.
+    static func activityPairColumnWidth(contentWidth: CGFloat) -> CGFloat? {
+        guard contentWidth >= 690 else { return nil }
+        return (contentWidth - FizzSpacing.grid) / 2
+    }
+
     static func splitWidths(
         totalWidth: CGFloat,
         spacing: CGFloat,

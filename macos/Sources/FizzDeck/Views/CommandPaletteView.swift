@@ -420,10 +420,10 @@ struct CommandPaletteView: View {
             PaletteEntry(
                 id: "command.recap",
                 group: FizzL10n.text("命令", "Commands"),
-                title: FizzL10n.text("打开复盘", "Open Recap"),
+                title: FizzL10n.text("打开统计", "Open Statistics"),
                 subtitle: FizzL10n.text("跨项目活动与趋势", "Activity and trends across projects"),
                 symbol: "chart.bar", tint: .secondary, shortcut: "⌘4",
-                keywords: "复盘 周报 活动趋势 open recap weekly summary trends"
+                keywords: "统计 复盘 周报 活动趋势 open statistics recap weekly summary trends"
             ) { store.openRecap() },
             PaletteEntry(
                 id: "command.add",

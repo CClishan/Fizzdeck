@@ -212,22 +212,13 @@ struct DoctorProjectReport: Identifiable, Equatable, Sendable {
     }
 }
 
-struct MachineToolStatus: Identifiable, Equatable, Sendable {
-    let id: String
-    let title: String
-    let path: String?
-    var available: Bool { path != nil }
-    var detail: String { path ?? FizzL10n.text("未安装", "Not installed") }
-}
-
 struct MachineEnvironmentReport: Equatable, Sendable {
     let checkedAt: Date
     let gitInstalled: Bool
     let gitUserName: String?
     let gitUserEmail: String?
-    let nodeVersion: String?
-    let pythonVersion: String?
-    let cliTools: [MachineToolStatus]
+    let environmentTools: [MachineToolStatus]
+    let agentTools: [MachineToolStatus]
     let volumes: [MachineStorageVolume]
 
     var needsGitIdentity: Bool {
@@ -410,54 +401,22 @@ enum DoctorService {
         async let gitVersionTask = Shell.output("git", ["--version"], timeout: 3)
         async let gitNameTask = Shell.output("git", ["config", "--global", "user.name"], timeout: 3)
         async let gitEmailTask = Shell.output("git", ["config", "--global", "user.email"], timeout: 3)
-        async let runtimeTask = RuntimeVersionChecker.detectEnvironment(for: [.node, .python])
-        async let claudePathTask = AgentCLISummaryProvider.defaultLocateExecutable("claude")
-        async let codexPathTask = AgentCLISummaryProvider.defaultLocateExecutable("codex")
-        async let geminiPathTask = AgentCLISummaryProvider.defaultLocateExecutable("gemini")
+        async let runtimeTask = RuntimeVersionChecker.detectEnvironment(for: DoctorToolchainInventory.runtimes)
 
-        let (gitVer, gitName, gitEmail, runtimes, claudePath, codexPath, geminiPath) = await (
-            gitVersionTask,
-            gitNameTask,
-            gitEmailTask,
-            runtimeTask,
-            claudePathTask,
-            codexPathTask,
-            geminiPathTask
-        )
+        let (gitVer, gitName, gitEmail, runtimes) = await (gitVersionTask, gitNameTask, gitEmailTask, runtimeTask)
 
         let cleanName = gitName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanEmail = gitEmail?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanNode = runtimes.node
-        let cleanPython = runtimes.python
-
-        let cliTools = [
-            MachineToolStatus(
-                id: "claude",
-                title: "Claude Code",
-                path: claudePath
-            ),
-            MachineToolStatus(
-                id: "codex",
-                title: "Codex CLI",
-                path: codexPath
-            ),
-            MachineToolStatus(
-                id: "gemini",
-                title: "Gemini CLI",
-                path: geminiPath
-            ),
-        ]
+        let gitInstalled = !(gitVer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let tools = DoctorToolchainInventory.read(versions: runtimes, gitAvailable: gitInstalled)
 
         return MachineEnvironmentReport(
             checkedAt: Date(),
-            gitInstalled: !(gitVer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true),
+            gitInstalled: gitInstalled,
             gitUserName: (cleanName?.isEmpty ?? true) ? nil : cleanName,
             gitUserEmail: (cleanEmail?.isEmpty ?? true) ? nil : cleanEmail,
-            nodeVersion: (cleanNode?.isEmpty ?? true) ? nil : cleanNode,
-            pythonVersion: (cleanPython?.isEmpty ?? true)
-                ? nil
-                : RuntimeVersionChecker.installedVersion(from: cleanPython ?? ""),
-            cliTools: cliTools,
+            environmentTools: tools.environment,
+            agentTools: tools.agents,
             volumes: MachineStorageVolume.readMounted()
         )
     }

@@ -9,7 +9,6 @@ struct WorkbenchDashboardView: View {
     @State private var scrolledPastTop = false
     @State private var now = Date()
     @State private var markAvailability = SessionMarkAvailabilityCheck.Results()
-    let onShowRecap: () -> Void
 
     private var focusPartition: FocusPartition {
         ProjectFocusPolicy.partition(projects: store.projects, now: now)
@@ -25,14 +24,6 @@ struct WorkbenchDashboardView: View {
         }.count
     }
 
-    private var continueItems: [ContinueWorkItem] {
-        guard store.localSessionsLinked else { return [] }
-        return DashboardMetrics.continueWorkItems(
-            projects: store.projects,
-            limit: copyMode == .plain ? 3 : 4
-        )
-    }
-
     private var runningProjects: [RepoProject] {
         store.projects
             .filter { $0.port == .running }
@@ -43,15 +34,8 @@ struct WorkbenchDashboardView: View {
         DashboardMetrics.healthAlerts(projects: store.projects, freeDiskBytes: freeDiskBytes)
     }
 
-    private var timelineColumns: [TimelineDayColumn] {
-        DashboardMetrics.weeklyTimeline(
-            projects: store.projects,
-            commitActivity: store.commitActivity,
-            copyMode: copyMode
-        )
-    }
-
     var body: some View {
+        let activityNow = Date()
         let focus = focusPartition
         let focusedPaths = focus.focusedPaths
         let candidates = SessionMarkExpiryPolicy.attentionCandidates(in: store.marks, focusedPaths: focusedPaths, now: now)
@@ -72,12 +56,14 @@ struct WorkbenchDashboardView: View {
                     ScrollView(.vertical) {
                         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                             header(focus: focus, attentionCount: attentionCount)
-                            actionPanels(width: contentWidth, items: items)
-                            activityPanels(width: contentWidth)
+                            WorkbenchActionMap(
+                                width: contentWidth, attentionItems: items, now: now, showsTabs: copyMode == .pro
+                            )
+                            activityPanels(width: contentWidth, activityNow: activityNow)
                             WorkbenchStatusCard(
                                 runningProjects: runningProjects,
                                 cloudProjects: focus.focused.map(\.project).filter { $0.behind > 0 && !store.isAttentionSuppressed(for: $0, kind: .behind) },
-                                healthAlerts: healthAlerts
+                                healthAlerts: healthAlerts, width: contentWidth
                             )
                         }
                         .frame(width: contentWidth, alignment: .leading)
@@ -112,86 +98,33 @@ struct WorkbenchDashboardView: View {
     }
 
     private func header(focus: FocusPartition, attentionCount: Int) -> some View {
-        let heading = Text(FizzCopy.dashboardStatusLine(
+        Text(FizzCopy.dashboardStatusLine(
             activeCount: focus.focused.count, brokenCount: brokenCount(in: focus),
             attentionCount: attentionCount, mode: copyMode
         ))
         .font(FizzTypography.pageTitle)
         .accessibilityAddTraits(.isHeader)
         .fixedSize(horizontal: false, vertical: true)
-        let summary = Self.weeklySummary(
-            linked: store.localSessionsLinked, loading: store.isLoadingLocalSessions,
-            totals: DashboardMetrics.weeklyConversationTotals(projects: store.projects, now: now)
-        )
-        let recap = Button(action: onShowRecap) {
-            HStack(spacing: 6) {
-                Text(summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text(FizzL10n.text("复盘", "Recap")).font(FizzTypography.caption(.medium)).fixedSize()
-                    .foregroundStyle(FizzTheme.controlInk)
-                FizzIcon(.xs, symbol: "arrow.up.right").accessibilityHidden(true)
-            }
-            .font(FizzTypography.caption)
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fizzKeyboardAction(action: onShowRecap)
-        .accessibilityLabel(FizzL10n.text("复盘", "Recap"))
-        .accessibilityValue(summary)
-
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: FizzSpacing.grid) {
-                heading.fixedSize()
-                Spacer(minLength: 0)
-                recap.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                heading
-                recap
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    static func weeklySummary(linked: Bool, loading: Bool, totals readTotals: @autoclosure () -> WeeklyRecapTotals) -> String {
-        guard linked else { return FizzL10n.text("近 7 天 · 未关联本机对话", "Past 7 days · Local conversations not linked") }
-        guard !loading else { return FizzL10n.text("近 7 天 · 正在索引本机对话…", "Past 7 days · Indexing local conversations…") }
-        let totals = readTotals()
-        var parts = [FizzL10n.text("近 7 天 \(totals.sessions) 次对话", "Past 7 days: \(SessionSummaryText.englishCount(totals.sessions, "conversation"))")]
-        if let amount = totals.cost.amount { parts.append(WeeklyRecapMetric.cost.label(amount)) }
-        if let tokens = totals.value(.tokens) { parts.append("\(WeeklyRecapMetric.tokens.label(tokens)) tokens") }
-        return parts.joined(separator: " · ")
-    }
-
-    private func actionPanels(width: CGFloat, items: [ProjectAttentionItem]) -> some View {
-        let sideBySide = width >= 660
-        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+    private func activityPanels(width: CGFloat, activityNow: Date) -> some View {
+        let columnWidth = OverviewLayoutPolicy.activityPairColumnWidth(contentWidth: width)
+        let layout = columnWidth != nil ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
-        let columns = OverviewLayoutPolicy.splitWidths(totalWidth: width, spacing: FizzSpacing.grid, leadingRatio: 0.52)
         return layout {
-            ContinueWorkSection(items: continueItems)
-                .frame(width: sideBySide ? columns.leading : width)
-            AttentionQueueView(showsTabs: copyMode == .pro, fillHeight: true, workbenchItems: items, workbenchDate: now)
-                .frame(width: sideBySide ? columns.trailing : width)
-        }
-    }
-
-    private func activityPanels(width: CGFloat) -> some View {
-        let sideBySide = width >= 960
-        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
-        let columns = OverviewLayoutPolicy.splitWidths(totalWidth: width, spacing: FizzSpacing.grid, leadingRatio: 0.64)
-        return layout {
-            WeeklyTimelineCard(columns: timelineColumns, copyMode: copyMode) { path in
+            WeeklyProjectActivityCard(rows: DashboardMetrics.weeklyProjectActivity(
+                projects: store.projects, commitActivity: store.commitActivity,
+                localSessionsLinked: store.localSessionsLinked, now: activityNow
+            ), copyMode: copyMode) { path in
                 if let project = store.projects.first(where: { $0.path == path }) {
                     store.openProject(project, tab: .progress)
                 }
             }
-            .frame(width: sideBySide ? columns.leading : width)
+            .frame(width: columnWidth ?? width)
             CommitHeatmapCard(snapshot: store.commitActivity, projects: store.projects) { dayKey in
                 store.openLibrary(LibraryQuery(commitDayKey: dayKey))
             }
-            .frame(width: sideBySide ? columns.trailing : width)
+            .frame(width: columnWidth ?? width)
         }
     }
 

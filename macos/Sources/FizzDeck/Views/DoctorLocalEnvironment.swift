@@ -142,19 +142,17 @@ private struct DoctorToolchainPanel: View {
         Panel(title: FizzL10n.text("开发工具链", "Developer tools"), symbol: "terminal") {
             if let report {
                 toolGroup(FizzL10n.text("环境", "Environment")) {
-                    tool("Git", detail: report.gitInstalled ? FizzL10n.text("可用", "Ready") : nil, image: RuntimeToolMark.image("git"), ink: FizzTheme.amberInk)
-                    tool("Node.js", detail: report.nodeVersion, image: RuntimeToolMark.image("nodedotjs"), ink: FizzTheme.greenInk)
-                    tool("Python", detail: report.pythonVersion, image: RuntimeToolMark.image("python"), ink: FizzTheme.blueInk)
+                    ForEach(report.environmentTools) { item in environmentTool(item) }
                 }
-                if !report.cliTools.isEmpty {
+                if !report.agentTools.isEmpty {
                     FizzSectionDivider()
                     toolGroup("Agent") {
-                        ForEach(report.cliTools) { toolInfo in
+                        ForEach(report.agentTools) { toolInfo in
                             let mark = ConversationModelMark(model: nil, tool: DetectedTool(rawValue: toolInfo.id))
-                            tool(toolInfo.title, detail: toolInfo.available ? FizzL10n.text("可用", "Ready") : nil,
+                            tool(toolInfo.title, detail: toolInfo.label,
                                  image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true,
                                  ink: mark?.templateInk ?? FizzTheme.violetInk)
-                                .help(toolInfo.detail)
+                                .help(toolInfo.path ?? FizzL10n.text("未检测到", "Not found"))
                         }
                     }
                 }
@@ -163,6 +161,17 @@ private struct DoctorToolchainPanel: View {
                 ProgressView(FizzL10n.text("正在检查本机工具链…", "Checking local tools…")).controlSize(.small)
             }
         }
+    }
+
+    private func environmentTool(_ item: MachineToolStatus) -> some View {
+        let ink: Color = switch item.id {
+        case "git": FizzTheme.amberInk
+        case "node": FizzTheme.greenInk
+        case "python": FizzTheme.blueInk
+        default: FizzTheme.secondaryInk
+        }
+        return tool(item.title, detail: item.label, image: RuntimeToolMark.image(for: item.id), ink: ink)
+            .help(item.path ?? item.label ?? FizzL10n.text("未检测到", "Not found"))
     }
 
     private func toolGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -239,18 +248,26 @@ private struct DoctorToolchainPanel: View {
     }
 }
 
-@MainActor private enum RuntimeToolMark {
+@MainActor enum RuntimeToolMark {
     private static let images: [String: NSImage] = {
         let main = Bundle.main
         let packaged = main.bundleURL.pathExtension == "app" && main.executableURL?.lastPathComponent == "FizzDeck"
         let bundle = packaged ? main : Bundle.module
         let folder = packaged ? "Icons/Tools" : "Tools"
-        return ["git", "nodedotjs", "python"].reduce(into: [:]) { images, name in
-            if let url = bundle.url(forResource: name, withExtension: "svg", subdirectory: folder) {
-                images[name] = NSImage(contentsOf: url)
-            }
+        let urls = bundle.urls(forResourcesWithExtension: "svg", subdirectory: folder) ?? []
+        return urls.reduce(into: [:]) { images, url in
+            images[url.deletingPathExtension().lastPathComponent] = NSImage(contentsOf: url)
         }
     }()
 
-    static func image(_ name: String) -> NSImage? { images[name] }
+    static func image(for toolID: String) -> NSImage? {
+        let name = switch toolID {
+        case "node": "nodedotjs"
+        case "rustc", "cargo": "rust"
+        case "java": "openjdk"
+        case "brew": "homebrew"
+        default: toolID
+        }
+        return images[name]
+    }
 }

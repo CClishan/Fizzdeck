@@ -135,28 +135,14 @@ struct ContinueWorkItem: Identifiable, Sendable {
     var lastError: String? = nil
 }
 
-struct TimelineBlock: Identifiable, Equatable, Sendable {
-    enum Kind: String, Equatable, Sendable {
-        case commit
-        case session
-    }
+struct WeeklyProjectActivity: Identifiable, Equatable, Sendable {
+    let path: String
+    let name: String
+    let commitCount: Int
+    let conversationCount: Int?
+    let cost: SessionCostTotal
 
-    let id: String
-    let startHour: Double
-    let durationHours: Double
-    let projectName: String
-    let projectPath: String
-    let kind: Kind
-    let detail: String
-}
-
-struct TimelineDayColumn: Identifiable, Equatable, Sendable {
-    let id: String
-    let date: Date
-    let weekdayLabel: String
-    let dayNumber: String
-    let isToday: Bool
-    let blocks: [TimelineBlock]
+    var id: String { path }
 }
 
 struct HealthAlert: Identifiable, Equatable, Sendable {
@@ -541,8 +527,16 @@ enum DashboardMetrics {
             let label = mode == .byTool ? HomeDashboardModel.toolTitle(row.record.tool) : row.projectName
             buckets[key, default: (label, WeeklyRecapTotals())].totals.add(row.record)
         }
-        var entries = buckets.map { key, value in
-            (id: key, name: CostSegment.Name.source(value.label), cost: value.totals.cost.subtotal, tokens: value.totals.tokens)
+        let ranks = buckets.map { WeeklyRecapAnalysis.Rank(id: $0.key, name: $0.value.label, totals: $0.value.totals) }
+        return costBreakdown(ranks: ranks, mode: mode, selfUsage: selfUsage)
+    }
+
+    static func costBreakdown(
+        ranks: [WeeklyRecapAnalysis.Rank], mode: CostBreakdownMode, selfUsage: SelfUsageTotals? = nil
+    ) -> [CostSegment] {
+        var entries = ranks.map { rank in
+            let title = mode == .byTool ? HomeDashboardModel.toolTitle(rank.id) : rank.name
+            return (id: rank.id, name: CostSegment.Name.source(title), cost: rank.totals.cost.subtotal, tokens: rank.totals.tokens)
         }
         if mode == .byTool,
            let selfUsage,
@@ -624,107 +618,35 @@ enum DashboardMetrics {
             .map { $0 }
     }
 
-    static func weeklyTimeline(
+    static func weeklyProjectActivity(
         projects: [RepoProject],
         commitActivity: CommitActivitySnapshot,
+        localSessionsLinked: Bool,
         now: Date = Date(),
-        calendar: Calendar = .current,
-        copyMode: CopyMode = .pro
-    ) -> [TimelineDayColumn] {
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-        let projectByPath = Dictionary(
-            projects.map { ($0.path, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        calendar: Calendar = .current
+    ) -> [WeeklyProjectActivity] {
+        let start = sevenDayWindowStart(now: now, calendar: calendar)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let commitWindow = start.timeIntervalSince1970..<tomorrow.timeIntervalSince1970
+        let conversationWindow = start...now
 
-        var blocksByDay: [String: [TimelineBlock]] = [:]
-        var commitGroups: [String: [String: (earliestHour: Double, count: Int)]] = [:]
-
-        for (path, activity) in commitActivity.byProject {
-            guard projectByPath[path] != nil else { continue }
-            for ts in activity.timestamps {
-                let date = Date(timeIntervalSince1970: TimeInterval(ts))
-                let day = calendar.startOfDay(for: date)
-                guard day >= start, day <= today else { continue }
-                let key = WorkbenchMetrics.dayKey(day, calendar: calendar)
-                let comps = calendar.dateComponents([.hour, .minute], from: date)
-                let hour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
-                if let existing = commitGroups[key]?[path] {
-                    commitGroups[key, default: [:]][path] = (
-                        earliestHour: min(existing.earliestHour, hour),
-                        count: existing.count + 1
-                    )
-                } else {
-                    commitGroups[key, default: [:]][path] = (earliestHour: hour, count: 1)
+        return projects.compactMap { project -> WeeklyProjectActivity? in
+            // Every entry is a commit, even when two commits share a timestamp.
+            let commits = commitActivity.byProject[project.path]?.timestamps.count { commitWindow.contains(TimeInterval($0)) } ?? 0
+            let hasSessionIndex = localSessionsLinked && project.sessionLoadState == .ready
+            var cost = SessionCostTotal()
+            if hasSessionIndex {
+                for session in project.sessions.recentSessions where session.kind == .conversation && conversationWindow.contains(session.modified) {
+                    cost.add(session, countZeroAsUnpriced: true)
                 }
             }
-        }
-
-        for (key, byPath) in commitGroups {
-            for (path, group) in byPath {
-                guard let project = projectByPath[path] else { continue }
-                let detail: String
-                if copyMode == .plain {
-                    detail = FizzL10n.text("存了 \(group.count) 个版本", "\(SessionSummaryText.englishCount(group.count, "version")) saved")
-                } else {
-                    detail = group.count == 1 ? FizzL10n.text("提交", "Commit") : FizzL10n.text("\(group.count) 次提交", "\(group.count) commits")
-                }
-                blocksByDay[key, default: []].append(TimelineBlock(
-                    id: "c:\(path):\(key)",
-                    startHour: group.earliestHour,
-                    durationHours: min(2.5, 0.75 + Double(group.count - 1) * 0.25),
-                    projectName: project.displayName,
-                    projectPath: path,
-                    kind: .commit,
-                    detail: detail
-                ))
-            }
-        }
-
-        for project in projects {
-            for session in project.sessions.recentSessions {
-                let day = calendar.startOfDay(for: session.modified)
-                guard day >= start, day <= today else { continue }
-                let key = WorkbenchMetrics.dayKey(day, calendar: calendar)
-                let anchor = session.startedAt ?? session.modified
-                let comps = calendar.dateComponents([.hour, .minute], from: anchor)
-                let hour = Double(comps.hour ?? 12) + Double(comps.minute ?? 0) / 60.0
-                let spanSeconds = session.startedAt.map { max(900, session.modified.timeIntervalSince($0)) } ?? 1_800
-                let durationHours = min(3.0, max(0.5, spanSeconds / 3_600.0))
-                let tool = HomeDashboardModel.toolTitle(session.tool)
-
-                blocksByDay[key, default: []].append(TimelineBlock(
-                    id: "s:\(project.path):\(session.stableID)",
-                    startHour: hour,
-                    durationHours: durationHours,
-                    projectName: project.displayName,
-                    projectPath: project.path,
-                    kind: .session,
-                    detail: copyMode == .plain ? FizzL10n.text("\(tool) 对话", "\(tool) conversation") : FizzL10n.text("\(tool) 会话", "\(tool) session")
-                ))
-            }
-        }
-
-        let weekdayFormatter = DateFormatter()
-        weekdayFormatter.locale = FizzL10n.locale
-        weekdayFormatter.timeZone = calendar.timeZone
-        weekdayFormatter.calendar = calendar
-        weekdayFormatter.dateFormat = "E"
-
-        return (0..<7).map { offset in
-            let date = calendar.date(byAdding: .day, value: offset, to: start) ?? today
-            let key = WorkbenchMetrics.dayKey(date, calendar: calendar)
-            let dayNum = calendar.component(.day, from: date)
-            let sortedBlocks = (blocksByDay[key] ?? []).sorted { $0.startHour < $1.startHour }
-            return TimelineDayColumn(
-                id: key,
-                date: date,
-                weekdayLabel: weekdayFormatter.string(from: date),
-                dayNumber: "\(dayNum)",
-                isToday: calendar.isDate(date, inSameDayAs: today),
-                blocks: sortedBlocks
-            )
+            let conversations = hasSessionIndex ? cost.priced + cost.unpriced : nil
+            guard commits > 0 || (conversations ?? 0) > 0 else { return nil }
+            return WeeklyProjectActivity(path: project.path, name: project.displayName,
+                                         commitCount: commits, conversationCount: conversations, cost: cost)
+        }.sorted { left, right in
+            let order = left.name.localizedStandardCompare(right.name)
+            return order == .orderedSame ? left.path < right.path : order == .orderedAscending
         }
     }
 

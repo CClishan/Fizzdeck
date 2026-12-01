@@ -58,6 +58,18 @@ struct PreviewProject: Equatable, Sendable {
         Self.owner(of: pid, among: [self], launchedBy: rootPID) != nil
     }
 
+    /// Display-only attribution. A matching directory and port do not confer launch ownership.
+    static func match(_ identity: ListenerIdentity, on port: Int, among projects: [Self]) -> Self? {
+        let configured = projects.filter { $0.port == port }
+        guard !configured.isEmpty, identity.uid == getuid(), identity.uid == geteuid() else { return nil }
+        var cwd = proc_vnodepathinfo()
+        let bytes = Int32(MemoryLayout.size(ofValue: cwd))
+        guard proc_pidinfo(identity.pid, PROC_PIDVNODEPATHINFO, 0, &cwd, bytes) == bytes else { return nil }
+        let matches = configured.filter { sameFile(cwd.pvi_cdir.vip_vi.vi_stat, path: $0.path) }
+        guard matches.count == 1, ListenerIdentity.read(identity.pid) == identity else { return nil }
+        return matches[0]
+    }
+
     static func owner(of pid: Int32, among projects: [Self], launchedBy rootPID: Int32? = nil) -> Self? {
         guard !projects.isEmpty else { return nil }
         var current = pid

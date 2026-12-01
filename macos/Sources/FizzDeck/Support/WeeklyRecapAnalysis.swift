@@ -54,6 +54,7 @@ enum WeeklyRecapMetric: CaseIterable, Sendable {
 
 struct WeeklyRecapTotals: Equatable, Sendable {
     private(set) var sessions = 0
+    private(set) var archivedSessions = 0
     private(set) var prompts: Int?
     private(set) var errors = 0
     private(set) var timedSessions = 0
@@ -62,8 +63,9 @@ struct WeeklyRecapTotals: Equatable, Sendable {
     private(set) var tokens = 0.0
     private(set) var cost = SessionCostTotal()
 
-    mutating func add(_ session: SessionRecord) {
+    mutating func add(_ session: SessionRecord, archived: Bool = false) {
         sessions += 1
+        if archived { archivedSessions += 1 }
         if let turns = session.turnCount, turns > 0 { prompts = (prompts ?? 0) + turns }
         if session.endedWithError { errors += 1 }
         if let seconds = session.agentTimeSeconds, seconds > 0 {
@@ -88,7 +90,9 @@ struct WeeklyRecapTotals: Equatable, Sendable {
 
     func detail(_ metric: WeeklyRecapMetric) -> String {
         switch metric {
-        case .sessions: FizzL10n.text("本机记录的实际对话", "Sessions recorded on this Mac")
+        case .sessions:
+            archivedSessions > 0 ? FizzL10n.text("含 \(archivedSessions) 次 Codex 归档", "Includes \(SessionSummaryText.englishCount(archivedSessions, "Codex archive"))")
+                : FizzL10n.text("本机记录的实际对话", "Sessions recorded on this Mac")
         case .cost:
             cost.unpriced == 0 ? FizzL10n.text("按已知计价汇总", "Based on available pricing")
                 : cost.priced == 0 ? FizzL10n.text("\(cost.unpriced) 次未计价", "\(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))") : FizzL10n.text("另有 \(cost.unpriced) 次未计价", "Excludes \(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))")
@@ -99,7 +103,7 @@ struct WeeklyRecapTotals: Equatable, Sendable {
 
     var averageSeconds: Double? { timedSessions > 0 ? agentSeconds / Double(timedSessions) : nil }
     var averageCost: Double? { cost.amount.map { $0 / Double(cost.priced) } }
-    var errorRate: Double { sessions > 0 ? Double(errors) / Double(sessions) : 0 }
+    var errorRate: Double? { sessions > archivedSessions ? Double(errors) / Double(sessions - archivedSessions) : nil }
 }
 
 enum WeeklyRecapRankMetric: CaseIterable {
@@ -140,6 +144,7 @@ struct WeeklyRecapSession: Identifiable, Equatable, Sendable {
     let projectPath: String
     let projectName: String
     let record: SessionRecord
+    var isArchived = false
 
     var id: String { "\(projectPath)::\(record.stableID)" }
 }
@@ -275,21 +280,21 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             let day = calendar.dateComponents([.day], from: start, to: date).day ?? 0
             guard day >= 0, day < dayCount else { continue }
             let index = day / stride
-            totals.add(record)
-            bucketTotals[index].add(record)
+            totals.add(record, archived: session.isArchived)
+            bucketTotals[index].add(record, archived: session.isArchived)
             active[date, default: 0] += 1
             hourlySessions[calendar.component(.hour, from: record.modified)] += 1
             weekdaySessions[(calendar.component(.weekday, from: date) + 5) % 7] += 1
-            byTool[record.tool, default: WeeklyRecapTotals()].add(record)
+            byTool[record.tool, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
             if let model = record.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
-                byModel[model, default: WeeklyRecapTotals()].add(record)
+                byModel[model, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
             }
             if let turns = record.turnCount, turns > 0, let week = weeks.dateInterval(of: .weekOfYear, for: date)?.start {
                 agentPromptsByWeek[week, default: [:]][record.tool, default: 0] += turns
             }
-            byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(record)
+            byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
             projectNames[session.projectPath] = session.projectName
-            projectTotals[session.projectPath, default: WeeklyRecapTotals()].add(record)
+            projectTotals[session.projectPath, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
             if let seconds = record.agentTimeSeconds, seconds > (longest?.record.agentTimeSeconds ?? 0) {
                 longest = session
             }
@@ -321,7 +326,9 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             totals: totals, previous: previous, previousStart: previousStart, bucketStarts: bucketStarts,
             bucketTotals: bucketTotals, daysPerBucket: stride, projects: projects, tools: ranks(byTool),
             projectRanks: projectRanks, modelRanks: ranks(byModel), agentPromptsByWeek: agentPromptsByWeek,
-            sessions: sessions.sorted { $0.record.modified == $1.record.modified ? $0.id < $1.id : $0.record.modified > $1.record.modified },
+            sessions: sessions.filter { !$0.isArchived }.sorted {
+                $0.record.modified == $1.record.modified ? $0.id < $1.id : $0.record.modified > $1.record.modified
+            },
             heatmap: heatmap, heatmapLeadingBlanks: leading, hourlySessions: hourlySessions, weekdaySessions: weekdaySessions, activeDays: active.count,
             streak: streak, busiestDay: busiest, longestSession: longest
         )

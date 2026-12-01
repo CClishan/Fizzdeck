@@ -4,6 +4,7 @@ import Foundation
 
 enum WorkspaceChange: Hashable, Sendable {
     case sessions
+    case archives
     case git
     case manifest(String)
 }
@@ -42,6 +43,7 @@ private final class WorkspaceEventSink: @unchecked Sendable {
 enum WorkspaceWatchPaths {
     static let sessionRoots = [
         ".codex/sessions",
+        CodexArchiveIndex.relativeRoot,
         ".claude/projects",
         ".grok/sessions",
         ".gemini/tmp",
@@ -97,6 +99,9 @@ final class WorkspaceDebouncer {
         if changes.contains(.sessions) {
             action(.sessions)
         }
+        if changes.contains(.archives) {
+            action(.archives)
+        }
         if changes.contains(.git) {
             action(.git)
         }
@@ -137,9 +142,11 @@ final class WorkspaceWatcher {
 
     private let homeDirectory: URL
     private let sessionRootNames: [String]
+    private let archivePath: String?
     private let debouncer: WorkspaceDebouncer
     private let inputDebouncer: WorkspaceDebouncer
     private var sessionStream: WatcherStream?
+    private var archiveStream: WatcherStream?
     private var gitStream: WatcherStream?
     private(set) var focusedPaths: Set<String> = []
     private var inputStreams: [String: WatcherStream] = [:]
@@ -176,6 +183,8 @@ final class WorkspaceWatcher {
         self.homeDirectory = homeDirectory
         self.onActivation = onActivation
         sessionRootNames = sessionRoots
+        archivePath = sessionRoots.contains(CodexArchiveIndex.relativeRoot)
+            ? homeDirectory.appendingPathComponent(CodexArchiveIndex.relativeRoot, isDirectory: true).path : nil
         debouncer = WorkspaceDebouncer(interval: debounceInterval, action: onChange)
         inputDebouncer = WorkspaceDebouncer(interval: debounceInterval, extendWindow: false, action: onChange)
     }
@@ -199,6 +208,7 @@ final class WorkspaceWatcher {
         missingRootTimer?.invalidate()
         missingRootTimer = nil
         stopStream(&sessionStream)
+        stopStream(&archiveStream)
         stopStream(&gitStream)
         stopInputWatches()
         focusedPaths.removeAll()
@@ -293,6 +303,7 @@ final class WorkspaceWatcher {
         missingRootTimer?.invalidate()
         missingRootTimer = nil
         stopStream(&sessionStream)
+        stopStream(&archiveStream)
         stopStream(&gitStream)
         stopInputWatches()
     }
@@ -303,6 +314,7 @@ final class WorkspaceWatcher {
         startSessionWatch()
         startGitWatch()
         debouncer.schedule(.sessions)
+        if archivePath != nil { debouncer.schedule(.archives) }
         debouncer.schedule(.git)
         for path in focusedPaths {
             startInputWatch(path)
@@ -310,13 +322,17 @@ final class WorkspaceWatcher {
     }
 
     private func startSessionWatch() {
-        guard !isPaused, sessionStream == nil else { return }
+        guard !isPaused, sessionStream == nil, archiveStream == nil else { return }
         let existing = sessionRootNames
             .map { homeDirectory.appendingPathComponent($0, isDirectory: true).path }
             .filter { FileTools.isDirectory(URL(fileURLWithPath: $0)) }
         watchedSessionRoots = existing
-        if !existing.isEmpty {
-            sessionStream = makeStream(paths: existing, change: .sessions)
+        let live = existing.filter { $0 != archivePath }
+        if !live.isEmpty {
+            sessionStream = makeStream(paths: live, change: .sessions)
+        }
+        if let archivePath, existing.contains(archivePath) {
+            archiveStream = makeStream(paths: [archivePath], change: .archives)
         }
         if existing.count < sessionRootNames.count {
             scheduleMissingRootCheck()
@@ -346,12 +362,15 @@ final class WorkspaceWatcher {
         let existing = sessionRootNames
             .map { homeDirectory.appendingPathComponent($0, isDirectory: true).path }
             .filter { FileTools.isDirectory(URL(fileURLWithPath: $0)) }
-        guard existing.count > watchedSessionRoots.count else { return }
+        let added = Set(existing).subtracting(watchedSessionRoots)
+        guard !added.isEmpty else { return }
         missingRootTimer?.invalidate()
         missingRootTimer = nil
         stopStream(&sessionStream)
+        stopStream(&archiveStream)
         startSessionWatch()
-        debouncer.schedule(.sessions)
+        if added.contains(where: { $0 != archivePath }) { debouncer.schedule(.sessions) }
+        if let archivePath, added.contains(archivePath) { debouncer.schedule(.archives) }
     }
 
     private func startLifecycleObservers() {
@@ -432,6 +451,8 @@ final class WorkspaceWatcher {
         case .sessions:
             guard paths.isEmpty || paths.contains(where: { !$0.hasSuffix("/opencode.db-shm") }) else { return }
             debouncer.schedule(.sessions)
+        case .archives:
+            debouncer.schedule(.archives)
         case .git:
             guard let gitPath, paths.contains(where: { WorkspaceWatchPaths.touchesGit(path: $0, gitPath: gitPath) }) else {
                 return

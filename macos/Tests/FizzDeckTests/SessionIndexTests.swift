@@ -173,6 +173,42 @@ final class SessionIndexTests: ChineseInterfaceTestCase {
         XCTAssertEqual(second.first?.lastUser, "second prompt")
     }
 
+    func testCodexForksKeepTheirRolloutIDsAndMigrateCachedMetrics() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent(".codex/sessions")
+        let cache = home.appendingPathComponent("session-cache.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for id in ["parent", "fork-a", "fork-b"] {
+            let ownID = id == "parent" ? "" : ",\"id\":\"\(id)\""
+            let header = "{\"type\":\"session_meta\",\"payload\":{\"cwd\":\"/tmp/demo\",\"session_id\":\"parent\"\(ownID)}}\n"
+            let prompt = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"\(id)\"}}\n"
+            try (header + prompt).write(to: folder.appendingPathComponent("rollout-\(id).jsonl"), atomically: true, encoding: .utf8)
+        }
+
+        func scan() -> [SessionRecord] { SessionIndex.build(homeDirectory: home, cacheFile: cache, excludedCwd: nil) }
+        XCTAssertEqual(Set(scan().map(\.id)), ["parent", "fork-a", "fork-b"])
+        var data = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: cache)) as? [String: Any])
+        var entries = try XCTUnwrap(data["entries"] as? [String: [String: Any]])
+        let key = PathTools.normalize(folder.appendingPathComponent("rollout-fork-a.jsonl").path)
+        var entry = try XCTUnwrap(entries[key])
+        var record = try XCTUnwrap(entry["record"] as? [String: Any])
+        record["id"] = "parent"
+        record["turnCount"] = 17 // Keep the cached metrics rather than parse the one-turn log again.
+        entry["record"] = record
+        entry.removeValue(forKey: "usesCodexRolloutID")
+        entries[key] = entry
+        data["entries"] = entries
+        try FileTools.writeJSON(data, to: cache)
+
+        let records = scan()
+        XCTAssertEqual(Set(records.map(\.stableID)), ["codex:parent", "codex:fork-a", "codex:fork-b"])
+        XCTAssertEqual(records.first { $0.id == "fork-a" }?.turnCount, 17)
+        let migratedCache = try Data(contentsOf: cache)
+        XCTAssertEqual(Set(scan()), Set(records))
+        XCTAssertEqual(try Data(contentsOf: cache), migratedCache)
+    }
+
     func testCodexUsageAndModelParsing() throws {
         let home = FileManager.default.temporaryDirectory
             .appendingPathComponent("FizzDeckCodexUsage-\(UUID().uuidString)")

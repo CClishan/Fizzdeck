@@ -18,12 +18,7 @@ final class HoverPeekTests: XCTestCase {
                            run: nil, sessions: index, intro: .empty, artwork: nil, test: nil, starred: false, color: nil, note: "", port: .stopped)
     }
 
-    private func block(_ id: String, _ kind: TimelineBlock.Kind = .session) -> TimelineBlock {
-        TimelineBlock(id: id, startHour: 10, durationHours: 1, projectName: "App", projectPath: path, kind: kind,
-                      detail: kind == .session ? "Codex conversation" : "2 commits")
-    }
-
-    func testProjectAndBothActivityKindsShowLatestConversationGitPortAndResume() throws {
+    func testProjectShowsLatestConversationGitPortAndResume() throws {
         try FizzL10n.$languageOverride.withValue(.english) {
             let older = record("codex", "same:id"), latest = record("claude", "same:id", offset: 70)
             var workspace = record("cursor", "workspace", offset: 180); workspace.kind = .workspaceSummary
@@ -32,17 +27,11 @@ final class HoverPeekTests: XCTestCase {
             p.lastCommit = Commit(hash: "cafe", date: date, subject: "Commit subject, not a conversation", author: "fixture")
             let cached = SessionAISummary(sessionStableID: latest.stableID, headline: "Latest cached conversation", blockerOrNext: nil,
                                          isAIGenerated: true, generatedAt: date, fingerprint: SummaryCacheStore.sessionFingerprint(for: latest))
-            let previousDay = date.addingTimeInterval(-86_400)
-            let targets: [HoverPeekTarget] = [.project(path), .activity(block("s:\(path):\(older.stableID)"), day: previousDay),
-                                             .activity(block("c:\(path):day", .commit), day: previousDay)]
-            for target in targets {
-                let peek = try XCTUnwrap(HoverPeekModel.make(target, project: p, copyMode: .pro, summaries: [latest.stableID: cached]))
-                XCTAssertEqual(peek.conversationSummary, cached.headline)
-                XCTAssertEqual(peek.resumeSession, latest)
-                XCTAssertEqual(peek.gitStatus, "Uncommitted: 2 files")
-                XCTAssertTrue(peek.portStatus.contains(":5173")); XCTAssertTrue(peek.portStatus.contains("active"))
-                if case .activity(let event, _) = target { XCTAssertTrue(peek.metadata.contains(event.detail)) }
-            }
+            let peek = try XCTUnwrap(HoverPeekModel.make(.project(path), project: p, copyMode: .pro, summaries: [latest.stableID: cached]))
+            XCTAssertEqual(peek.conversationSummary, cached.headline)
+            XCTAssertEqual(peek.resumeSession, latest)
+            XCTAssertEqual(peek.gitStatus, "Uncommitted: 2 files")
+            XCTAssertTrue(peek.portStatus.contains(":5173")); XCTAssertTrue(peek.portStatus.contains("active"))
             XCTAssertNil(HoverPeekModel.make(.project("/another/app"), project: p, copyMode: .pro, summaries: [:]))
         }
     }
@@ -71,7 +60,7 @@ final class HoverPeekTests: XCTestCase {
         let older = record("codex", "earliest"), resumable = record("claude", "valid", offset: 50)
         var latest = record("cursor", "editor-id", offset: 120); latest.firstUser = "Most recent AI request"
         let badID = record("codex", "bad id", offset: 90)
-        let target = HoverPeekTarget.activity(block("commit", .commit), day: date)
+        let target = HoverPeekTarget.project(path)
         func peek(_ sessions: [SessionRecord]) throws -> HoverPeekModel {
             try XCTUnwrap(HoverPeekModel.make(target, project: project(sessions), copyMode: .pro, summaries: [:]))
         }
@@ -102,28 +91,26 @@ final class HoverPeekTests: XCTestCase {
         }
     }
 
-    @MainActor func testBothCopyActionsWriteOnlyTheStandardRedactedHandoffOnActivation() throws {
+    @MainActor func testCopyActionWritesOnlyTheStandardRedactedHandoffOnActivation() throws {
         let secret = "sk-proj-" + String(repeating: "x", count: 40)
         var r = record("cursor", "not-resumable"); r.firstUser = "Review \(secret)"; r.touchedFiles = ["Example.swift"]
         var p = project([r]); p.branch = "API_TOKEN=\(secret)"
         try FizzL10n.$languageOverride.withValue(.english) {
             let expected = HandoffCardBuilder.build(project: p, copyMode: .pro).markdown
             let controller = HoverPeekController()
-            let targets: [HoverPeekTarget] = [.project(path), .activity(block("commit", .commit), day: date)]
-            for target in targets {
-                let model = try XCTUnwrap(HoverPeekModel.make(target, project: p, copyMode: .pro, summaries: [:]))
-                XCTAssertNil(model.resumeSession)
-                XCTAssertEqual(model.conversationSummary, "Review [redacted]"); XCTAssertFalse(model.metadata.contains(secret))
-                var writes: [String] = []
-                let card = HoverPeekCard(model: model, project: p, copyMode: .pro,
-                                         item: .init(source: UUID(), target: target, keyboard: false), peek: controller,
-                                         writeHandoff: { writes.append($0) })
-                XCTAssertTrue(writes.isEmpty)
-                card.copyHandoff()
-                XCTAssertEqual(writes, [expected]); XCTAssertTrue(expected.hasPrefix("# Project handoff:"))
-                XCTAssertTrue(expected.contains("## Recent sessions")); XCTAssertTrue(expected.contains("Example.swift"))
-                XCTAssertTrue(expected.contains("[redacted]")); XCTAssertFalse(expected.contains(secret))
-            }
+            let target = HoverPeekTarget.project(path)
+            let model = try XCTUnwrap(HoverPeekModel.make(target, project: p, copyMode: .pro, summaries: [:]))
+            XCTAssertNil(model.resumeSession)
+            XCTAssertEqual(model.conversationSummary, "Review [redacted]"); XCTAssertFalse(model.metadata.contains(secret))
+            var writes: [String] = []
+            let card = HoverPeekCard(model: model, project: p, copyMode: .pro,
+                                     item: .init(source: UUID(), target: target, keyboard: false), peek: controller,
+                                     writeHandoff: { writes.append($0) })
+            XCTAssertTrue(writes.isEmpty)
+            card.copyHandoff()
+            XCTAssertEqual(writes, [expected]); XCTAssertTrue(expected.hasPrefix("# Project handoff:"))
+            XCTAssertTrue(expected.contains("## Recent sessions")); XCTAssertTrue(expected.contains("Example.swift"))
+            XCTAssertTrue(expected.contains("[redacted]")); XCTAssertFalse(expected.contains(secret))
         }
     }
 

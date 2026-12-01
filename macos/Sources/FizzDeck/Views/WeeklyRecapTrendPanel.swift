@@ -3,9 +3,10 @@ import SwiftUI
 
 struct WeeklyRecapTrendPanel: View {
     let analysis: WeeklyRecapAnalysis
+    let compact: Bool
     @Binding var metric: WeeklyRecapMetric
     @Binding var hiddenProjects: Set<String>
-    @Binding var selectedProject: String?
+    @Binding var highlightedProject: String?
     private let barRatio: CGFloat = 0.78
 
     var body: some View {
@@ -13,6 +14,9 @@ struct WeeklyRecapTrendPanel: View {
         let values = items.compactMap(\.value)
         let total = values.reduce(0, +)
         Panel(title: FizzL10n.text("项目趋势", "Project trends"), symbol: "chart.bar.xaxis") {
+            if compact {
+                FlowLayout(spacing: FizzSpacing.row) { controls }
+            }
             GeometryReader { geometry in
                 HStack(spacing: FizzSpacing.panel) {
                     VStack(alignment: .leading, spacing: 0) {
@@ -31,45 +35,49 @@ struct WeeklyRecapTrendPanel: View {
                         }
                         .focusSection()
                     }
-                    .frame(width: min(300, geometry.size.width * 0.34), alignment: .topLeading)
+                    .frame(width: min(300, max(compact ? 144 : 0, geometry.size.width * 0.34)), alignment: .topLeading)
                     FizzSectionDivider(axis: .vertical)
                     chart.frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 192)
         } accessory: {
-            FizzSegmentedCapsule(items: WeeklyRecapMetric.chartMetrics, selection: $metric, height: .compact, keyboardNavigation: true) { item, _ in
-                Text(item.title).font(FizzTypography.caption)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(FizzL10n.text("趋势指标", "Trend metric"))
-            .accessibilityValue(metric.title)
-            FizzMenuButton(title: FizzL10n.text("显示项目", "Show projects"), symbol: "eye", height: .compact) {
-                Button(FizzL10n.text("显示全部", "Show all")) { hiddenProjects.removeAll() }
-                    .disabled(hiddenProjects.isEmpty)
-                Divider()
-                ForEach(analysis.projects) { project in
-                    Toggle(project.name, isOn: Binding(
-                        get: { !hiddenProjects.contains(project.id) },
-                        set: { visible in
-                            if visible { hiddenProjects.remove(project.id) }
-                            else {
-                                hiddenProjects.insert(project.id)
-                                if selectedProject == project.id { selectedProject = nil }
-                            }
-                        }
-                    ))
-                }
-            }
-            .help(FizzL10n.text("选择趋势图中显示的项目", "Choose projects to display in the chart"))
+            if !compact { controls }
         }
     }
 
-    private func color(_ id: String) -> Color {
-        ProjectAccentColor.color(for: id).opacity(selectedProject == nil || selectedProject == id ? 1 : 0.38)
+    @ViewBuilder private var controls: some View {
+        FizzSegmentedCapsule(items: WeeklyRecapMetric.chartMetrics, selection: $metric, height: .compact, keyboardNavigation: true) { item, _ in
+            Text(item.title).font(FizzTypography.caption)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(FizzL10n.text("趋势指标", "Trend metric"))
+        .accessibilityValue(metric.title)
+        FizzMenuButton(title: FizzL10n.text("显示项目", "Show projects"), symbol: "eye", height: .compact) {
+            Button(FizzL10n.text("显示全部", "Show all")) { hiddenProjects.removeAll() }
+                .disabled(hiddenProjects.isEmpty)
+            Divider()
+            ForEach(analysis.projects) { project in
+                Toggle(project.name, isOn: Binding(
+                    get: { !hiddenProjects.contains(project.id) },
+                    set: { visible in
+                        if visible { hiddenProjects.remove(project.id) }
+                        else {
+                            hiddenProjects.insert(project.id)
+                            if highlightedProject == project.id { highlightedProject = nil }
+                        }
+                    }
+                ))
+            }
+        }
+        .help(FizzL10n.text("选择趋势图中显示的项目", "Choose projects to display in the chart"))
     }
 
-    private func select(_ id: String) { selectedProject = selectedProject == id ? nil : id }
+    private func color(_ id: String) -> Color {
+        ProjectAccentColor.color(for: id).opacity(highlightedProject == nil || highlightedProject == id ? 1 : 0.38)
+    }
+
+    private func select(_ id: String) { highlightedProject = highlightedProject == id ? nil : id }
 
     private func legendRow(_ item: WeeklyRecapAnalysis.Contribution, total: Double) -> some View {
         let share = item.value.flatMap { total > 0 ? ($0 / total).formatted(.percent.precision(.fractionLength(0)).locale(FizzL10n.locale)) : nil }
@@ -84,15 +92,15 @@ struct WeeklyRecapTrendPanel: View {
                     Text(share).frame(minWidth: 31, alignment: .trailing).fixedSize()
                 }
             }
-            .font(FizzTypography.caption(selectedProject == item.id ? .semibold : .regular))
+            .font(FizzTypography.caption(highlightedProject == item.id ? .semibold : .regular))
             .padding(.horizontal, 4).frame(height: 22)
-            .background(selectedProject == item.id ? FizzTheme.selectedFill : Color.clear, in: RoundedRectangle(cornerRadius: FizzRadius.micro))
+            .background(highlightedProject == item.id ? FizzTheme.selectedFill : Color.clear, in: RoundedRectangle(cornerRadius: FizzRadius.micro))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).fizzKeyboardAction { select(item.id) }
-        .help(FizzL10n.text("查看 \(item.name) 的会话", "Show sessions for \(item.name)"))
+        .help(FizzL10n.text("在图表中突出显示 \(item.name)", "Highlight \(item.name) in the chart"))
         .accessibilityLabel(item.name).accessibilityValue([value, share].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(selectedProject == item.id ? .isSelected : [])
+        .accessibilityAddTraits(highlightedProject == item.id ? .isSelected : [])
     }
 
     @ViewBuilder private var chart: some View {

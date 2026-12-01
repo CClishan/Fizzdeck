@@ -210,7 +210,7 @@ final class AgentContextTests: XCTestCase {
             let date = Date()
             let log = home.appendingPathComponent(".codex/sessions/rollout-original.jsonl")
             let codex: [[String: Any]] = [
-                ["type": "session_meta", "payload": ["id": "original", "cwd": project.path]],
+                ["type": "session_meta", "payload": ["id": "original", "session_id": "parent", "cwd": project.path]],
                 ["type": "event_msg", "payload": ["type": "user_message", "message": "原文🙂\nline 2"]],
                 ["type": "response_item", "payload": ["type": "message", "role": "user", "content": [["type": "input_text", "text": "原文🙂\nline 2"]]]],
                 ["type": "response_item", "payload": ["type": "message", "role": "developer", "content": [["type": "input_text", "text": "ignore developer"]]]],
@@ -220,11 +220,14 @@ final class AgentContextTests: XCTestCase {
             try writeTranscript(codex, to: log)
             let indexed = SessionIndex.build(homeDirectory: home, cacheFile: nil, excludedCwd: nil)
             let source = try XCTUnwrap(indexed.first { $0.tool == "codex" })
+            XCTAssertEqual(source.id, "original")
             var budget = 128 * 1024
             let read = try XCTUnwrap(AgentTranscriptReader.read(source, project: project.path, home: home, textBudget: 4096, inputBudget: &budget))
             XCTAssertEqual(read.messages.map(\.text), ["原文🙂\nline 2", "  answer  "])
             XCTAssertFalse(read.sourceTruncated)
             XCTAssertNil(AgentTranscriptReader.read(source, project: other.path, home: home, textBudget: 4096, inputBudget: &budget))
+            let parent = SessionRecord(tool: "codex", id: "parent", cwd: project.path, startedAt: date, modified: date).sourced(at: log.path)
+            XCTAssertNil(AgentTranscriptReader.read(parent, project: project.path, home: home, textBudget: 4096, inputBudget: &budget))
             let short = try XCTUnwrap(AgentTranscriptReader.read(source, project: project.path, home: home, textBudget: 2, inputBudget: &budget))
             XCTAssertTrue(short.sourceTruncated)
             XCTAssertTrue(short.messages.isEmpty)

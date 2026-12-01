@@ -48,7 +48,7 @@ enum AgentTranscriptReader {
             if isCodex {
                 guard let payload = entry["payload"] as? [String: Any] else { continue }
                 if position == 0 || kind == "session_meta" {
-                    let id = payload["session_id"] as? String ?? payload["id"] as? String
+                    let id = SessionIndex.codexRolloutID(payload["id"] as? String, legacyID: payload["session_id"] as? String)
                     guard kind == "session_meta", id == session.id, let cwd = payload["cwd"] as? String, owns(cwd) else { return nil }
                     verified = true
                     continue

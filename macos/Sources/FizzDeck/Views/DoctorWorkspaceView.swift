@@ -67,13 +67,13 @@ struct DoctorWorkspaceView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                         header
+                        DeveloperPortsPanel(wide: wide)
                         DoctorLocalEnvironment(wide: wide) { proxy.scrollTo("doctor-cleanup", anchor: .top) }
                         layout {
                             projectChecks(focus: focus, checks: checks, pending: pending)
                             DoctorCleanupPanel(groups: cleanups, selected: selectedCleanup, onSelect: { selection = .cleanup($0) })
                                 .id("doctor-cleanup")
                         }
-                        DeveloperPortsPanel(wide: wide)
                     }
                     .padding(FizzSpacing.page)
                 }

@@ -131,7 +131,7 @@ struct SidebarView: View {
                 }
 
                 SidebarRailButton(
-                    symbol: "chart.bar", label: FizzL10n.text("复盘", "Recap"),
+                    symbol: "chart.bar", label: FizzCopy.statisticsNavTitle,
                     selected: store.destination == .recap, indicator: nil,
                     selectionNamespace: selectionNamespace, action: store.openRecap
                 )
@@ -257,7 +257,7 @@ struct SidebarView: View {
             }
 
             SidebarSignalRow(
-                symbol: "chart.bar", title: FizzL10n.text("复盘", "Recap"), detail: nil,
+                symbol: "chart.bar", title: FizzCopy.statisticsNavTitle, detail: nil,
                 selected: store.destination == .recap, selectionNamespace: selectionNamespace,
                 action: store.openRecap
             )

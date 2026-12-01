@@ -46,16 +46,22 @@ struct WeeklyRecap: Equatable, Sendable {
 enum WeeklyRecapService {
     static func build(
         projects: [RepoProject],
+        archivedCodex: [String: [ArchivedCodexStatistics]] = [:],
         range: WeeklyRecapRange = .week,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> WeeklyRecap {
+        let activeCodexIDs = archivedCodex.isEmpty ? Set<String>() : Set(projects.lazy.flatMap { project in
+            project.sessions.recentSessions.lazy.filter { $0.tool == "codex" && $0.kind == .conversation }.map(\.id)
+        })
+        // A restored session is already represented by its live record, even outside the selected period.
+        let archives = archivedCodex.mapValues { $0.filter { !activeCodexIDs.contains($0.id) } }
         let endDay = calendar.startOfDay(for: now)
         let windowStart: Date
         if let days = range.days {
             windowStart = calendar.date(byAdding: .day, value: 1 - days, to: endDay) ?? endDay
         } else {
-            windowStart = allTimeStart(projects: projects, now: now, calendar: calendar)
+            windowStart = allTimeStart(projects: projects, archives: archives, now: now, calendar: calendar)
         }
         let previousStart = range.days.flatMap { calendar.date(byAdding: .day, value: -$0, to: windowStart) }
         var previous = previousStart.map { _ in WeeklyRecapTotals() }
@@ -74,13 +80,29 @@ enum WeeklyRecapService {
                     previous?.add(session)
                 }
             }
+            var archiveCount = 0
+            var latestArchive = Date.distantPast
+            var projectCost = sessions.reduce(into: SessionCostTotal()) { $0.add($1, countZeroAsUnpriced: true) }
+            for item in archives[project.path] ?? [] where item.lastActivity <= now {
+                guard item.lastActivity >= (previousStart ?? windowStart) else { continue }
+                let record = SessionRecord(tool: "codex", id: item.id, cwd: nil, startedAt: nil, modified: item.lastActivity,
+                                           model: item.model, usage: item.usage, turnCount: item.prompts, agentTimeSeconds: item.agentSeconds)
+                if item.lastActivity >= windowStart {
+                    archiveCount += 1
+                    latestArchive = max(latestArchive, item.lastActivity)
+                    projectCost.add(record, countZeroAsUnpriced: true)
+                    rows.append(.init(projectPath: project.path, projectName: project.displayName, record: record, isArchived: true))
+                } else {
+                    previous?.add(record, archived: true)
+                }
+            }
             let commits = savedVersionCount(
                 in: project.weekly,
                 windowStart: windowStart,
                 now: now,
                 calendar: calendar
             )
-            guard !sessions.isEmpty || commits > 0 else { continue }
+            guard !sessions.isEmpty || archiveCount > 0 || commits > 0 else { continue }
 
             var projectFiles = Set<String>()
             for session in sessions {
@@ -107,11 +129,12 @@ enum WeeklyRecapService {
                 WeeklyRecapProject(
                     path: project.path,
                     name: project.displayName,
-                    sessionCount: sessions.count,
+                    sessionCount: sessions.count + archiveCount,
                     changedFileCount: projectFiles.count,
                     savedVersionCount: commits,
-                    cost: sessions.reduce(into: SessionCostTotal()) { $0.add($1, countZeroAsUnpriced: true) },
+                    cost: projectCost,
                     lastActivityAt: max(
+                        latestArchive,
                         sessions.map(\.modified).max() ?? .distantPast,
                         project.recent ?? .distantPast
                     )
@@ -164,13 +187,18 @@ enum WeeklyRecapService {
         )
     }
 
-    private static func allTimeStart(projects: [RepoProject], now: Date, calendar: Calendar) -> Date {
+    private static func allTimeStart(
+        projects: [RepoProject], archives: [String: [ArchivedCodexStatistics]], now: Date, calendar: Calendar
+    ) -> Date {
         var first = now
         let today = WorkbenchMetrics.dayKey(now, calendar: calendar)
         var earliestCommit: String?
         for project in projects {
             for session in project.sessions.recentSessions where session.kind == .conversation && session.modified < first {
                 first = session.modified
+            }
+            for archive in archives[project.path] ?? [] where archive.lastActivity < first {
+                first = archive.lastActivity
             }
             for (key, count) in project.weekly where count > 0 && key <= today && key < (earliestCommit ?? "~") {
                 earliestCommit = key

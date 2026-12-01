@@ -94,9 +94,10 @@ struct WeeklyRecapRankingPanel: View {
     private func row(_ item: WeeklyRecapAnalysis.Rank, value: Double, peak: Double) -> some View {
         let name = group == .agent ? HomeDashboardModel.toolTitle(item.id) : item.name
         let amount = metric.label(value)
-        let errors = item.totals.errorRate.formatted(.percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
         let unpriced = item.totals.cost.unpriced
-        let detail = group == .agent ? FizzL10n.text("\(unpriced) 未计价 · \(errors) 报错率", "\(unpriced) unpriced · \(errors) error rate") : ""
+        let errors = item.totals.errorRate.map { $0.formatted(.percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale)) }
+        let errorLabel = errors.map { FizzL10n.text("\($0) 报错率", "\($0) error rate") }
+        let detail = group == .agent ? ([FizzL10n.text("\(unpriced) 未计价", "\(unpriced) unpriced")] + [errorLabel].compactMap { $0 }).joined(separator: " · ") : ""
         return HStack(spacing: 8) {
             HStack(spacing: 5) {
                 if group == .agent {
@@ -127,6 +128,24 @@ struct WeeklyRecapRankingPanel: View {
         .accessibilityLabel(name)
         .accessibilityValue("\(metric.title) · \(amount)")
         .accessibilityHint(detail)
+    }
+}
+
+struct WeeklyRecapAgentCostCards: View {
+    let recap: WeeklyRecap
+    let byTool: [CostSegment]
+    let byProject: [CostSegment]
+    let width: CGFloat
+
+    var body: some View {
+        let wide = width >= 760
+        let cardWidth = wide ? (width - FizzSpacing.grid) / 2 : width
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                          : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+        layout {
+            WeeklyRecapAgentTimeline(recap: recap).frame(width: cardWidth)
+            AICostBreakdownCard(byTool: byTool, byProject: byProject).frame(width: cardWidth)
+        }
     }
 }
 

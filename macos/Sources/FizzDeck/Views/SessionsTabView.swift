@@ -34,6 +34,7 @@ struct SessionsTabView: View {
     }
 
     var body: some View {
+        let visibleSessions = sessions
         Group {
             if project.sessions.sessionCount == 0 {
                 ContentUnavailableView(
@@ -84,7 +85,7 @@ struct SessionsTabView: View {
                         }
 
                         Panel(title: FizzL10n.text("最近会话", "Recent sessions"), symbol: "clock.arrow.circlepath") {
-                            if sessions.isEmpty {
+                            if visibleSessions.isEmpty {
                                 HStack(spacing: 8) {
                                     FizzIcon(.sm, symbol: "line.3.horizontal.decrease.circle")
                                     Text(FizzL10n.text("没有 \(toolFilter.title) 会话", toolFilter == .all ? "No sessions" : "No \(toolFilter.title) sessions"))
@@ -95,13 +96,13 @@ struct SessionsTabView: View {
                                 .padding(.vertical, 10)
                             } else {
                                 LazyVStack(spacing: 0) {
-                                    ForEach(
-                                        Array(sessions.enumerated()),
-                                        id: \.element.stableID
-                                    ) { index, session in
-                                        sessionRow(session)
-                                        if index < sessions.count - 1 {
-                                            FizzSectionDivider()
+                                    ForEach(visibleSessions, id: \.stableID) { session in
+                                        // A divider belongs to its row, so the lazy stack estimates one item per session.
+                                        VStack(spacing: 0) {
+                                            sessionRow(session)
+                                            if session.stableID != visibleSessions.last?.stableID {
+                                                FizzSectionDivider()
+                                            }
                                         }
                                     }
                                 }

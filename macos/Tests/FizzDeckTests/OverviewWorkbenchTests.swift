@@ -150,6 +150,12 @@ final class OverviewWorkbenchTests: XCTestCase {
         XCTAssertEqual(OverviewLayoutPolicy.summaryLayout(width: 480, hasArtwork: false), .stacked)
     }
 
+    func testActivityPairStacksAndMatchesRecapProposals() {
+        XCTAssertNil(OverviewLayoutPolicy.activityPairColumnWidth(contentWidth: 689.5))
+        XCTAssertEqual(OverviewLayoutPolicy.activityPairColumnWidth(contentWidth: 690), 339)
+        XCTAssertEqual(OverviewLayoutPolicy.activityPairColumnWidth(contentWidth: 743), 365.5)
+    }
+
     func testOverviewLayoutPolicySideBySideLogsAndActivity() {
         XCTAssertTrue(OverviewLayoutPolicy.showsLogsAndActivitySideBySide(
             width: 800,

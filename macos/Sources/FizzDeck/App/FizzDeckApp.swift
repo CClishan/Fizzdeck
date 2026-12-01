@@ -12,6 +12,7 @@ struct FizzDeckApp: App {
     @FocusedBinding(\.fizzProjectTab) private var projectTab
     @State private var store = RepositoryStore()
     @State private var actions = ProjectActions()
+    @State private var updateRequest = 0
 
     var body: some Scene {
         WindowGroup("FizzDeck", id: "main") {
@@ -92,7 +93,7 @@ struct FizzDeckApp: App {
         }
 
         Settings {
-            AppSettingsView()
+            AppSettingsView(updateRequest: updateRequest)
                 .environment(store)
                 .environment(\.locale, FizzL10n.locale)
                 .fizzInterfaceStyle()
@@ -100,13 +101,14 @@ struct FizzDeckApp: App {
         .defaultSize(width: 720, height: 500)
 
         MenuBarExtra {
-            MenuBarMenu(store: store, actions: actions)
-                .font(FizzTypography.body)
+            MenuBarMenu(store: store, actions: actions) { updateRequest &+= 1 }
+                .fizzInterfaceStyle()
+                .preferredColorScheme(appearance.colorScheme)
                 .environment(\.locale, FizzL10n.locale)
         } label: {
             MenuBarLabel(store: store, actions: actions)
         }
-        .menuBarExtraStyle(.menu)
+        .menuBarExtraStyle(.window)
     }
 
     private var agentSummaryState: [String: SessionAISummary]? {

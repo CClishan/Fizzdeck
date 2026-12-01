@@ -10,6 +10,54 @@ final class DoctorServiceTests: XCTestCase {
         return dir
     }
 
+    func testMachineToolsRecognizeDeepSeekAppAndDistinguishOldRecordsFromInstallation() throws {
+        let home = try makeTempDirectory(name: "toolchain")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let applications = home.appendingPathComponent("Applications")
+        let application = applications.appendingPathComponent("DeepSeek Harness.app")
+        let contents = application.appendingPathComponent("Contents")
+        let macOS = contents.appendingPathComponent("MacOS")
+        let bin = home.appendingPathComponent(".local/bin")
+        let records = home.appendingPathComponent(".dsh/storages/session_projcache/sessions")
+        for directory in [macOS, bin, records] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        func executable(at path: URL) throws {
+            try Data("#!/bin/sh\nexit 1\n".utf8).write(to: path)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path.path)
+        }
+        let info: [String: String] = ["CFBundleIdentifier": "com.deepseek.dsh", "CFBundlePackageType": "APPL",
+                                      "CFBundleExecutable": "DeepSeek Harness", "CFBundleShortVersionString": "0.2.2-rc.5"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: contents.appendingPathComponent("Info.plist"))
+        try executable(at: macOS.appendingPathComponent("DeepSeek Harness"))
+        try executable(at: bin.appendingPathComponent("pnpm"))
+        try executable(at: bin.appendingPathComponent("uv"))
+        try FileManager.default.createDirectory(at: bin.appendingPathComponent("bun"), withIntermediateDirectories: false)
+        try Data("{}".utf8).write(to: records.appendingPathComponent("session.json"))
+
+        func read() -> (environment: [MachineToolStatus], agents: [MachineToolStatus]) {
+            DoctorToolchainInventory.read(versions: .init(go: "1.25.0", swift: "6.4.2"), gitAvailable: false,
+                                          home: home, applications: [applications], executableDirectories: [bin.path])
+        }
+        let tools = read()
+        let dsh = try XCTUnwrap(tools.agents.first { $0.id == "deepseek" })
+        XCTAssertEqual(dsh.path, application.path)
+        XCTAssertEqual(dsh.version, "0.2.2-rc.5")
+        XCTAssertFalse(dsh.isLocalRecord)
+        XCTAssertEqual(tools.environment.first { $0.id == "go" }?.version, "1.25.0")
+        XCTAssertEqual(tools.environment.first { $0.id == "swift" }?.version, "6.4.2")
+        XCTAssertTrue(tools.environment.contains { $0.id == "pnpm" })
+        XCTAssertTrue(tools.environment.contains { $0.id == "uv" })
+        XCTAssertFalse(tools.environment.contains { $0.id == "bun" })
+
+        try FileManager.default.removeItem(at: application)
+        let remaining = try XCTUnwrap(read().agents.first { $0.id == "deepseek" })
+        XCTAssertEqual(remaining.path, records.path)
+        XCTAssertNil(remaining.version)
+        XCTAssertTrue(remaining.isLocalRecord)
+    }
+
     private func makeProject(path: String, run: RunConfig? = nil) -> RepoProject {
         let now = Date()
         return RepoProject(

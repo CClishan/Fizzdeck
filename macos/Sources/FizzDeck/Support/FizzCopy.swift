@@ -52,6 +52,7 @@ struct TextWithHint: Equatable, Sendable {
 
 enum FizzCopy {
     static var conversationsNavTitle: String { FizzL10n.text("对话", "Conversations") }
+    static var statisticsNavTitle: String { FizzL10n.text("统计", "Statistics") }
     static var openInspectorHint: String { FizzL10n.text("打开右侧详情", "Opens details on the right") }
     static var runningServicesTag: String { FizzL10n.text("服务", "Services") }
     static let runningAITag = "AI"

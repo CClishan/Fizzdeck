@@ -1,7 +1,14 @@
 # Developer tool icons
 
-The SVGs come from [Simple Icons](https://github.com/simple-icons/simple-icons/tree/28241d80f8422eaed317ef968ad1e40b6d0d9163/icons) and are displayed as monochrome template images in FizzDeck. See [the Simple Icons CC0 dedication](LICENSE-SimpleIcons.md) and the individual notices below.
+The 18 SVGs are unmodified files from [Simple Icons at `28241d80f8422eaed317ef968ad1e40b6d0d9163`](https://github.com/simple-icons/simple-icons/tree/28241d80f8422eaed317ef968ad1e40b6d0d9163/icons), rendered as monochrome template images. See [the Simple Icons CC0 dedication](LICENSE-SimpleIcons.md), [the pinned icon metadata](https://github.com/simple-icons/simple-icons/blob/28241d80f8422eaed317ef968ad1e40b6d0d9163/data/simple-icons.json), and the notices below. CC0 does not grant rights to the underlying trademarks.
 
 - Git: [Git logo](https://git-scm.com/downloads/logos) by Jason Long, licensed under [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/). FizzDeck uses the single-color adaptation from Simple Icons.
 - Node.js: [Node.js brand guidelines](https://nodejs.org/en/about/branding).
 - Python: [Python logo and usage guidelines](https://www.python.org/community/logos/).
+- Yarn: single-color adaptation of the [Yarn project’s kitten artwork](https://github.com/yarnpkg/assets/tree/76d30ca2aebed5b73ea8131d972218fb860bd32d), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Deno: single-color adaptation of the [Deno authors’ logo](https://github.com/denoland/docs/blob/5dee713844c7447f80acd4093caa9d350d80bf36/static/img/logo.svg), licensed under [MIT](LICENSE-Deno.txt).
+- Rust and Cargo: shared single-color adaptation of the [Rust project logo](https://github.com/rust-lang/rust-artwork/tree/master/logo). Rust Artwork lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the pinned Simple Icons metadata lists [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) for `rust.svg`.
+- Ruby: single-color adaptation of the [Ruby logo](https://www.ruby-lang.org/en/about/logo/), copyright © 2006 Yukihiro Matsumoto, licensed under [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
+- Java: uses the OpenJDK mark, a single-color adaptation of [Duke](https://github.com/openjdk/duke/blob/eacfa3a4ee49a5f1810238e8adb15430bf42688a/vector/Agent.svg), [released by Sun Microsystems](https://wiki.openjdk.org/display/duke/Main) under [BSD 3-Clause](LICENSE-OpenJDK-Duke.txt).
+
+Other upstream artwork and brand references: [npm](https://docs.npmjs.com/policies/logos-and-usage), [pnpm](https://pnpm.io/logos), [Bun](https://bun.sh/press-kit), [uv](https://docs.astral.sh/uv/), [pipx](https://github.com/pypa/pipx/blob/fc9c95349cfcec1d886c26b70329257de53e10cb/logo.svg), [Go](https://go.dev/blog/go-brand), [Swift](https://developer.apple.com/swift/resources/), [Docker](https://www.docker.com/company/newsroom/media-resources), [Homebrew](https://github.com/Homebrew/brew.sh/blob/2e576aaca83e62dda41a188597bb4bd20e75e385/assets/img/homebrew.svg), and [Xcode](https://developer.apple.com/develop/).
