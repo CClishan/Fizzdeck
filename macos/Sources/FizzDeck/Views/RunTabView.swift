@@ -62,7 +62,7 @@ struct RunTabView: View {
         return Panel(title: FizzL10n.text("项目试跑", "Project trial run"), symbol: "project-trial", fillHeight: true) {
             row(.trial) {
                 if let run {
-                    FizzStatusDot(tint: run.status == .running ? FizzTheme.blueInk : run.error == nil ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
+                    FizzStatusDot(tint: ProjectRunFeedback.Phase(run.status).ink)
                     Text(verbatim: "\(run.choice.kind.rawValue) · \(run.summary)")
                         .font(FizzTypography.body(.medium)).lineLimit(1)
                 } else {

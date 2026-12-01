@@ -364,7 +364,8 @@ enum ProjectDiscovery {
                 discoveredCount: sorted.count,
                 scannedFolders: scannedFolders,
                 currentPath: "",
-                projects: sorted
+                // The UI may only receive this snapshot when the scan fits into a single batch.
+                projects: results
             ))
             var issuePaths = Set<String>()
             return DiscoveryReport(

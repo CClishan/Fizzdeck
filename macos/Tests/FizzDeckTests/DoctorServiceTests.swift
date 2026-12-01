@@ -47,9 +47,8 @@ final class DoctorServiceTests: XCTestCase {
         XCTAssertFalse(dsh.isLocalRecord)
         XCTAssertEqual(tools.environment.first { $0.id == "go" }?.version, "1.25.0")
         XCTAssertEqual(tools.environment.first { $0.id == "swift" }?.version, "6.4.2")
-        XCTAssertTrue(tools.environment.contains { $0.id == "pnpm" })
-        XCTAssertTrue(tools.environment.contains { $0.id == "uv" })
-        XCTAssertFalse(tools.environment.contains { $0.id == "bun" })
+        XCTAssertEqual(tools.environment.map(\.id), ["git", "node", "pnpm", "python", "uv", "go", "swift"])
+        XCTAssertTrue(tools.environment.allSatisfy { $0.introduction != nil })
 
         try FileManager.default.removeItem(at: application)
         let remaining = try XCTUnwrap(read().agents.first { $0.id == "deepseek" })

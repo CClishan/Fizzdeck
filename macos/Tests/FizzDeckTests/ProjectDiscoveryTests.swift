@@ -246,6 +246,46 @@ final class ProjectDiscoveryTests: XCTestCase {
         XCTAssertEqual(report.readScopeIDs, [scope.id])
     }
 
+    func testFastStreamingKeepsDiscoveryOrderInProgressAndSortsTheReport() async throws {
+        let parent = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let folders = try ["Zulu", "Alpha", "Maple"].map { name in
+            let folder = try makeDirectory(name, in: parent)
+            try createFile("package.json", in: folder)
+            return DiscoveryScope(id: name, title: name, path: folder.path, maxDepth: 0,
+                                  category: .custom, selectedByDefault: true)
+        }
+        let snapshots = LastDiscoverySnapshot()
+        let report = await ProjectDiscovery.discoverStreaming(scopes: folders) { update in
+            await snapshots.capture(update)
+        }
+        let last = await snapshots.names
+        XCTAssertEqual(last, ["Zulu", "Alpha", "Maple"])
+        XCTAssertEqual(report.projects.map(\.name), ["Alpha", "Maple", "Zulu"])
+    }
+
+    func testVisualQueueKeepsKnownSlotsAndBoundsABurstAfterCancellation() {
+        let baseTime = ContinuousClock.now
+        let projects = (0..<300).map { DiscoveredProject(path: "/isolated/project-\($0)", markers: [".git"]) }
+        var order = DiscoveryRevealOrder()
+        order.record(Array(projects.prefix(2)), at: baseTime)
+        let previous = order.arrivals.map(\.startsAt)
+
+        // A later snapshot can contain old paths and a large number of newly discovered repositories.
+        let nextTime = baseTime + .milliseconds(40)
+        order.record(projects, at: nextTime)
+        XCTAssertEqual(order.arrivals.map(\.id), projects.map(\.path))
+        XCTAssertEqual(Array(order.arrivals.map(\.startsAt).prefix(2)), previous)
+        XCTAssertTrue(zip(order.arrivals.prefix(6), order.arrivals.dropFirst()).allSatisfy { $0.0.startsAt < $0.1.startsAt })
+        XCTAssertLessThanOrEqual(order.arrivals.last?.startsAt ?? baseTime, nextTime + .milliseconds(650))
+
+        order.retain(Array(projects.prefix(2)))
+        XCTAssertEqual(order.arrivals.map(\.startsAt), previous)
+        order.record([projects[2]], at: baseTime + .seconds(1))
+        XCTAssertEqual(order.arrivals.map(\.id), Array(projects.prefix(3)).map(\.path))
+        XCTAssertEqual(order.arrivals.last?.startsAt, baseTime + .seconds(1))
+    }
+
     func testStreamingDiscoveryDoesNotMarkCompletelyDeniedScopeAsRead() async throws {
         let parent = try makeTemporaryDirectory()
         let denied = try makeDirectory("denied", in: parent)
@@ -294,5 +334,13 @@ final class ProjectDiscoveryTests: XCTestCase {
             atomically: true,
             encoding: .utf8
         )
+    }
+}
+
+private actor LastDiscoverySnapshot {
+    private(set) var names: [String] = []
+
+    func capture(_ progress: DiscoveryProgress) {
+        names = progress.projects.map(\.name)
     }
 }

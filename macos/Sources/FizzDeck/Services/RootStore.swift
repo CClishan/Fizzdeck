@@ -74,6 +74,18 @@ enum MetaStore {
         return object
     }
 
+    static func saveNote(_ note: String, for path: String) throws {
+        let file = AppPaths.metaFile
+        var object = try readState(file)
+        let normalized = PathTools.normalize(path)
+        // Keep legacy web keys in sync so normalized reads cannot pick up a stale note.
+        let keys = object.keys.filter { $0 == normalized || PathTools.normalize($0) == normalized }
+        for key in keys.isEmpty ? [normalized] : keys {
+            object[key, default: [:]]["note"] = note
+        }
+        try FileTools.writeJSON(object, to: file)
+    }
+
     static func saveDoctorExemptions(_ kinds: Set<DoctorIssueKind>, for path: String, to file: URL = AppPaths.metaFile) throws {
         var object = try readState(file)
         let key = PathTools.normalize(path)

@@ -103,7 +103,7 @@ struct HomeHeaderView<SelectionIsland: View, SearchField: View, QuickFilters: Vi
                 .font(FizzTypography.caption)
                 .foregroundStyle(.secondary)
         }
-        .toggleStyle(.switch)
+        .fizzSwitchStyle()
         .controlSize(.small)
         .fixedSize(horizontal: true, vertical: false)
         .help(showsCoverPreview ? FizzL10n.text("隐藏封面预览", "Hide cover previews") : FizzL10n.text("显示封面预览", "Show cover previews"))

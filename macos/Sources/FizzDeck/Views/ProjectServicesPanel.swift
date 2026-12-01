@@ -123,7 +123,8 @@ struct ServicesPanel: View {
     private var showTestCard: Bool {
         guard let test = project.test else { return false }
         // On the Run tab the shared trial panel owns these controls. Keep an existing legacy run stoppable.
-        return !hasTrialPanel || testRunning || test.label == "lint" || (test.label == "check" && !checkIsTypecheck)
+        if !hasTrialPanel || testRun != nil { return true }
+        return test.label != "typecheck" && (test.label != "check" || !checkIsTypecheck)
     }
 
     private var services: some View {
@@ -140,7 +141,7 @@ struct ServicesPanel: View {
                     testCard(test)
                 }
                 if !pinnedScripts.isEmpty {
-                    Divider()
+                    FizzSectionDivider()
                     scriptsSection
                 }
                 feedback
@@ -368,7 +369,7 @@ struct ServicesPanel: View {
                 }
                 .help(FizzL10n.text("停止 \(script.name)", "Stop \(script.name)"))
             } else {
-                FizzActionButton(title: FizzL10n.text("运行", "Run"), height: .compact) {
+                FizzActionButton(title: FizzL10n.text("运行", "Run"), height: .compact, prominence: .primary) {
                     withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
                         selectedScriptID = script.id
                     }
@@ -513,7 +514,8 @@ struct ServicesPanel: View {
             }
             Spacer(minLength: 0)
 
-            FizzActionButton(title: testRunning ? FizzL10n.text("停止", "Stop") : FizzL10n.text("运行", "Run"), height: .compact) {
+            FizzActionButton(title: testRunning ? FizzL10n.text("停止", "Stop") : FizzL10n.text("运行", "Run"),
+                             height: .compact, prominence: testRunning ? .secondary : .primary) {
                 if testRunning {
                     actions.stopTests(project)
                 } else {
@@ -570,12 +572,14 @@ struct ServicesPanel: View {
             FizzL10n.text("通过 · \(duration(run))", "Passed · \(duration(run))")
         case .failed:
             FizzL10n.text("失败 · \(duration(run))", "Failed · \(duration(run))")
+        case .stopped:
+            FizzL10n.text("已停止 · \(duration(run))", "Stopped · \(duration(run))")
         }
     }
 
     private func testStatusColor(_ status: TestStatus) -> Color {
         switch status {
-        case .running: .secondary
+        case .running, .stopped: .secondary
         case .passed: FizzTheme.statusSuccess
         case .failed: FizzTheme.statusDanger
         }
@@ -803,18 +807,14 @@ struct ProjectLogsPanel: View {
     }
 
     private var sourceSwitcher: some View {
-        Picker(FizzL10n.text("日志来源", "Log source"), selection: $source) {
-            ForEach(ProjectLogSource.allCases) { item in
-                Text(item.title)
-                    .accessibilityLabel(item == .dev ? FizzL10n.text("开发日志", "Development log") : FizzL10n.text("测试日志", "Test log"))
-                    .tag(item)
-            }
+        FizzSegmentedCapsule(items: ProjectLogSource.allCases, selection: $source, height: .compact) { item, _ in
+            Text(item.title)
+                .font(FizzTypography.caption(.medium))
+                .accessibilityLabel(item == .dev ? FizzL10n.text("开发日志", "Development log") : FizzL10n.text("测试日志", "Test log"))
         }
-        .labelsHidden()
-        .pickerStyle(.segmented)
-        .controlSize(.small)
         .frame(width: 94, height: FizzControlHeight.compact.rawValue)
-        .focusable(interactions: .edit)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(FizzL10n.text("日志来源", "Log source"))
     }
 
     private var viewport: some View {

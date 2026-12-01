@@ -56,6 +56,34 @@ final class PricingCatalogTests: XCTestCase {
         XCTAssertNil(PricingCatalog.estimate(model: "gpt-5.4-pro", usage: usage))
     }
 
+    func testCoverageExplainsUnpricedRowsAndRetainsSourceAmounts() throws {
+        let now = Date()
+        let unresolved = SessionRecord(tool: "codex", id: "route", cwd: nil, startedAt: nil, modified: now,
+                                       model: "auto/gpt-6.1-sol", usage: usage)
+        var total = SessionCostTotal()
+        total.add(unresolved, countZeroAsUnpriced: true)
+        var empty = unresolved
+        empty.usage = nil
+        total.add(empty, countZeroAsUnpriced: true)
+        var noModel = unresolved
+        noModel.model = nil
+        var archived = SessionCostTotal()
+        archived.add(noModel, countZeroAsUnpriced: true)
+        total.add(archived)
+
+        var source = unresolved
+        source.costUSD = 0
+        source.costIsEstimate = false
+        total.add(source, countZeroAsUnpriced: true)
+        source.costUSD = 1.25
+        total.add(source, countZeroAsUnpriced: true)
+
+        XCTAssertEqual(total.unpriced, 3)
+        XCTAssertEqual(total.unpricedReasons, [.unresolvedRoute: 1, .missingUsage: 1, .missingModel: 1])
+        XCTAssertEqual(total.priced, 2)
+        XCTAssertEqual(try XCTUnwrap(total.amount), 1.25, accuracy: 1e-9)
+    }
+
     func testClaudeAndGeminiLogCountersDoNotUnderbillOrDoubleCount() throws {
         var claude = usage
         claude.inputTokens -= claude.cachedInputTokens

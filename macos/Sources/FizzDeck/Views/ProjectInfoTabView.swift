@@ -3,8 +3,7 @@ import SwiftUI
 struct ProjectInfoTabView: View {
     let project: RepoProject
     let docs: [DocFile]
-    @Binding var noteDraft: String
-    let saveNote: () -> Void
+    let saveNote: (String) throws -> Void
     let onShowCleanup: () -> Void
     @Binding var inspector: ProjectInspectorSelection?
 
@@ -19,7 +18,8 @@ struct ProjectInfoTabView: View {
                     nonGitGuidePanel
                 }
                 ProjectBentoGrid {
-                    infoAndNotePanel
+                    ProjectInfoNotePanel(project: project, saveNote: saveNote)
+                        .id(project.path)
                     stackAndSizePanel
                 }
                 AgentAccessPanel(project: project.path)
@@ -38,42 +38,6 @@ struct ProjectInfoTabView: View {
                 .fixedSize(horizontal: false, vertical: true)
         } accessory: {
             EnableVersionProtectionButton(project: project, prominence: .primary)
-        }
-    }
-
-    private var infoAndNotePanel: some View {
-        Panel(title: FizzL10n.text("简介与备注", "About and notes"), symbol: "note.text", fillHeight: true) {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                if !project.intro.text.isEmpty {
-                    Text(project.intro.text)
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                FlowLayout(spacing: FizzSpacing.row) {
-                    TagChip(text: project.kind.title, tint: .secondary, compact: true)
-                }
-
-                HStack(spacing: FizzSpacing.row) {
-                    TextField(FizzL10n.text("给这个项目留一句话", "Add a note about this project"), text: $noteDraft)
-                        .textFieldStyle(.plain)
-                        .font(FizzTypography.body)
-                        .padding(.horizontal, 10)
-                        .frame(height: FizzControlHeight.standard.rawValue)
-                        .background(
-                            FizzTheme.recessedFill,
-                            in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                        )
-                        .onSubmit(saveNote)
-
-                    Text("\(noteDraft.count)/200")
-                        .font(FizzTypography.micro)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        } accessory: {
-            FizzActionButton(title: FizzL10n.text("保存备注", "Save note"), symbol: "checkmark", height: .compact, action: saveNote)
         }
     }
 
@@ -179,8 +143,7 @@ struct ProjectInfoTabView: View {
                                     in: RoundedRectangle(cornerRadius: FizzRadius.control))
 
                         if doc.id != docs.last?.id {
-                            Divider()
-                                .opacity(0.25)
+                            FizzSectionDivider()
                         }
                     }
                 }
@@ -191,6 +154,100 @@ struct ProjectInfoTabView: View {
                     .font(FizzTypography.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+private struct ProjectInfoNotePanel: View {
+    let project: RepoProject
+    let saveNote: (String) throws -> Void
+
+    @State private var isEditing = false
+    @State private var noteDraft = ""
+    @FocusState private var noteFocused: Bool
+
+    private var noteFits: Bool { noteDraft.count <= RepositoryStore.noteCharacterLimit }
+
+    var body: some View {
+        Panel(title: FizzL10n.text("简介与备注", "About and notes"), symbol: "note.text", fillHeight: true) {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                if !project.intro.text.isEmpty {
+                    Text(project.intro.text)
+                        .font(FizzTypography.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                FlowLayout(spacing: FizzSpacing.row) {
+                    TagChip(text: project.kind.title, tint: .secondary, compact: true)
+                }
+
+                if isEditing {
+                    noteEditor
+                } else if !project.note.isEmpty {
+                    Text(verbatim: project.note)
+                        .font(FizzTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+        } accessory: {
+            if isEditing {
+                HStack(spacing: FizzSpacing.row) {
+                    FizzIconButton(title: FizzL10n.text("取消编辑", "Cancel editing"), symbol: "xmark", height: .compact, action: closeEditor)
+                    FizzActionButton(title: FizzL10n.text("保存备注", "Save note"), symbol: "checkmark", height: .compact,
+                                     prominence: .primary, action: commitNote)
+                        .disabled(!noteFits)
+                }
+            } else {
+                FizzActionButton(
+                    title: project.note.isEmpty ? FizzL10n.text("添加备注", "Add note") : FizzL10n.text("编辑备注", "Edit note"),
+                    symbol: project.note.isEmpty ? "plus" : "pencil",
+                    height: .compact
+                ) {
+                    noteDraft = project.note
+                    isEditing = true
+                }
+            }
+        }
+    }
+
+    private var noteEditor: some View {
+        HStack(spacing: FizzSpacing.row) {
+            TextField(FizzL10n.text("给这个项目留一句话", "Add a note about this project"), text: $noteDraft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(FizzTypography.body)
+                .lineLimit(1...4)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: FizzControlHeight.standard.rawValue)
+                .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
+                .focused($noteFocused)
+                .onAppear { noteFocused = true }
+                .onExitCommand(perform: closeEditor)
+                .onSubmit(commitNote)
+
+            Text("\(noteDraft.count)/\(RepositoryStore.noteCharacterLimit)")
+                .font(FizzTypography.micro)
+                .foregroundStyle(noteFits ? FizzTheme.tertiaryInk : FizzTheme.statusWarning)
+        }
+    }
+
+    private func closeEditor() {
+        isEditing = false
+        noteDraft = ""
+    }
+
+    private func commitNote() {
+        guard isEditing, noteFits else { return }
+        do {
+            try saveNote(noteDraft)
+            closeEditor()
+            ToastCenter.shared.show(FizzL10n.text("备注已保存", "Saved note"))
+        } catch {
+            noteFocused = true
+            ToastCenter.shared.show(FizzL10n.text("未能保存备注", "Couldn’t save the note"),
+                                    symbol: "exclamationmark.triangle", tint: FizzTheme.statusWarning)
         }
     }
 }

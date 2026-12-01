@@ -538,8 +538,7 @@ struct CommandPaletteView: View {
             VStack(spacing: 0) {
                 searchField
 
-                Divider()
-                    .opacity(0.55)
+                FizzSectionDivider()
 
                 if entries.isEmpty {
                     emptyState
@@ -547,8 +546,7 @@ struct CommandPaletteView: View {
                     results(entries, groupSizes: groups.map(\.entries.count))
                 }
 
-                Divider()
-                    .opacity(0.45)
+                FizzSectionDivider()
 
                 footer(canExecute: entries.indices.contains(index) && entries[index].isEnabled)
             }

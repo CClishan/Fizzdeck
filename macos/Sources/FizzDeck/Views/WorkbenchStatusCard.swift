@@ -105,7 +105,7 @@ struct WorkbenchStatusCard: View {
             let paired = selected == nil && visible.count > 1 && contentWidth >= 600
             let groupWidth = paired ? (contentWidth - FizzSpacing.grid) / 2 : contentWidth
             let column = GridItem(.flexible(minimum: 0), spacing: FizzSpacing.grid, alignment: .topLeading)
-            Panel(title: FizzL10n.text("运行与健康", "Services and health"), symbol: "bolt.heart") {
+            Panel(title: FizzL10n.text("运行与健康", "Services and health"), symbol: "bolt.heart", symbolInk: FizzTheme.secondaryInk) {
                 if groups.count > 1 { filterBar(groups) }
                 LazyVGrid(columns: Array(repeating: column, count: paired ? 2 : 1), spacing: FizzSpacing.grid) {
                     ForEach(visible) { group in
@@ -164,7 +164,7 @@ struct WorkbenchStatusCard: View {
         Label {
             Text(category.title).font(FizzTypography.caption(.semibold))
         } icon: {
-            FizzIcon(.sm, symbol: category.symbol)
+            FizzIcon(.sm, symbol: category.symbol, ink: FizzTheme.secondaryInk)
         }
         .foregroundStyle(.secondary)
         .accessibilityAddTraits(.isHeader)

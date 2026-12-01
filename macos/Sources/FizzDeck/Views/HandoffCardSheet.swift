@@ -149,7 +149,7 @@ struct HandoffCardSheet: View {
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
+            FizzSectionDivider()
 
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 previewControls
@@ -169,7 +169,7 @@ struct HandoffCardSheet: View {
             }
             .padding(FizzSpacing.page)
 
-            Divider()
+            FizzSectionDivider()
 
             footer(markdown)
                 .disabled(waitingForRepair)

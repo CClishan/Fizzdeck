@@ -11,7 +11,7 @@ struct WeeklyProjectActivityCard: View {
     private let arrowWidth: CGFloat = 12
 
     var body: some View {
-        Panel(title: FizzCopy.timelineTitle(copyMode), symbol: "calendar") {
+        Panel(title: FizzCopy.timelineTitle(copyMode), symbol: "calendar", symbolInk: FizzTheme.secondaryInk) {
             if rows.isEmpty {
                 Text(FizzL10n.text("暂无已记录活动", "No recorded activity"))
                     .font(FizzTypography.body)

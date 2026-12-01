@@ -43,15 +43,13 @@ struct RelatedSessionsButton: View {
             .padding(.horizontal, FizzSpacing.page)
             .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
-                .opacity(0.4)
+            FizzSectionDivider()
 
             popoverBody
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.grid)
 
-            Divider()
-                .opacity(0.4)
+            FizzSectionDivider()
 
             FizzSheetFooter {
                 FizzActionButton(title: FizzL10n.text("关闭", "Close"), role: .cancel) { isPresented = false }

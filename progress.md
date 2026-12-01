@@ -1,5 +1,50 @@
 # 本轮验收索引 · 2026-11-27
 
+## v0.9.16 / Build 49 · 浅色红框 3D 实窗核对、打包与本地换装 · 2026-12-01
+
+- 隔离状态目录强启浅色模式实窗截屏核对（[light-mode-red-mascot.png](output/local-build49-20261201/light-mode-red-mascot.png)）：3D 机器人浅色磨砂阳极氧化红机身、深烟熏玻璃屏、红球天线与 Mac mini 接触阴影渲染正常；三档景深磨砂玻璃文件夹错落环绕，纯文字步骤胶囊、层级缩进线框、炭黑主按钮与复选框对齐。
+- `swift test --package-path macos` **515 项通过、1 项既有压测跳过、0 失败**（含 `FizzDesignSystemTests`、`FirstRunStageTests`、`ProjectDiscoveryTests`）。
+- 已打包 [FizzDeck-0.9.16-arm64.dmg](output/release-v0.9.16/FizzDeck-0.9.16-arm64.dmg)（10,160,291 字节，SHA-256 `403ebaac9ef5dce89ce38d20abeb7a777a14b59f36b0dc8dfa3854cb76cf8061`，ad-hoc 签名校验通过），并换装本机 `/Applications/FizzDeck.app` 至 `0.9.16 / 49`（保留 [Build 46 回退包](output/local-build49-20261201/FizzDeck-0.9.13-build46-rollback.zip) 与原 `~/.repodeck`）。
+
+## 首启环绕舞台与中性色控件 · 2026-12-01
+
+- 浅暗 1320×860pt 实窗核对黑壳、磨砂白屏、炭黑表情、红球、Mac mini 接触阴影和两套主动作配色。项目库选中行原先仍是蓝色，最终已实窗核对为灰色；复选框去除系统蓝和多余图标。点击 Fizz 后可访问性值切到「开心」，隔离文件夹的访达操作已暴露给辅助功能。
+- 隔离扫描都得到 16 个候选。舞台显示 12 个和「+4 个更多项目」，连线接到文件夹边缘；左右勾选联动，父项目与嵌套项目保持互斥。15 个所选项目只保存到隔离目录。窄舞台布局由单测覆盖；未切换系统的减少动态效果开关或逐项运行 VoiceOver。
+- [Swift 全量回归](output/first-run-orbit-20261201/swift-test.log)：511 项，510 通过、1 项既有交互压测跳过、0 失败。[构建](output/first-run-orbit-20261201/swift-build.log)与[预览打包](output/first-run-orbit-20261201/package.log)通过。[隔离验收记录](output/first-run-orbit-20261201/native-acceptance.json)核对 USDZ 为 117,339 字节、与源文件相同，临时 App 的 ad-hoc 签名有效。已安装包及检查到的真实数据文件大小和修改时间未变。
+
+## 首次项目扫描动效 · Build 48
+
+- 隔离浅色实窗扫描 8 个真实 Git 仓库。连续采样确认左栏从 1 张到 8 张逐个入列并连至 Mac mini；左栏出现第 2 张时，右栏已经显示全部 8 个可选结果。加入后验证本地隔离配置有 8 个选定目录。
+- 较大目录扫描时取消，在实窗验证回到位置选择并清理已发现的卡片。打包候选的暗色空扫描不生成仓库卡片或连线，仍可返回或换个文件夹。已接入系统减少动态效果，实窗验收未切换系统开关。
+- [严格 Swift 回归](output/first-scan-20261201/strict-final.log) 502 项，501 通过、1 项既有压测跳过、0 失败；覆盖快速快照顺序、300 项的视觉队列上限及取消清理。[实窗证据](output/first-scan-20261201/native-check.json) · [0.9.15 / 48 本地候选](output/first-scan-20261201/candidate/FizzDeck.app)。隔离副本均已清理，未换装或发布。
+
+## 玻璃悬停、工作台和运行反馈 · Build 47
+
+- 浅色隔离实窗确认待处理卡移除前置图标、底色更浅，工作台标题图标与导航同色。接力弹层及项目头部的文件夹、`···`、展开图标均按按钮尺寸缩小，原生菜单可正常打开。悬停只用 `mutedFill` 叠层；实窗采集未能复现真实鼠标移入移出。
+- 真实隔离进程：服务启动时可见计时、光带和日志，专属回环端口返回 HTTP 200 后显示「服务已就绪」，停止后端口关闭；脚本实际失败后重跑，光带保留红色记录，第二次成功；项目试跑分别核对通过和主动停止；原测试仍显示最终结果与 2 项通过计数。
+- [严格 Swift 回归](output/run-feedback-20261201/strict-initial.log)：500 项，499 通过、1 项既有压测跳过、0 失败。[实窗与清理记录](output/run-feedback-20261201/native-check.json)；[0.9.14 / 47 本地候选](output/run-feedback-20261201/candidate/FizzDeck.app)已启动复核工作台到运行右栏。隔离 App 和进程均已清理，未替换已安装的 Build 46。
+
+## 玻璃按钮、网关对账与项目备注 · Build 46
+
+- [最终候选实窗](output/local-build46-20261201/native-check.json)：旧备注可见；保存后显示文本并收起输入；另一个项目的备注不变；重启后仍回显。「复制连接配置」与「添加文档」在浅色窗口使用同高的玻璃底，菜单能展开三项选项并用 Esc 收起。隔离统计 2 次未计价都完成核对，分别为 1 次 API 估算和 1 次订阅；重启后仍能读取。隔离副本已清理。
+- [严格 Swift 回归](output/local-build46-20261201/strict-final.log)：500 项，499 通过、1 项既有压测跳过、0 失败。覆盖两档菜单高度、备注持久化和写盘失败、对账分页与用量匹配。
+- [本机近 30 天回填](output/local-build46-20261201/magpie-backfill.json)：160 次会话（含 69 次归档），已计价 79 → 132，未计价 81 → 26，订阅单列 2 次。53 次 Magpie 估算共约 $511.54；总会话与 Tokens 不变。余下 19 次路由缺实际型号、2 次无可确认型号、1 次无价目、4 次无用量。回填耗时约 17.6 秒；[只读复核](output/local-build46-20261201/magpie-confirm.json)与安装版费用弹层一致。
+- [本机换装](output/local-build46-20261201/installed.json)为 `0.9.13 / 46`，核对安装包、主窗口、项目目录、设置和 Agent 授权；在安装版只读确认用户原有备注。已验证 [Build 45 回退包](output/local-build46-20261201/FizzDeck-0.9.12-build45-rollback.zip)。未提交、推送或发布。
+
+## 工作台首屏、体检读数与按钮方向 · 2026-12-01
+
+- [隔离实窗](output/workbench-doctor-20261201/native-check.json)在 1320×860pt 浅色窗口确认标题、项目卡、本机和待处理区占内容首屏约一半。周活动紧接其下。宽窗增加卡片和机型图的空间；[原生离屏核对](output/workbench-doctor-20261201/layout-qa.json)确认 640pt 正文宽时动作区按内容高度排列，1000pt 时留出目标高度。后台拖动未能改变窗口尺寸，窄窗用离屏布局验证。
+- 体检光栅按已用比例着色：低于 60% 草绿，60% 起橙，85% 起玫红。实机三盘 65%、69%、6% 对应橙、橙、绿；[原生渲染取样](output/workbench-doctor-20261201/meter-qa.json)在浅暗外观核对三档和空轨。工具链保留「环境」与「Agent」两行，环境中 Node.js/npm/pnpm、Python/uv、Rust/Cargo、Swift/Xcode 相邻；实窗点开 Xcode 和 Node.js，确认 Logo、版本、介绍及 Esc 收起。
+- [Magpie 只读复核](output/workbench-doctor-20261201/magpie-readonly-audit.json)：本机 `127.0.0.1:3425` 公告逐请求用量接口，`req` 是别名，`served` 是实际服务型号。11 月 2 日至 12 月 1 日的新快照有 158 条会话、79 条未计价；57 条通过会话/分支 ID 与用量对齐，共 5,246 条去重请求。55 条有 API 计量（约 $679.12 网关参考值），2 条为订阅，22 条尚缺完整匹配。最后活动落在所选范围的会话仍要核对其整个生命周期；请求记录不能当作扣款账单。接入建议手动刷新、分页核对、完整覆盖才展示，并单列来源；本次没有读写接入代码或真实计价数据回填。
+- 按钮待确认：以现有原生 `.glass` / `.glassProminent` 为统一底座；普通动作和文本菜单同尺寸，密集区 24pt、常规 28pt，单一区域只突出一个主动作。工具栏用系统组合，开关和可点击列表保留原生语义。图 4 的「复制连接配置」目前是默认 `Menu`，「添加文档」是 `FizzActionButton`；确认后先把这对按钮统一，再迁移其他同类调用。
+- [严格全量](output/workbench-doctor-20261201/strict-test.log) 493 项通过、1 项既有压测跳过、0 失败。本次源码和验收证据在本地，隔离 App 已清理。
+
+## 测试详情动效与费用覆盖 · 2026-12-01
+
+- [隔离原生实窗](output/test-motion-coverage-20261201/native-check.json)从普通 `npm run test` 入口打开右栏，点通运行、失败（3 通过、1 失败）、重跑（保留红色标记）、通过（4 通过）和主动停止。真实输出一直在右栏。统计切到 30 天后，费用原因弹层可展开；样本各有一次路由未知和缺用量。隔离窗口和项目已清理。
+- [本机只读复算](output/test-motion-coverage-20261201/cost-replay.json)在 11 月 2 日至 12 月 1 日对比同一份会话快照：156 次、69 次归档、152 次有用量均保持一致，未计价 78 → 77，补入约 $1.88。剩余 69 次路由未记实际型号、3 次没有单一可确认的型号、4 次无用量、1 次无匹配价目。前后只改估算；金额会随本机用量快照变化。
+- 归档缓存迁移复用临时副本，本机样本约 210ms；下一次复用约 4ms，缓存字节不变。跑测试时右栏时钟每秒刷新，不发新请求；进程退出后保留最终耗时并停动效。[严格全量](output/test-motion-coverage-20261201/strict-acceptance.log) 493 通过、1 项既有压测跳过、0 失败。当前仍安装 Build 45。
+
 ## v0.9.12 / Build 45 · 公开发版与本机换装
 
 - 发布源码 `156398f` 通过[主分支 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46587935206)与[标签打包 CI](https://github.com/CClishan/Fizzdeck/actions/runs/46588674011)。从干净源码构建无警告，[中文](output/release-v0.9.12/strict-test-zh.log)与[英文](output/release-v0.9.12/strict-test-en.log)各 491 项通过、1 项既有压测跳过、0 失败。

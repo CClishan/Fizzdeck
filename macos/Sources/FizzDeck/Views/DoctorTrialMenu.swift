@@ -54,9 +54,11 @@ struct TrialControls: View {
             }
             if let run {
                 Divider()
+                let summary = run.status == .running && !run.stopRequested && run.followsFailure
+                    ? FizzL10n.text("正在重跑", "Rerunning") : run.summary
+                ProjectRunFeedback(title: "\(run.choice.kind.rawValue) · \(summary)", phase: .init(run.status),
+                                   startedAt: run.startedAt, duration: run.duration, followsFailure: run.followsFailure)
                 FlowLayout(spacing: FizzSpacing.row) {
-                    Text("\(run.choice.kind.rawValue) · \(run.summary)")
-                        .font(FizzTypography.body(.medium))
                     FizzActionButton(title: FizzL10n.text("完整日志", "Full log"), height: .compact) { SystemActions.open(run.logURL.path) }
                         .disabled(!FileTools.exists(run.logURL))
                     if run.status == .running {

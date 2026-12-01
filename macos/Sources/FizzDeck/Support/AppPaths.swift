@@ -2,7 +2,12 @@ import Foundation
 
 enum AppPaths {
     static let home = FileManager.default.homeDirectoryForCurrentUser
-    static let stateDir = home.appendingPathComponent(".repodeck", isDirectory: true)
+    static let stateDir: URL = {
+        if let override = ProcessInfo.processInfo.environment["FIZZDECK_STATE_DIR"], !override.isEmpty {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return home.appendingPathComponent(".repodeck", isDirectory: true)
+    }()
     static let rootsFile = stateDir.appendingPathComponent("roots.json")
     static let metaFile = stateDir.appendingPathComponent("state.json")
     static let scanCacheFile = stateDir.appendingPathComponent("scan-cache.json")

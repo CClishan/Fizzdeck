@@ -25,15 +25,15 @@ struct DoctorLocalEnvironment: View {
                             Text(verbatim: volume.name).font(FizzTypography.caption).foregroundStyle(.secondary)
                                 .lineLimit(1).truncationMode(.middle)
                             DoctorReadout(value: Format.bytes(volume.free))
-                            DoctorMeter(fraction: volume.usedFraction, tint: volume.free < 10_000_000_000 ? FizzTheme.statusWarning : FizzTheme.secondaryInk)
+                            DoctorMeter(fraction: volume.usedFraction)
                             Text(FizzL10n.text("可用 · 共 \(Format.bytes(volume.total))", "Free of \(Format.bytes(volume.total))"))
                                 .font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.82)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .help(FizzL10n.text("\(volume.name) · 进度条表示已用空间", "\(volume.name) · The bar shows used space"))
+                        .help(FizzL10n.text("\(volume.name) · 已用 \(doctorPercent(volume.usedFraction))", "\(volume.name) · \(doctorPercent(volume.usedFraction)) used"))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(volume.name)
-                        .accessibilityValue(FizzL10n.text("可用 \(Format.bytes(volume.free))，共 \(Format.bytes(volume.total))", "\(Format.bytes(volume.free)) free of \(Format.bytes(volume.total))"))
+                        .accessibilityValue(FizzL10n.text("可用 \(Format.bytes(volume.free))，共 \(Format.bytes(volume.total))，已用 \(doctorPercent(volume.usedFraction))", "\(Format.bytes(volume.free)) free of \(Format.bytes(volume.total)); \(doctorPercent(volume.usedFraction)) used"))
                     }
                 }
             } else if store.machineEnv == nil {
@@ -61,14 +61,14 @@ private struct DoctorLoadPanel: View {
     var body: some View {
         Panel(title: FizzL10n.text("当前负载", "Current load"), symbol: "chart.bar.xaxis", fillHeight: true) {
             LazyVGrid(columns: doctorReadoutColumns, alignment: .leading) {
-                metric("CPU", value: percent(cpu), fraction: cpu)
+                metric("CPU", value: doctorPercent(cpu), fraction: cpu)
                 let used = load?.memoryUsed
                 let memory = used.map { Format.bytes(Int64(clamping: $0)) } ?? "—"
                 let fraction = used.flatMap { used in load.flatMap { $0.memoryTotal > 0 ? Double(used) / Double($0.memoryTotal) : nil } }
                 metric(FizzL10n.text("内存", "Memory"), value: memory, fraction: fraction)
                     .help(FizzL10n.text("活跃、有线及压缩内存估算", "Estimated active, wired, and compressed memory"))
                 let gpu = load?.gpuFraction
-                metric("GPU", value: percent(gpu), fraction: gpu)
+                metric("GPU", value: doctorPercent(gpu), fraction: gpu)
                     .help(gpu == nil
                         ? FizzL10n.text("暂未读到 GPU 利用率", "GPU utilization is unavailable")
                         : FizzL10n.text("驱动报告的 GPU 利用率；多块 GPU 时显示最高值", "Driver GPU utilization; shows the busiest GPU when there is more than one"))
@@ -94,15 +94,17 @@ private struct DoctorLoadPanel: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(FizzTypography.caption).foregroundStyle(.secondary)
             DoctorReadout(value: value)
-            DoctorMeter(fraction: fraction ?? 0, tint: FizzTheme.secondaryInk)
+            DoctorMeter(fraction: fraction)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 
-    private func percent(_ fraction: Double?) -> String {
-        fraction?.formatted(.percent.precision(.fractionLength(0)).locale(FizzL10n.locale)) ?? "—"
-    }
+}
+
+private func doctorPercent(_ fraction: Double?) -> String {
+    guard let fraction, fraction.isFinite else { return "—" }
+    return min(1, max(0, fraction)).formatted(.percent.precision(.fractionLength(0)).locale(FizzL10n.locale))
 }
 
 private var doctorReadoutColumns: [GridItem] {
@@ -118,12 +120,18 @@ private struct DoctorReadout: View {
     }
 }
 
-private struct DoctorMeter: View {
-    let fraction: Double
-    let tint: Color
+struct DoctorMeter: View {
+    let fraction: Double?
+
+    private var tint: Color {
+        guard let fraction, fraction.isFinite else { return FizzTheme.secondaryInk }
+        if fraction >= 0.85 { return FizzTheme.statusDanger }
+        if fraction >= 0.60 { return FizzTheme.statusWarning }
+        return FizzTheme.statusSuccess
+    }
 
     var body: some View {
-        FizzRasterMeter(fraction: fraction, ticks: 42, tint: tint, trackTint: FizzTheme.controlInk.opacity(0.16))
+        FizzRasterMeter(fraction: fraction ?? 0, ticks: 42, tint: tint, trackTint: FizzTheme.controlInk.opacity(0.16))
             .frame(height: 7)
     }
 }
@@ -149,10 +157,9 @@ private struct DoctorToolchainPanel: View {
                     toolGroup("Agent") {
                         ForEach(report.agentTools) { toolInfo in
                             let mark = ConversationModelMark(model: nil, tool: DetectedTool(rawValue: toolInfo.id))
-                            tool(toolInfo.title, detail: toolInfo.label,
-                                 image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true,
-                                 ink: mark?.templateInk ?? FizzTheme.violetInk)
-                                .help(toolInfo.path ?? FizzL10n.text("未检测到", "Not found"))
+                            DoctorToolChip(item: toolInfo,
+                                           image: mark?.image, template: mark?.usesTemplate(dark: scheme == .dark) ?? true,
+                                           ink: mark?.templateInk ?? FizzTheme.violetInk)
                         }
                     }
                 }
@@ -170,8 +177,7 @@ private struct DoctorToolchainPanel: View {
         case "python": FizzTheme.blueInk
         default: FizzTheme.secondaryInk
         }
-        return tool(item.title, detail: item.label, image: RuntimeToolMark.image(for: item.id), ink: ink)
-            .help(item.path ?? item.label ?? FizzL10n.text("未检测到", "Not found"))
+        return DoctorToolChip(item: item, image: RuntimeToolMark.image(for: item.id), ink: ink)
     }
 
     private func toolGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -181,26 +187,6 @@ private struct DoctorToolchainPanel: View {
                 .accessibilityAddTraits(.isHeader)
             FlowLayout(spacing: FizzSpacing.row) { content() }
         }
-    }
-
-    private func tool(_ name: String, detail: String?, image: NSImage?, template: Bool = true, ink: Color) -> some View {
-        let unavailable = FizzL10n.text("未检测到", "Not found")
-        return HStack(spacing: 5) {
-            Group {
-                if let image {
-                    Image(nsImage: image).resizable().renderingMode(template ? .template : .original).scaledToFit()
-                } else {
-                    FizzIcon(.sm, symbol: "terminal", ink: ink)
-                }
-            }
-            .frame(width: 13, height: 13).foregroundStyle(ink)
-            .opacity(detail == nil ? 0.55 : 1).accessibilityHidden(true)
-            Text(verbatim: name).font(FizzTypography.caption(.semibold))
-            Text(verbatim: detail ?? unavailable).font(FizzTypography.caption).foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(FizzTheme.mutedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control))
-        .accessibilityElement(children: .combine)
     }
 
     private func identityForm(_ report: MachineEnvironmentReport) -> some View {
@@ -229,8 +215,8 @@ private struct DoctorToolchainPanel: View {
     }
 
     @ViewBuilder private func identityFields(name: String, email: String) -> some View {
-        TextField(name, text: $gitName).frame(minWidth: 110)
-        TextField(email, text: $gitEmail).frame(minWidth: 150)
+        TextField(name, text: $gitName).fizzQuietFocus().frame(minWidth: 110)
+        TextField(email, text: $gitEmail).fizzQuietFocus().frame(minWidth: 150)
         FizzActionButton(title: saving ? FizzL10n.text("保存中…", "Saving…") : FizzL10n.text("保存", "Save"), height: .compact, prominence: .primary) {
             Task {
                 saving = true
@@ -245,6 +231,70 @@ private struct DoctorToolchainPanel: View {
             }
         }
         .disabled(saving)
+    }
+}
+
+private struct DoctorToolChip: View {
+    let item: MachineToolStatus
+    let image: NSImage?
+    var template = true
+    let ink: Color
+
+    @State private var showingDetails = false
+    @State private var hovering = false
+
+    private var status: String { item.label ?? FizzL10n.text("未检测到", "Not found") }
+
+    var body: some View {
+        Button { showingDetails.toggle() } label: {
+            HStack(spacing: 5) {
+                mark(size: 13)
+                    .opacity(item.label == nil ? 0.55 : 1)
+                Text(verbatim: item.title).font(FizzTypography.caption(.semibold))
+                Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(hovering || showingDetails ? FizzTheme.selectedFill : FizzTheme.mutedFill,
+                        in: RoundedRectangle(cornerRadius: FizzRadius.control))
+            .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(item.title)
+        .accessibilityValue(status)
+        .help(FizzL10n.text("了解 \(item.title)", "About \(item.title)"))
+        .popover(isPresented: $showingDetails) {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                HStack(spacing: FizzSpacing.row) {
+                    mark(size: 26)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: item.title).font(FizzTypography.cardTitle)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
+                            .help(item.path ?? status)
+                    }
+                }
+                if let introduction = item.introduction {
+                    Text(verbatim: introduction).font(FizzTypography.body)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(width: 240, alignment: .leading)
+            .padding(FizzSpacing.panel)
+        }
+    }
+
+    private func mark(size: CGFloat) -> some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().renderingMode(template ? .template : .original).scaledToFit()
+            } else {
+                FizzIcon(size > 13 ? .lg : .sm, symbol: "terminal", ink: ink)
+            }
+        }
+        .frame(width: size, height: size)
+        .foregroundStyle(ink)
+        .accessibilityHidden(true)
     }
 }
 

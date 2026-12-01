@@ -48,6 +48,13 @@ struct FizzIcon: View {
     static func hasBundledAsset(for symbol: String) -> Bool {
         FizzIconAsset.image(for: symbol) != nil
     }
+
+    @MainActor static func menuImage(_ symbol: String, size: FizzIconSize, colorScheme: ColorScheme) -> Image {
+        if let image = FizzIconAsset.menuImage(for: symbol, size: size, colorScheme: colorScheme) {
+            return Image(nsImage: image).renderingMode(.original)
+        }
+        return Image(systemName: symbol)
+    }
 }
 
 extension EnvironmentValues {
@@ -60,7 +67,7 @@ extension Label where Title == Text, Icon == FizzIcon {
     }
 }
 
-private enum FizzIconAsset {
+enum FizzIconAsset {
     nonisolated(unsafe) private static let cache = NSCache<NSString, NSImage>()
 
     private static let productAliases: [String: String] = [
@@ -217,6 +224,39 @@ private enum FizzIconAsset {
         image.isTemplate = true
         cache.setObject(image, forKey: key)
         return image
+    }
+
+    @MainActor static func menuImage(for symbol: String, size: FizzIconSize, colorScheme: ColorScheme) -> NSImage? {
+        let key = "menu:\(size.rawValue):\(colorScheme == .dark):\(symbol)" as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        let side = size.rawValue
+        let systemImage = { NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: side, weight: .medium)) }
+        guard let image = image(for: symbol) ?? systemImage() else { return nil }
+        let pixels = Int(side * 2)
+        var bounds = CGRect(x: 0, y: 0, width: pixels, height: pixels)
+        guard let glyph = image.cgImage(forProposedRect: &bounds, context: nil, hints: nil),
+              let bitmap = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                                     space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let scale = CGFloat(pixels) / CGFloat(max(glyph.width, glyph.height))
+        let w = CGFloat(glyph.width) * scale, h = CGFloat(glyph.height) * scale
+        bitmap.interpolationQuality = .high
+        bitmap.draw(glyph, in: CGRect(x: (CGFloat(pixels) - w) / 2, y: (CGFloat(pixels) - h) / 2, width: w, height: h))
+        var environment = EnvironmentValues()
+        environment.colorScheme = colorScheme
+        bitmap.setBlendMode(.sourceIn)
+        bitmap.setFillColor(FizzTheme.controlInk.resolve(in: environment).cgColor)
+        bitmap.fill(CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        guard let rendered = bitmap.makeImage() else { return nil }
+        // The native menu trigger can discard SVG template tint; hand it a precolored Retina bitmap.
+        let pointSize = NSSize(width: side, height: side)
+        let raster = NSBitmapImageRep(cgImage: rendered)
+        raster.size = pointSize
+        let trigger = NSImage(size: pointSize)
+        trigger.addRepresentation(raster)
+        cache.setObject(trigger, forKey: key)
+        return trigger
     }
 
     private static func assetURL(named name: String) -> URL? {

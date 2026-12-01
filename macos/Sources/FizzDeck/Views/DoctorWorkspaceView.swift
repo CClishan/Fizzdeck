@@ -108,7 +108,7 @@ struct DoctorWorkspaceView: View {
                     let entries = checks[category] ?? []
                     let severity = entries.map(\.severity).min()
                     let status = entries.isEmpty ? emptyCheckStatus(focus: focus, pending: pending) : projectCount(entries.count)
-                    if category != .runtime { Divider().opacity(0.3) }
+                    if category != .runtime { FizzSectionDivider() }
                     DoctorOverviewRow(title: category.title, symbol: category.symbol, value: status,
                                       tint: severity.map(severityColor), selected: selection == .check(category)) {
                         selection = .check(category)
@@ -136,7 +136,7 @@ struct DoctorWorkspaceView: View {
                 .keyboardShortcut(.cancelAction)
             }
             .padding(FizzSpacing.panel)
-            Divider()
+            FizzSectionDivider()
             ScrollView {
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     switch selection {
@@ -202,7 +202,7 @@ struct DoctorWorkspaceView: View {
                 DoctorExemptionMenu(project: entry.project)
             }
             ForEach(entry.issues) { issue in
-                Divider().opacity(0.35)
+                FizzSectionDivider()
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         FizzIcon(.sm, symbol: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle",

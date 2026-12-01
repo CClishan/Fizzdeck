@@ -9,7 +9,6 @@ struct ProjectDetailView: View {
     @State private var detail: ProjectDetail = .empty
     @State private var loadingDetail = false
     @State private var scrolledPastTop = false
-    @State private var noteDraft = ""
     @State private var showingCleanupSheet = false
     @State private var showingHandoffSheet = false
     @State private var inspector: ProjectInspectorSelection?
@@ -20,7 +19,6 @@ struct ProjectDetailView: View {
         .task(id: project.path) {
             inspector = nil
             store.startWatchingGit(for: project.path)
-            noteDraft = project.note
             let target = project.path
             loadingDetail = true
             detail = .empty
@@ -31,9 +29,6 @@ struct ProjectDetailView: View {
         }
         .onDisappear {
             store.stopWatchingGit()
-        }
-        .onChange(of: project.note) { _, value in
-            if noteDraft != value { noteDraft = value }
         }
         .onAppear {
             applyRequestedTab()
@@ -60,7 +55,7 @@ struct ProjectDetailView: View {
                     showingCleanupSheet = false
                 }
                 .padding(FizzSpacing.panel)
-                Divider()
+                FizzSectionDivider()
                 CleanupTabView(project: project)
             }
             .frame(minWidth: 680, minHeight: 460)
@@ -112,9 +107,8 @@ struct ProjectDetailView: View {
         case .version:
             EmptyView()
         case .info:
-            ProjectInfoTabView(project: project, docs: detail.docs, noteDraft: $noteDraft, saveNote: {
-                store.setNote(noteDraft, for: project)
-                ToastCenter.shared.show(FizzL10n.text("备注已保存", "Saved note"), symbol: "checkmark.circle.fill", tint: FizzTheme.statusSuccess)
+            ProjectInfoTabView(project: project, docs: detail.docs, saveNote: { note in
+                try store.setNote(note, for: project)
             }, onShowCleanup: { showingCleanupSheet = true }, inspector: $inspector)
         }
     }
@@ -433,6 +427,7 @@ private struct ProjectRemovalSheet: View {
                     .foregroundStyle(.secondary)
                 TextField(expectedName, text: $confirmation)
                     .textFieldStyle(.roundedBorder)
+                    .fizzQuietFocus()
                     .font(FizzTypography.body)
             }
 

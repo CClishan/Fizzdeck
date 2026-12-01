@@ -1,0 +1,510 @@
+import AppKit
+import SceneKit
+import SwiftUI
+
+struct DiscoveryScanLogo: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var blinking = false
+    @State private var foundBeat = false
+    @State private var delighted = false
+    @State private var tapSequence = 0
+
+    let size: CGFloat
+    let expression: DiscoveryMascotExpression
+    let scanPulseID: UUID?
+    let foundAt: ContinuousClock.Instant?
+    let gazeX: Double
+    let gazeY: Double
+
+    var body: some View {
+        Button(action: tap) {
+            ZStack {
+                MascotSceneRepresentable(
+                    expression: expression == .ingesting ? .ingesting : delighted ? .delighted : expression,
+                    gazeX: gazeX, gazeY: gazeY, blinking: blinking, foundBeat: foundBeat,
+                    colorScheme: colorScheme, reduceMotion: reduceMotion, scanPulseID: scanPulseID, tapSequence: tapSequence
+                )
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: tap)
+        .fizzQuietFocus(radius: FizzRadius.card)
+        .accessibilityLabel("Fizz")
+        .accessibilityValue(expression == .ingesting ? FizzL10n.text("正在收纳项目", "Receiving projects")
+                            : delighted ? FizzL10n.text("开心", "Delighted") : "")
+        .help(FizzL10n.text("点一下 Fizz 看看", "Click Fizz"))
+        .task(id: reduceMotion) {
+            blinking = false
+            guard !reduceMotion else { return }
+            do {
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(2400))
+                    blinking = true
+                    try await Task.sleep(for: .milliseconds(110))
+                    blinking = false
+                }
+            } catch { return }
+        }
+        .task(id: reduceMotion ? nil : foundAt) {
+            foundBeat = false
+            guard !reduceMotion, let foundAt, ContinuousClock.now < foundAt + .milliseconds(440) else { return }
+            do {
+                try await Task.sleep(until: foundAt + .milliseconds(220), clock: .continuous)
+                guard !Task.isCancelled else { return }
+                foundBeat = true
+                try await Task.sleep(for: .milliseconds(360))
+                guard !Task.isCancelled else { return }
+                foundBeat = false
+            } catch { return }
+        }
+        .task(id: tapSequence) {
+            guard tapSequence > 0 else { return }
+            delighted = true
+            do { try await Task.sleep(for: .milliseconds(1100)) }
+            catch { return }
+            if !Task.isCancelled { delighted = false }
+        }
+    }
+
+    private func tap() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        tapSequence &+= 1
+    }
+}
+
+private struct MascotSceneRepresentable: NSViewRepresentable {
+    let expression: DiscoveryMascotExpression
+    let gazeX: Double
+    let gazeY: Double
+    let blinking: Bool
+    let foundBeat: Bool
+    let colorScheme: ColorScheme
+    let reduceMotion: Bool
+    let scanPulseID: UUID?
+    let tapSequence: Int
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> SCNView {
+        let view = SCNView(frame: .zero)
+        view.backgroundColor = .clear
+        view.wantsLayer = true
+        view.layer?.isOpaque = false
+        view.antialiasingMode = .multisampling4X
+        view.autoenablesDefaultLighting = false
+        view.rendersContinuously = false
+        view.scene = context.coordinator.scene
+        view.pointOfView = context.coordinator.cameraNode
+        return view
+    }
+
+    func updateNSView(_ view: SCNView, context: Context) {
+        view.isPlaying = !reduceMotion
+        context.coordinator.update(self)
+    }
+
+    @MainActor
+    final class Coordinator {
+        let scene = SCNScene()
+        let cameraNode = SCNNode()
+        private let bounce = SCNNode()
+        private let headPivot = SCNNode()
+        private let shell = SCNMaterial()
+        private let bezel = SCNMaterial()
+        private let glass = SCNMaterial()
+        private let face = SCNMaterial()
+        private let orb = SCNMaterial()
+        private var lastPose: Pose?
+        private var lastScan: UUID?
+        private var lastTap = 0
+        private var lastFoundBeat = false
+        private var lastColorScheme: ColorScheme?
+        private var wasReducingMotion = false
+
+        private struct Pose: Equatable {
+            let expression: DiscoveryMascotExpression
+            let x: Int
+            let y: Int
+            let blinking: Bool
+            let happyEyes: Bool
+        }
+
+        init() {
+            let camera = SCNCamera()
+            camera.fieldOfView = 30
+            camera.zNear = 0.5
+            camera.zFar = 20
+            cameraNode.camera = camera
+            cameraNode.position = SCNVector3(0, 0.12, 4.55)
+            cameraNode.look(at: SCNVector3(0, 0.08, 0))
+            scene.rootNode.addChildNode(cameraNode)
+
+            scene.lightingEnvironment.contents = MascotStudioLighting.softboxImage()
+            scene.lightingEnvironment.intensity = 0.50
+            let white = NSColor(FizzTheme.paperWhite)
+            light(.omni, white, 220, at: SCNVector3(-2.2, 3.1, 3.1))
+            light(.omni, white, 125, at: SCNVector3(0.4, -1.6, 3.0))
+            light(.omni, FizzTheme.mascotRim, 300, at: SCNVector3(2.4, 2.1, -2.2))
+            light(.ambient, white, 104, at: SCNVector3Zero)
+
+            applyChassisAppearance(.dark)
+            material(bezel, FizzTheme.mascotScreen, roughness: 0.42, metalness: 0.24, coat: 0.08)
+            material(glass, FizzTheme.mascotScreen, roughness: 0.38, metalness: 0.02, coat: 0.14)
+            glass.transparency = 0.91
+            glass.transparencyMode = .aOne
+            glass.clearCoatRoughness.contents = NSNumber(value: 0.41)
+            glass.emission.intensity = 0.11
+            face.lightingModel = .constant
+            face.transparencyMode = .aOne
+            face.readsFromDepthBuffer = false
+            face.writesToDepthBuffer = false
+            material(orb, FizzTheme.mascotAntenna, roughness: 0.36, metalness: 0.35, coat: 0.08)
+            orb.clearCoatRoughness.contents = NSNumber(value: 0.46)
+            orb.emission.contents = FizzTheme.mascotAntenna
+            orb.emission.intensity = 0.05
+
+            scene.rootNode.addChildNode(bounce)
+            bounce.addChildNode(headPivot)
+            // HeadRoot keeps its Y=0 contact pivot; the mount offsets that pivot for the existing camera.
+            headPivot.position.y = -0.61
+            let head = loadModel() ?? fallbackModel()
+            headPivot.addChildNode(head)
+            if let screen = head.childNode(withName: "VisorScreen", recursively: true) {
+                mountFace(on: screen)
+            }
+        }
+
+        private func mountFace(on screen: SCNNode) {
+            // Keep the luminous expression independent of the reflections on the smoked glass.
+            let bounds = screen.boundingBox
+            let plane = SCNPlane(width: bounds.max.x - bounds.min.x, height: bounds.max.y - bounds.min.y)
+            plane.materials = [face]
+            let overlay = SCNNode(geometry: plane)
+            overlay.position = SCNVector3((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, bounds.max.z + 0.004)
+            overlay.renderingOrder = 2
+            screen.addChildNode(overlay)
+        }
+
+        private func loadModel() -> SCNNode? {
+            guard let url = FizzAsset.discoveryMascotURL(),
+                  let asset = try? SCNScene(url: url, options: nil),
+                  let head = asset.rootNode.childNode(withName: "HeadRoot", recursively: true) else { return nil }
+            let surfaces = [("Chassis", shell), ("VisorScreen", glass), ("VisorBezel", bezel),
+                            ("AntennaOrb", orb), ("AntennaCollar", shell), ("AntennaStem", shell)]
+            for (name, material) in surfaces {
+                guard let mesh = head.childNode(withName: name, recursively: true)?.geometry else { return nil }
+                mesh.materials = [material]
+            }
+            return head
+        }
+
+        private func fallbackModel() -> SCNNode {
+            let head = SCNNode()
+            func add(_ geometry: SCNGeometry, _ material: SCNMaterial, at p: SCNVector3, name: String? = nil) {
+                geometry.materials = [material]
+                let node = SCNNode(geometry: geometry)
+                node.name = name
+                node.position = p
+                head.addChildNode(node)
+            }
+            let chassis = SCNBox(width: 1.54, height: 1.22, length: 0.78, chamferRadius: 0.28)
+            chassis.chamferSegmentCount = 12
+            add(chassis, shell, at: SCNVector3(0, 0.61, 0))
+            add(SCNBox(width: 1.24, height: 0.9, length: 0.12, chamferRadius: 0.18), bezel, at: SCNVector3(0, 0.59, 0.345))
+            let screen = SCNPlane(width: 1.13, height: 0.80)
+            screen.cornerRadius = 0.165
+            add(screen, glass, at: SCNVector3(0, 0.59, 0.408), name: "VisorScreen")
+            add(SCNTorus(ringRadius: 0.115, pipeRadius: 0.030), shell, at: SCNVector3(0, 1.22, 0))
+            add(SCNCylinder(radius: 0.048, height: 0.28), shell, at: SCNVector3(0, 1.35, 0))
+            add(SCNSphere(radius: 0.145), orb, at: SCNVector3(0, 1.54, 0))
+            return head
+        }
+
+        private func material(_ material: SCNMaterial, _ color: NSColor, roughness: Double, metalness: Double, coat: Double) {
+            material.lightingModel = .physicallyBased
+            material.diffuse.contents = color
+            material.roughness.contents = NSNumber(value: roughness)
+            material.metalness.contents = NSNumber(value: metalness)
+            material.clearCoat.contents = NSNumber(value: coat)
+        }
+
+        private func light(_ kind: SCNLight.LightType, _ color: NSColor, _ intensity: CGFloat, at position: SCNVector3) {
+            let light = SCNLight()
+            light.type = kind
+            light.color = color
+            light.intensity = intensity
+            let node = SCNNode()
+            node.light = light
+            node.position = position
+            scene.rootNode.addChildNode(node)
+        }
+
+        func update(_ state: MascotSceneRepresentable) {
+            if state.colorScheme != lastColorScheme {
+                applyChassisAppearance(state.colorScheme)
+                lastColorScheme = state.colorScheme
+            }
+            let still = state.reduceMotion
+            let x = still ? 0 : Int((state.gazeX * 16).rounded())
+            let y = still ? 0 : Int((state.gazeY * 16).rounded())
+            let pose = Pose(expression: state.expression, x: x, y: y,
+                            blinking: !still && state.blinking && state.expression != .ingesting,
+                            happyEyes: !still && state.foundBeat)
+            let changedExpression = pose.expression != lastPose?.expression
+            if pose != lastPose {
+                let gazeX = Double(x) / 16, gazeY = Double(y) / 16
+                if let texture = MascotOLEDVisorRenderer.render(expression: pose.expression, gazeX: gazeX, gazeY: gazeY,
+                                                               blinking: pose.blinking, happyEyes: pose.happyEyes) {
+                    face.diffuse.contents = texture
+                }
+                let roll: CGFloat = pose.expression == .empty || pose.expression == .needsAttention ? 0.065 : 0
+                let lean: CGFloat = pose.expression == .ingesting ? 0.14 : 0
+                SCNTransaction.begin()
+                SCNTransaction.animationDuration = still || lastPose == nil ? 0 : 0.24
+                SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
+                headPivot.eulerAngles = SCNVector3(still ? 0 : lean + gazeY * 0.17, still ? 0 : gazeX * 0.38, still ? 0 : roll)
+                SCNTransaction.commit()
+                lastPose = pose
+            }
+            if changedExpression || still != wasReducingMotion { updateGlow(for: pose.expression, animated: !still) }
+
+            if still && !wasReducingMotion {
+                bounce.removeAllActions()
+                bounce.position = SCNVector3Zero
+                bounce.eulerAngles = SCNVector3Zero
+                orb.removeAnimation(forKey: "pulse")
+            } else if !still {
+                if pose.expression == .ingesting {
+                    if changedExpression {
+                        bounce.removeAction(forKey: "beat")
+                        bounce.runAction(.sequence([.wait(duration: 0.33), hop(height: 0.048, duration: 0.19),
+                                                    .wait(duration: 0.06), hop(height: 0.034, duration: 0.17)]), forKey: "beat")
+                    }
+                } else if lastTap != state.tapSequence { beat(height: 0.14, yaw: 0.23) }
+                else if state.foundBeat && !lastFoundBeat { beat(height: 0.09) }
+                else if state.scanPulseID != nil && state.scanPulseID != lastScan { beat(height: 0.045) }
+            }
+            lastTap = state.tapSequence
+            lastFoundBeat = state.foundBeat
+            lastScan = state.scanPulseID
+            wasReducingMotion = still
+        }
+
+        private func updateGlow(for expression: DiscoveryMascotExpression, animated: Bool) {
+            glass.emission.contents = FizzTheme.mascotGlow(for: expression)
+            glass.removeAnimation(forKey: "breathe")
+            orb.removeAnimation(forKey: "breathe")
+            let active = expression == .scanStart || expression == .looking || expression == .ingesting
+            guard animated, active else { return }
+
+            func breathe(_ material: SCNMaterial, low: Double, high: Double) {
+                let pulse = CAKeyframeAnimation(keyPath: "emission.intensity")
+                pulse.values = [low, high, low]
+                pulse.keyTimes = [0, 0.5, 1]
+                pulse.timingFunctions = [.init(name: .easeInEaseOut), .init(name: .easeInEaseOut)]
+                pulse.duration = expression == .ingesting ? 0.86 : 1.20
+                pulse.repeatCount = .infinity
+                material.addAnimation(pulse, forKey: "breathe")
+            }
+            breathe(glass, low: 0.08, high: 0.19)
+            breathe(orb, low: 0.05, high: 0.20)
+        }
+
+        private func beat(height: CGFloat, yaw: CGFloat = 0) {
+            bounce.removeAction(forKey: "beat")
+            bounce.runAction(hop(height: height, yaw: yaw, duration: 0.35), forKey: "beat")
+
+            let pulse = CAKeyframeAnimation(keyPath: "emission.intensity")
+            pulse.values = [0.05, 0.25, 0.05]
+            pulse.keyTimes = [0, 0.24, 1]
+            pulse.duration = 0.48
+            orb.addAnimation(pulse, forKey: "pulse")
+        }
+
+        private func applyChassisAppearance(_ colorScheme: ColorScheme) {
+            let isDark = colorScheme == .dark
+            material(
+                shell,
+                FizzTheme.mascotShell(for: colorScheme),
+                roughness: isDark ? 0.44 : 0.40,
+                metalness: isDark ? 0.78 : 0.54,
+                coat: isDark ? 0.08 : 0.14
+            )
+            shell.clearCoatRoughness.contents = NSNumber(value: isDark ? 0.48 : 0.40)
+        }
+
+        private func hop(height: CGFloat, yaw: CGFloat = 0, duration: TimeInterval) -> SCNAction {
+            let up = duration * 0.37, down = duration - up
+            let rise = SCNAction.group([.move(to: SCNVector3(0, height, 0), duration: up),
+                                        .rotateTo(x: 0, y: yaw, z: 0, duration: up)])
+            rise.timingMode = .easeOut
+            let land = SCNAction.group([.move(to: SCNVector3Zero, duration: down),
+                                        .rotateTo(x: 0, y: 0, z: 0, duration: down)])
+            land.timingMode = .easeInEaseOut
+            return .sequence([rise, land])
+        }
+    }
+}
+
+private enum MascotStudioLighting {
+    static func softboxImage() -> CGImage? {
+        let width = 128, height = 64
+        let space = CGColorSpaceCreateDeviceRGB()
+        let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: space, bitmapInfo: flags) else { return nil }
+        let white = NSColor(FizzTheme.paperWhite)
+        ctx.setFillColor(FizzTheme.mascotShell.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let stops = [white.withAlphaComponent(0.56).cgColor, white.withAlphaComponent(0.20).cgColor,
+                     white.withAlphaComponent(0).cgColor]
+        if let gradient = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, 0.43, 1]) {
+            ctx.drawLinearGradient(gradient, start: CGPoint(x: 28, y: height), end: CGPoint(x: 65, y: 11), options: [])
+        }
+        return ctx.makeImage()
+    }
+}
+
+private enum MascotOLEDVisorRenderer {
+    static func render(expression: DiscoveryMascotExpression, gazeX: Double, gazeY: Double,
+                       blinking: Bool, happyEyes: Bool) -> CGImage? {
+        let width = 280, height = 196
+        let space = CGColorSpaceCreateDeviceRGB()
+        let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: space, bitmapInfo: flags) else { return nil }
+
+        let hue = FizzTheme.mascotGlow(for: expression)
+        let stops = [hue.withAlphaComponent(0.24).cgColor, hue.withAlphaComponent(0.08).cgColor,
+                     hue.withAlphaComponent(0).cgColor]
+        if let aura = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, 0.52, 1]) {
+            let center = CGPoint(x: 140, y: 81)
+            ctx.drawRadialGradient(aura, startCenter: center, startRadius: 3, endCenter: center, endRadius: 116, options: [])
+        }
+        let offsetX = CGFloat(gazeX) * 16
+        let offsetY = CGFloat(-gazeY) * 11
+        let left = CGPoint(x: 92 + offsetX, y: 116 + offsetY)
+        let right = CGPoint(x: 188 + offsetX, y: 116 + offsetY)
+        ctx.setShadow(offset: .zero, blur: 4.5, color: FizzTheme.mascotInk.withAlphaComponent(0.46).cgColor)
+        let ink = FizzTheme.mascotInk.cgColor
+        ctx.setFillColor(ink)
+        ctx.setStrokeColor(ink)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
+        if blinking {
+            drawBlinkEye(center: left, in: ctx)
+            drawBlinkEye(center: right, in: ctx)
+        } else if expression == .found || expression == .ingesting || expression == .delighted || happyEyes {
+            drawHappyArcEye(center: left, in: ctx)
+            drawHappyArcEye(center: right, in: ctx)
+        } else if expression == .needsAttention {
+            drawEye(center: left, width: 22, height: 34, in: ctx)
+            drawEye(center: right, width: 22, height: 22, in: ctx)
+        } else if expression == .scanStart {
+            drawEye(center: left, width: 25, height: 42, in: ctx)
+            drawEye(center: right, width: 25, height: 42, in: ctx)
+        } else {
+            let eyeHeight: CGFloat = expression == .empty ? 32 : 38
+            drawEye(center: left, width: 23, height: eyeHeight, in: ctx)
+            drawEye(center: right, width: 23, height: eyeHeight, in: ctx)
+        }
+
+        drawMouth(expression: expression, happyEyes: happyEyes,
+                  center: CGPoint(x: 140 + offsetX * 0.72, y: 66 + offsetY * 0.55), in: ctx)
+        return ctx.makeImage()
+    }
+
+    private static func drawEye(center: CGPoint, width: CGFloat, height: CGFloat, in ctx: CGContext) {
+        let rect = CGRect(x: center.x - width * 0.5, y: center.y - height * 0.5, width: width, height: height)
+        let path = CGPath(roundedRect: rect, cornerWidth: width * 0.48, cornerHeight: width * 0.48, transform: nil)
+        ctx.addPath(path)
+        ctx.fillPath()
+    }
+
+    private static func drawBlinkEye(center: CGPoint, in ctx: CGContext) {
+        ctx.setLineWidth(6.5)
+        ctx.move(to: CGPoint(x: center.x - 13, y: center.y))
+        ctx.addLine(to: CGPoint(x: center.x + 13, y: center.y))
+        ctx.strokePath()
+    }
+
+    private static func drawHappyArcEye(center: CGPoint, in ctx: CGContext) {
+        ctx.setLineWidth(7.5)
+        ctx.move(to: CGPoint(x: center.x - 14, y: center.y - 4))
+        ctx.addQuadCurve(
+            to: CGPoint(x: center.x + 14, y: center.y - 4),
+            control: CGPoint(x: center.x, y: center.y + 18)
+        )
+        ctx.strokePath()
+    }
+
+    private static func drawMouth(
+        expression: DiscoveryMascotExpression,
+        happyEyes: Bool,
+        center: CGPoint,
+        in ctx: CGContext
+    ) {
+        ctx.setLineWidth(6.5)
+        switch expression {
+        case .ingesting:
+            ctx.move(to: CGPoint(x: center.x - 19, y: center.y + 5))
+            ctx.addLine(to: CGPoint(x: center.x + 19, y: center.y + 5))
+            ctx.addQuadCurve(to: CGPoint(x: center.x - 19, y: center.y + 5), control: CGPoint(x: center.x, y: center.y - 23))
+            ctx.fillPath()
+        case .delighted:
+            ctx.move(to: CGPoint(x: center.x - 20, y: center.y + 6))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + 20, y: center.y + 6),
+                control: CGPoint(x: center.x, y: center.y - 19)
+            )
+            ctx.strokePath()
+        case .found:
+            let depth: CGFloat = happyEyes ? 16 : 12
+            ctx.move(to: CGPoint(x: center.x - 18, y: center.y + 4))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + 18, y: center.y + 4),
+                control: CGPoint(x: center.x, y: center.y - depth)
+            )
+            ctx.strokePath()
+        case .ready:
+            ctx.move(to: CGPoint(x: center.x - 14, y: center.y + 2))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + 14, y: center.y + 2),
+                control: CGPoint(x: center.x, y: center.y - 8)
+            )
+            ctx.strokePath()
+        case .scanStart:
+            let rect = CGRect(x: center.x - 8, y: center.y - 8, width: 16, height: 16)
+            ctx.setLineWidth(5.5)
+            ctx.strokeEllipse(in: rect)
+        case .looking:
+            ctx.move(to: CGPoint(x: center.x - 11, y: center.y))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + 11, y: center.y),
+                control: CGPoint(x: center.x, y: center.y - 3)
+            )
+            ctx.strokePath()
+        case .empty:
+            ctx.move(to: CGPoint(x: center.x - 11, y: center.y - 2))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + 11, y: center.y - 2),
+                control: CGPoint(x: center.x, y: center.y + 8)
+            )
+            ctx.strokePath()
+        case .needsAttention:
+            ctx.move(to: CGPoint(x: center.x - 12, y: center.y))
+            ctx.addCurve(
+                to: CGPoint(x: center.x + 12, y: center.y),
+                control1: CGPoint(x: center.x - 4, y: center.y + 7),
+                control2: CGPoint(x: center.x + 4, y: center.y - 7)
+            )
+            ctx.strokePath()
+        }
+    }
+}

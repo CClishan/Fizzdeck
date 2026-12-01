@@ -67,7 +67,7 @@ struct DeveloperPortTopology<Actions: View>: View {
                         }
                     }
                     if let activeWire {
-                        context.stroke(activeWire.path, with: .color(ProjectAccentColor.slate),
+                        context.stroke(activeWire.path, with: .color(FizzTheme.controlInk.opacity(0.72)),
                                        style: StrokeStyle(lineWidth: 2, dash: activeWire.dash))
                     }
                 }
@@ -86,7 +86,7 @@ struct DeveloperPortTopology<Actions: View>: View {
                         .overlay {
                             if hoveredPort == port {
                                 RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
-                                    .strokeBorder(ProjectAccentColor.slate, lineWidth: 1)
+                                    .strokeBorder(FizzTheme.focusStroke, lineWidth: 1)
                                     .allowsHitTesting(false)
                                     .accessibilityHidden(true)
                             }

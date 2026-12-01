@@ -67,19 +67,15 @@ struct SessionsTabView: View {
                                 Spacer(minLength: 8)
 
                                 if let fallback = sessionFeedback.fallbackCommand {
-                                    Button(FizzL10n.text("复制命令", "Copy command")) {
+                                    FizzActionButton(title: FizzL10n.text("复制命令", "Copy command"), height: .compact) {
                                         SystemActions.copy(fallback)
                                     }
-                                    .buttonStyle(.glass)
-                                    .controlSize(.small)
                                 }
 
                                 if sessionFeedback.needsAutomationPermission {
-                                    Button(FizzL10n.text("自动化设置", "Automation settings")) {
+                                    FizzActionButton(title: FizzL10n.text("自动化设置", "Automation settings"), height: .compact) {
                                         SystemPermissionService.openAutomationSettings()
                                     }
-                                    .buttonStyle(.glass)
-                                    .controlSize(.small)
                                 }
                             }
                         }

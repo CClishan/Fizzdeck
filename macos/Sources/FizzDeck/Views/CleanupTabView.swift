@@ -47,8 +47,7 @@ struct CleanupTabView: View {
                             ForEach(project.cleanup.items) { item in
                                 cleanupRow(item)
                                 if item != project.cleanup.items.last {
-                                    Divider()
-                                        .opacity(0.25)
+                                    FizzSectionDivider()
                                 }
                             }
                         }
@@ -117,27 +116,19 @@ struct CleanupTabView: View {
 
             Spacer(minLength: 8)
 
-            Button {
-                if copyMode == .plain {
+            if copyMode == .plain {
+                FizzActionButton(title: FizzL10n.text("移到废纸篓", "Move to Trash"), symbol: "trash", height: .compact) {
                     confirmTrashItem = item
-                } else {
+                }
+                .help(FizzL10n.text("安全移到系统废纸篓", "Move safely to the Trash"))
+            } else {
+                FizzIconButton(title: FizzL10n.text("复制删除命令", "Copy deletion command"), symbol: "doc.on.doc", height: .compact) {
                     SystemActions.copy(
                         project.cleanup.removalCommand(for: item),
                         microViz: .compact(state: .done)
                     )
                 }
-            } label: {
-                if copyMode == .plain {
-                    Label(FizzL10n.text("移到废纸篓", "Move to Trash"), fizzSymbol: "trash")
-                        .font(FizzTypography.caption(.medium))
-                } else {
-                    FizzIcon(.sm, symbol: "doc.on.doc")
-                }
             }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .help(copyMode == .plain ? FizzL10n.text("安全移到系统废纸篓", "Move safely to the Trash") : FizzL10n.text("复制删除命令", "Copy deletion command"))
-            .accessibilityLabel(copyMode == .plain ? FizzL10n.text("移到废纸篓", "Move to Trash") : FizzL10n.text("复制删除命令", "Copy deletion command"))
         }
         .padding(.vertical, 7)
     }

@@ -26,10 +26,17 @@ struct DevelopmentLaunch: Equatable {
     var previewURL: String?
 }
 
+struct DevelopmentStartup {
+    let startedAt: Date
+    let followsFailure: Bool
+    var duration: TimeInterval?
+}
+
 enum TestStatus: String, Sendable {
     case running
     case passed
     case failed
+    case stopped
 }
 
 enum ScriptRunStatus: String, Sendable {
@@ -49,6 +56,7 @@ struct ScriptRunState: Identifiable, Sendable {
     var duration: TimeInterval?
     var exitCode: Int32?
     let logPath: String
+    var followsFailure = false
 
     var id: String { key }
 }
@@ -62,6 +70,7 @@ struct TestRunState: Identifiable, Sendable {
     var exitCode: Int32?
     let command: String
     let logPath: String
+    var followsFailure = false
 
     var id: String { path }
 }
@@ -77,6 +86,7 @@ final class ProjectActions {
     var messages: [String: String] = [:]
     var testMessages: [String: String] = [:]
     private(set) var developmentLaunches: [String: DevelopmentLaunch] = [:]
+    private(set) var developmentStartups: [String: DevelopmentStartup] = [:]
     private(set) var scriptPinsRevision = 0
 
     private let logs: URL
@@ -169,7 +179,6 @@ final class ProjectActions {
 
     func launch(_ project: RepoProject, store: RepositoryStore) async {
         guard !isBusy(project.path), !hasTrackedDevelopmentLaunch(at: project.path) else { return }
-        devFailures[project.path] = nil
         guard isManaged(project, in: store) else {
             messages[project.path] = FizzL10n.text("不在受管项目内，拒绝启动", "This project is not managed by FizzDeck and cannot be started here")
             return
@@ -184,8 +193,16 @@ final class ProjectActions {
         }
 
         store.attachProjectActions(self)
-        busy[project.path] = .launching
-        defer { busy[project.path] = nil }
+        let path = project.path
+        let startedAt = Date()
+        developmentStartups[path] = DevelopmentStartup(startedAt: startedAt,
+                                                       followsFailure: devFailures[path] != nil || portConflicts[path] != nil)
+        devFailures[path] = nil
+        busy[path] = .launching
+        defer {
+            developmentStartups[path]?.duration = Date().timeIntervalSince(startedAt)
+            busy[path] = nil
+        }
 
         let override = RunDetector.portOverride(for: run, in: URL(fileURLWithPath: project.path))
         let reserved = Set(developmentLaunches.values.map(\.port))
@@ -492,7 +509,8 @@ final class ProjectActions {
             duration: nil,
             exitCode: nil,
             command: test.command,
-            logPath: logURL.path
+            logPath: logURL.path,
+            followsFailure: testRuns[project.path]?.status == .failed
         )
 
         do {
@@ -526,8 +544,9 @@ final class ProjectActions {
     }
 
     func stopTests(_ project: RepoProject) {
+        guard let process = testProcesses[project.path], process.isRunning else { return }
         cancelledTestPaths.insert(project.path)
-        testProcesses[project.path]?.interrupt()
+        process.interrupt()
     }
 
     func runScript(_ script: ProjectScript, project: RepoProject, store: RepositoryStore) {
@@ -541,9 +560,18 @@ final class ProjectActions {
         cancelledScriptKeys.remove(key)
 
         let logURL = scriptLogURL(for: project, script: script)
-        let header = "\n--- \(Date().ISO8601Format()) \(script.command)\n"
+        let startedAt = Date()
+        var state = ScriptRunState(key: key, projectPath: project.path, script: script, status: .running, output: "",
+                                   startedAt: startedAt, duration: nil, exitCode: nil, logPath: logURL.path,
+                                   followsFailure: scriptRuns[key]?.status == .failed)
+        let header = "\n--- \(startedAt.ISO8601Format()) \(script.command)\n"
         guard let log = openLog(logURL, header: header) else {
-            messages[project.path] = FizzL10n.text("无法写入脚本日志", "Couldn’t write the script log")
+            let message = FizzL10n.text("无法写入脚本日志", "Couldn’t write the script log")
+            state.status = .failed
+            state.output = message
+            state.duration = Date().timeIntervalSince(startedAt)
+            scriptRuns[key] = state
+            messages[project.path] = message
             return
         }
 
@@ -560,17 +588,7 @@ final class ProjectActions {
         process.standardOutput = pipe
         process.standardError = pipe
 
-        scriptRuns[key] = ScriptRunState(
-            key: key,
-            projectPath: project.path,
-            script: script,
-            status: .running,
-            output: "",
-            startedAt: Date(),
-            duration: nil,
-            exitCode: nil,
-            logPath: logURL.path
-        )
+        scriptRuns[key] = state
         scriptProcesses[key] = process
         scriptLogs[key] = log
         pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -791,7 +809,7 @@ final class ProjectActions {
     private func finishTest(_ project: RepoProject, exitCode: Int32) {
         guard var state = testRuns[project.path] else { return }
         let wasStopped = cancelledTestPaths.remove(project.path) != nil
-        state.status = exitCode == 0 ? .passed : .failed
+        state.status = wasStopped ? .stopped : (exitCode == 0 ? .passed : .failed)
         state.exitCode = exitCode
         state.duration = Date().timeIntervalSince(state.startedAt)
         testRuns[project.path] = state
@@ -800,7 +818,7 @@ final class ProjectActions {
             try? log.close()
             testLogs[project.path] = nil
         }
-        if state.status == .failed, !wasStopped {
+        if state.status == .failed {
             Task {
                 await LocalNotifications.send(
                     title: FizzL10n.text("测试失败", "Tests failed"),
@@ -819,14 +837,15 @@ final class ProjectActions {
                 microViz: .compact(state: .warning)
             )
         } else {
-            let summary = TestOutcomeSummary.parse(state.output, status: state.status)
+            let summary = TestOutcomeSummary.parse(state.output)
             let passed = state.status == .passed
+            let time = durationLabel(state.duration)
             ToastCenter.shared.show(
                 passed ? FizzL10n.text("测试通过", "Tests passed") : FizzL10n.text("测试失败", "Tests failed"),
                 symbol: passed ? "checkmark.seal.fill" : "xmark.octagon.fill",
                 tint: passed ? FizzTheme.statusSuccess : FizzTheme.statusDanger,
-                subtitle: FizzL10n.text("\(summary.passed) 通过 · \(summary.failed) 失败 · \(durationLabel(state.duration))", "\(summary.passed) passed · \(summary.failed) failed · \(durationLabel(state.duration))"),
-                microViz: .tests(passed: summary.passed, failed: summary.failed),
+                subtitle: summary.map { "\($0.label) · \(time)" } ?? time,
+                microViz: summary.map { .tests(passed: $0.passed, failed: $0.failed) },
                 action: ToastAction(
                     title: FizzL10n.text("查看日志", "View Log"),
                     symbol: "doc.text"

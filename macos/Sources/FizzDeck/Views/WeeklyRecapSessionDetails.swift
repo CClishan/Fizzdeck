@@ -10,7 +10,7 @@ struct WeeklyRecapSessionProject: Identifiable, Sendable {
         Dictionary(grouping: recentFirst.lazy.filter { !$0.isArchived }, by: \.projectPath)
             .compactMap { path, sessions -> Self? in
                 guard let latest = sessions.first else { return nil }
-                let totals = sessions.reduce(into: WeeklyRecapTotals()) { $0.add($1.record) }
+                let totals = sessions.reduce(into: WeeklyRecapTotals()) { $0.add($1) }
                 return Self(id: path, name: latest.projectName, sessions: sessions, totals: totals)
             }
             .sorted {
@@ -85,7 +85,7 @@ struct WeeklyRecapProjectInspector: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: FizzSpacing.card) {
                         ForEach(project.sessions) { row in
-                            sessionRow(row.record)
+                            sessionRow(row)
                         }
                     }
                     .padding(FizzSpacing.panel)
@@ -100,12 +100,18 @@ struct WeeklyRecapProjectInspector: View {
         .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
     }
 
-    private func sessionRow(_ record: SessionRecord) -> some View {
+    private func sessionRow(_ row: WeeklyRecapSession) -> some View {
+        let record = row.record
         let tool = HomeDashboardModel.toolTitle(record.tool)
         let title = record.primaryIntent ?? FizzL10n.text("\(tool) 会话", "\(tool) session")
         let activity = Format.shortDate(record.modified)
         let time = record.agentTimeSeconds.flatMap { $0 > 0 ? WeeklyRecapMetric.agentTime.label(Double($0)) : nil }
-        let metrics = [time.map { "\(WeeklyRecapMetric.agentTime.title) \($0)" }, recapTurns(record.turnCount)]
+        let magpie: String? = switch row.magpie {
+        case .api(let usd): Format.cost(usd, estimated: true).map { FizzL10n.text("Magpie 估算 \($0)", "Magpie estimate \($0)") }
+        case .subscription: FizzL10n.text("订阅用量", "Subscription usage")
+        case nil: nil
+        }
+        let metrics = [time.map { "\(WeeklyRecapMetric.agentTime.title) \($0)" }, recapTurns(record.turnCount), magpie]
             .compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .top, spacing: FizzSpacing.row) {

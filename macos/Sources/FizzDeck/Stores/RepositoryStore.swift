@@ -294,6 +294,8 @@ final class RepositoryStore {
         projects = fast.map { fresh in
             guard let existing = existingByPath[fresh.path] else { return applyingDevelopmentLaunch(to: fresh) }
             var merged = fresh
+            // The scan snapshot can predate a note saved while it ran.
+            merged.note = existing.note
             if existing.sizeLoadState == .ready {
                 merged.size = existing.size
                 merged.cleanup = existing.cleanup
@@ -357,6 +359,7 @@ final class RepositoryStore {
         )
         self.projects = self.projects.map { existing in
             guard var next = replacements[existing.path] else { return existing }
+            next.note = existing.note
             next.sizeLoadState = .loading
             next.size = existing.size
             next.cleanup = existing.cleanup
@@ -438,6 +441,7 @@ final class RepositoryStore {
         let updates = Dictionary(uniqueKeysWithValues: enriched.map { ($0.path, $0) })
         projects = projects.map { current in
             guard var update = updates[current.path] else { return current }
+            update.note = current.note
             if current.sizeLoadState == .ready {
                 update.size = current.size
                 update.cleanup = current.cleanup
@@ -834,14 +838,16 @@ final class RepositoryStore {
         try? MetaStore.save(metadata)
     }
 
-    func setNote(_ note: String, for project: RepoProject) {
-        let trimmed = String(note.prefix(200))
-        guard let index = projects.firstIndex(where: { $0.path == project.path }) else { return }
-        projects[index].note = trimmed
-        var meta = metadata[project.path] ?? ProjectMeta()
-        meta.note = trimmed
-        metadata[project.path] = meta
-        try? MetaStore.save(metadata)
+    static let noteCharacterLimit = 200
+
+    enum NoteSaveError: Error { case projectUnavailable, tooLong }
+
+    func setNote(_ note: String, for project: RepoProject) throws {
+        guard let index = projects.firstIndex(where: { $0.path == project.path }) else { throw NoteSaveError.projectUnavailable }
+        guard note.count <= Self.noteCharacterLimit else { throw NoteSaveError.tooLong }
+        try MetaStore.saveNote(note, for: project.path)
+        metadata[project.path, default: ProjectMeta()].note = note
+        projects[index].note = note
     }
 
     @discardableResult

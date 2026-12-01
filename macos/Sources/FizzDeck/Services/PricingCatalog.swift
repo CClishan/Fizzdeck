@@ -1,6 +1,23 @@
 import Foundation
 
 enum PricingCatalog {
+    enum UnpricedReason: CaseIterable, Error {
+        case unresolvedRoute, missingModel, missingPrice, missingUsage, incompleteUsage, cacheWrite, inputTier, unusableCost
+
+        var title: String {
+            switch self {
+            case .unresolvedRoute: FizzL10n.text("路由未记录实际型号", "Route did not report its model")
+            case .missingModel: FizzL10n.text("缺少可确认的型号", "No confirmed model")
+            case .missingPrice: FizzL10n.text("无匹配价目", "No matching price")
+            case .missingUsage: FizzL10n.text("没有用量记录", "No usage recorded")
+            case .incompleteUsage: FizzL10n.text("用量分项不足", "Incomplete usage breakdown")
+            case .cacheWrite: FizzL10n.text("缺少缓存写入档位", "Unknown cache write tier")
+            case .inputTier: FizzL10n.text("缺少单次输入档位", "Unknown input tier per request")
+            case .unusableCost: FizzL10n.text("没有可用金额", "No usable amount")
+            }
+        }
+    }
+
     // USD per million tokens. See docs/MODEL_PRICING.md for sources and limits.
     private struct Price {
         let input: Double
@@ -10,45 +27,59 @@ enum PricingCatalog {
     }
 
     static func estimate(model: String?, usage: TokenUsage?, tool: String? = nil) -> Double? {
-        guard let model, let usage, !usage.isEmpty,
-              usage.inputTokens >= 0, usage.cachedInputTokens >= 0,
-              usage.outputTokens >= 0, usage.reasoningOutputTokens >= 0,
-              usage.cacheWriteInputTokens == 0, let price = price(for: model) else {
-            return nil
+        try? quote(model: model, usage: usage, tool: tool).get()
+    }
+
+    static func quote(model: String?, usage: TokenUsage?, tool: String?) -> Result<Double, UnpricedReason> {
+        guard let usage, !usage.isEmpty else { return .failure(.missingUsage) }
+        guard let model = model?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !model.isEmpty, model != "<synthetic>" else { return .failure(.missingModel) }
+        guard let price = price(for: model) else {
+            let path = model.split(separator: "/", maxSplits: 1)
+            let route = path.count > 1 && ["auto", "agentrouter", "65535-space", "workbuddy-ai"].contains(path[0])
+            return .failure(route ? .unresolvedRoute : .missingPrice)
         }
+        guard usage.inputTokens >= 0, usage.cachedInputTokens >= 0, usage.outputTokens >= 0,
+              usage.reasoningOutputTokens >= 0, usage.cacheWriteInputTokens >= 0 else { return .failure(.incompleteUsage) }
+        guard usage.cacheWriteInputTokens == 0 else { return .failure(.cacheWrite) }
 
         // Claude logs cache reads beside input; Gemini CLI logs thinking beside output.
         let cached = Double(usage.cachedInputTokens)
         let reasoning = Double(usage.reasoningOutputTokens)
         let input = Double(usage.inputTokens) + (tool == "claude" ? cached : 0)
         let output = Double(usage.outputTokens) + (tool == "gemini" ? reasoning : 0)
-        guard input + output == Double(usage.totalTokens), cached <= input, reasoning <= output,
-              cached == 0 || price.cachedInput != nil else { return nil }
+        guard input + output == Double(usage.totalTokens), cached <= input, reasoning <= output else { return .failure(.incompleteUsage) }
+        guard cached == 0 || price.cachedInput != nil else { return .failure(.missingPrice) }
         // A session's total only rules a longer prompt out; it cannot prove one occurred.
-        if let limit = price.maxStandardInput, input > Double(limit) { return nil }
-        return ((input - cached) * price.input + cached * (price.cachedInput ?? 0) + output * price.output) / 1_000_000
+        if let limit = price.maxStandardInput, input > Double(limit) { return .failure(.inputTier) }
+        return .success(((input - cached) * price.input + cached * (price.cachedInput ?? 0) + output * price.output) / 1_000_000)
     }
 
-    private static func price(for model: String) -> Price? {
-        let id = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let name: String
+    static func singleRecordedModel(_ models: Set<String>) -> String? {
+        guard models.count > 1 else { return models.first }
+        let names = Set(models.map { modelKey(for: $0.lowercased()) ?? $0 })
+        guard names.count == 1, let name = names.first, price(for: name) != nil else { return nil }
+        return name
+    }
+
+    private static func modelKey(for id: String) -> String? {
         switch id {
         case "opencode-go/deepseek-v4.1-flash", "tokeplus-ds/deepseek/deepseek-v4.1-flash-1017":
-            name = "deepseek-v4.1-flash-1017"
+            return "deepseek-v4.1-flash-1017"
         case "opencode-go/deepseek-v4-pro":
-            name = "deepseek-v4-pro"
+            return "deepseek-v4-pro"
         case "our-free-model/gemini/gemini-3.8-flash":
-            name = "gemini-3.8-flash"
+            return "gemini-3.8-flash"
         default:
             let path = id.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
-            if path.count == 1 {
-                name = id
-            } else {
-                guard let prefix = providerPrefixes[path[0]], path[1].hasPrefix(prefix) else { return nil }
-                name = String(path[1])
-            }
+            if path.count == 1 { return id }
+            guard let prefix = providerPrefixes[path[0]], path[1].hasPrefix(prefix) else { return nil }
+            return String(path[1])
         }
+    }
 
+    private static func price(for id: String) -> Price? {
+        guard let name = modelKey(for: id) else { return nil }
         switch name {
         case "gpt-6-astra":
             return Price(input: 10, cachedInput: 1, output: 50, maxStandardInput: 272_000)

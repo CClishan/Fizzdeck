@@ -3,32 +3,60 @@ import Foundation
 struct SessionCostTotal: Equatable, Sendable {
     private(set) var subtotal = 0.0
     private(set) var priced = 0
-    private(set) var unpriced = 0
+    private(set) var unpricedReasons: [PricingCatalog.UnpricedReason: Int] = [:]
     private(set) var includesEstimate = false
+    private(set) var magpieSubtotal = 0.0
+    private(set) var magpiePriced = 0
+    private(set) var subscription = 0
+    var unpriced: Int { unpricedReasons.values.reduce(0, +) }
 
-    mutating func add(_ session: SessionRecord, countZeroAsUnpriced: Bool = false) {
-        let cost = session.costUSD ?? PricingCatalog.estimate(model: session.model, usage: session.usage, tool: session.tool)
-        if let cost, cost.isFinite, cost >= 0, !countZeroAsUnpriced || cost > 0 || session.costIsEstimate == false {
+    mutating func add(_ session: SessionRecord, countZeroAsUnpriced: Bool = false, magpie: MagpiePricing.Amount? = nil) {
+        let quote = session.costUSD.map(Result.success)
+            ?? PricingCatalog.quote(model: session.model, usage: session.usage, tool: session.tool)
+        if case .success(let cost) = quote, cost.isFinite, cost >= 0,
+           !countZeroAsUnpriced || cost > 0 || session.costIsEstimate == false {
             subtotal += cost
             priced += 1
             includesEstimate = includesEstimate || session.costUSD == nil || session.costIsEstimate == true
-        } else {
-            unpriced += 1
+            return
+        }
+        switch magpie {
+        case .api(let amount) where amount.isFinite && amount >= 0:
+            subtotal += amount
+            priced += 1
+            includesEstimate = true
+            magpieSubtotal += amount
+            magpiePriced += 1
+            return
+        case .subscription:
+            subscription += 1
+            return
+        default: break
+        }
+        switch quote {
+        case .success: unpricedReasons[.unusableCost, default: 0] += 1
+        case .failure(let reason): unpricedReasons[reason, default: 0] += 1
         }
     }
 
     mutating func add(_ other: Self) {
         subtotal += other.subtotal
         priced += other.priced
-        unpriced += other.unpriced
+        unpricedReasons.merge(other.unpricedReasons, uniquingKeysWith: +)
         includesEstimate = includesEstimate || other.includesEstimate
+        magpieSubtotal += other.magpieSubtotal
+        magpiePriced += other.magpiePriced
+        subscription += other.subscription
     }
 
     var amount: Double? { priced > 0 ? subtotal : nil }
 
     var amountLabel: String {
-        guard let amount else { return unpriced > 0 ? FizzL10n.text("未计价", "Unpriced") : FizzL10n.text("无会话", "No sessions") }
-        return Format.cost(amount, estimated: amount > 0) ?? "—"
+        guard let amount else {
+            if unpriced > 0 { return FizzL10n.text("未计价", "Unpriced") }
+            return subscription > 0 ? FizzL10n.text("订阅用量", "Subscription usage") : FizzL10n.text("无会话", "No sessions")
+        }
+        return Format.cost(amount, estimated: amount > 0 || includesEstimate) ?? "—"
     }
 
     var isPartial: Bool { priced > 0 && unpriced > 0 }

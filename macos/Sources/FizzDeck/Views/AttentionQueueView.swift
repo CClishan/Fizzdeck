@@ -70,7 +70,8 @@ struct AttentionQueueView: View {
 
     var body: some View {
         let rows = visibleItems
-        Panel(title: FizzCopy.attentionTitle(copyMode), symbol: "checklist", fillHeight: fillHeight) {
+        Panel(title: FizzCopy.attentionTitle(copyMode), symbol: "checklist",
+              symbolInk: bentoWidth == nil ? nil : FizzTheme.secondaryInk, fillHeight: fillHeight) {
             if showsTabs && copyMode == .pro && availableKinds.count > 1 {
                 categoryTabs
             }
@@ -89,7 +90,7 @@ struct AttentionQueueView: View {
                     ForEach(rows) { item in
                         row(item)
                         if item.id != rows.last?.id {
-                            Divider().opacity(0.38)
+                            FizzSectionDivider()
                         }
                     }
                 }
@@ -141,7 +142,7 @@ struct AttentionQueueView: View {
             ForEach(rows) { item in
                 row(item, inBento: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill)
+                    .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill.mix(with: FizzTheme.cardFill, by: 0.55, in: .perceptual))
                     .onHover { onBentoHover?(item.id, $0) }
                     .onDisappear { onBentoHover?(item.id, false) }
             }
@@ -363,10 +364,11 @@ private struct AttentionRow<ContextActions: View>: View {
     private var itemLink: some View {
         Button(action: open) {
             HStack(spacing: FizzSpacing.row) {
-                FizzIcon(.sm, symbol: item.kind.symbol)
-                    .foregroundStyle(.secondary)
-                    .frame(width: inBento ? 16 : FizzControlHeight.compact.rawValue)
-                    .accessibilityHidden(true)
+                if !inBento {
+                    FizzIcon(.sm, symbol: item.kind.symbol)
+                        .frame(width: FizzControlHeight.compact.rawValue)
+                        .accessibilityHidden(true)
+                }
 
                 VStack(alignment: .leading, spacing: 2) {
                     ViewThatFits(in: .horizontal) {

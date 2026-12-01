@@ -1,6 +1,6 @@
 # 原生会话费用估算
 
-核对日期：2026-12-01。下表为 **USD / 100 万文本 tokens**。使用公开 API 价格对已知模型作本地估算；订阅、免费额度、网关加价、地区、批量、加速、工具及缓存储存费用不在此口径内。运行时只查内置表。来源已记录的金额（含 `$0`）优先；索引从缓存取用量时也会用当前表重算旧估价。
+核对日期：2026-12-01。下表为 **USD / 100 万文本 tokens**。使用内置公开 API 价格对已知模型作本地估算；订阅、免费额度、网关加价、地区、批量、加速、工具及缓存储存费用不在此口径内。来源已记录的金额（含 `$0`）优先；索引从缓存取用量时也会用当前表重算旧估价。
 
 | 官方来源与核对型号 | 普通输入 | 缓存命中输入 | 输出 |
 | --- | ---: | ---: | ---: |
@@ -28,3 +28,5 @@
 - **型号与路径。** 日期快照按型号页列出的 ID 匹配，[Anthropic 型号 ID](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions)同理。DeepSeek 官方确认 `deepseek-v4-flash`、`deepseek-v4-flash-vision-exp` 已指向 Flash 1017；[OpenCode Go 模型表](https://opencode.ai/inference/go/v1/models)也将它的 `deepseek-v4.1-flash` 明确标为 `deepseek/deepseek-v4.1-flash-1017`，公示费率含 2 倍峰时。`tokeplus-ds/deepseek/deepseek-v4.1-flash-1017` 与 `our-free-model/gemini/gemini-3.8-flash` 的完整提供方和型号可见，按上游价作参考。[Antigravity 型号页](https://antigravity.google/docs/models)确认 `High`、`Medium` 是对应模型的推理强度；只接受表内已知的完整日志 ID。
 - **无法判断时留空。** `auto/gpt-6.1-sol`、`agentrouter/gpt-6.1-sol`、`65535-space/gpt-6.1-sol`、`auto/deepseek-v4.1-flash`、`workbuddy-ai/*` 与 `gemini-4-hydrogen-tiered-high` 没有可核对的固定型号或档位。Gemini 2.5 Pro 在 2026-12-01 起的[官方重定向](https://aistudio.google.com/docs/pricing#gemini-2.5-pro)也不从旧日志 ID 推定。只有总 tokens、计数对不上或存在未分档的缓存写入时不估算。Grok 的 200k、表内 GPT-5.4 / 5.4 Pro / 5.5 / 6 Astra / 6.1 Sol 的 272k、Claude Haiku 5.5 的 100k 都看单次提示词；汇总不能排除更高档就留空。Anthropic 缓存写入有 5 分钟及 1 小时价，OpenAI 新型号的写入也有 [30 分钟及 12 小时价](https://developers.openai.com/api/docs/guides/prompt-caching)；现有会话汇总缺少这个分项。DeepSeek 不按会话修改时间判断折扣，只用峰时参考费率。会话只记录一个模型时，估价对应这个模型及该来源能提供的用量，不是逐请求账本。
 - **LiteLLM 补充证据。** 固定使用 [28e772f1b287a70a3bc890f546d645b6e024ffd0](https://github.com/BerriAI/litellm/blob/28e772f1b287a70a3bc890f546d645b6e024ffd0/model_prices_and_context_window.json)。核对精确键 `gpt-4o-2024-05-13`（`5e-6` 输入、`15e-6` 输出，无缓存命中价）以及 `xai/grok-4.6-latest`、`xai/grok-4.7-latest`（`2e-6` 输入、`5e-7` 缓存命中、`6e-6` 输出，与 xAI 标准档一致）。JSON 单位为每 token 美元，入表乘 1,000,000。`latest` 指针和 Google 3.8 Flash 的公开调价应在更新价表时复核。
+- **归档与覆盖。** 同一条 Codex 归档里的型号 ID 都明确指向同一个上游时，可用累计用量估算。例如 OpenCode Go 和 tokeplus-ds 的上述两个 Flash ID。实际型号未记录的自动路由仍留空；统计费用卡点开「未计价」可查看原因分组。
+- **本机 Magpie。** 在「统计 → 费用来源」手动更新，按所选周期内的 Codex 会话取得本机网关的逐请求记录。会话或分支 ID、输入、输出和缓存用量对齐后才补充估算；订阅另计次数。已有金额继续优先，其余无充分依据的会话保持未计价。网关估算用于统计，不是实际扣款。

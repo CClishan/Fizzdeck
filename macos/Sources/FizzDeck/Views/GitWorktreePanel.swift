@@ -39,7 +39,7 @@ struct GitWorktreePanel: View {
                         ForEach(overview.rows) { row in
                             worktreeRow(row, mainBranch: overview.mainBranch)
                             if row.id != overview.rows.last?.id {
-                                Divider().opacity(0.25)
+                                FizzSectionDivider()
                             }
                         }
                     }
@@ -241,6 +241,7 @@ struct GitWorktreePanel: View {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 TextField(FizzL10n.text("分支名", "Branch name"), text: $branchDraft, prompt: Text(FizzL10n.text("输入分支名，如 feature/new-page", "Enter a branch name, e.g. feature/new-page")))
                     .textFieldStyle(.roundedBorder)
+                    .fizzQuietFocus()
                     .foregroundStyle(.primary)
                     .disabled(isWriting)
                 if let target = destination(beside: mainDirectory) {

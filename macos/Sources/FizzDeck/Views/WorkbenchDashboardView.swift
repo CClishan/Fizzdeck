@@ -57,7 +57,8 @@ struct WorkbenchDashboardView: View {
                         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                             header(focus: focus, attentionCount: attentionCount)
                             WorkbenchActionMap(
-                                width: contentWidth, attentionItems: items, now: now, showsTabs: copyMode == .pro
+                                width: contentWidth, viewportHeight: proxy.size.height,
+                                attentionItems: items, now: now, showsTabs: copyMode == .pro
                             )
                             activityPanels(width: contentWidth, activityNow: activityNow)
                             WorkbenchStatusCard(

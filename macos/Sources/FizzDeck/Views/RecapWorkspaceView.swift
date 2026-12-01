@@ -8,6 +8,7 @@ struct RecapWorkspaceView: View {
         let scannedAt: Date?
         let sessionRevision: UInt
         let archiveRevision: UInt
+        let magpieRevision: UInt
         let linked: Bool
     }
 
@@ -16,6 +17,11 @@ struct RecapWorkspaceView: View {
         let byTool: [CostSegment]
         let byProject: [CostSegment]
         let detailProjects: [WeeklyRecapSessionProject]
+    }
+
+    private struct MagpieJob {
+        let id = UUID()
+        let targets: [MagpiePricing.Target]
     }
 
     @Environment(\.openSettings) private var openSettings
@@ -34,6 +40,9 @@ struct RecapWorkspaceView: View {
     @State private var consentFor: SummaryProviderKind?
     @State private var polished: String?
     @State private var polishing = false
+    @State private var magpieRevision: UInt = 0
+    @State private var magpieJob: MagpieJob?
+    @State private var magpieFeedback: String?
 
     private var currentSnapshot: Snapshot? { snapshot?.recap.range == range ? snapshot : nil }
     private var recap: WeeklyRecap? { currentSnapshot?.recap }
@@ -60,7 +69,8 @@ struct RecapWorkspaceView: View {
         .onChange(of: providerKind) { resetPolish() }
         .onChange(of: FizzL10n.isEnglish) { resetPolish() }
         .task(id: Refresh(range: range, scannedAt: store.scannedAt, sessionRevision: store.sessionIndexRevision,
-                          archiveRevision: store.archiveStatisticsRevision, linked: store.localSessionsLinked)) {
+                          archiveRevision: store.archiveStatisticsRevision, magpieRevision: magpieRevision,
+                          linked: store.localSessionsLinked)) {
             guard store.localSessionsLinked else {
                 snapshot = nil
                 detailProjectID = nil
@@ -68,7 +78,8 @@ struct RecapWorkspaceView: View {
             }
             let selected = range
             let task = Task.detached(priority: .userInitiated) { [projects = store.projects, archives = store.archivedCodexStatistics] in
-                let recap = WeeklyRecapService.build(projects: projects, archivedCodex: archives, range: selected)
+                let recap = WeeklyRecapService.build(projects: projects, archivedCodex: archives,
+                                                    magpie: MagpiePricing.load(), range: selected)
                 let usage = SelfUsageLedger.totals(since: selected == .all ? .distantPast : recap.windowStart,
                                                    through: recap.generatedAt)
                 return Snapshot(
@@ -89,6 +100,20 @@ struct RecapWorkspaceView: View {
                 }
                 if snapshot == nil, result.recap.analysis.totals.value(chartMetric) == nil { chartMetric = .sessions }
                 snapshot = result
+            }
+        }
+        .task(id: magpieJob?.id) {
+            guard let job = magpieJob else { return }
+            defer { if magpieJob?.id == job.id { magpieJob = nil } }
+            do {
+                let result = try await MagpiePricing.refresh(job.targets)
+                guard !Task.isCancelled else { return }
+                magpieRevision &+= 1
+                magpieFeedback = FizzL10n.text("本次对账：\(result.api) 次估算，\(result.subscription) 次订阅，\(result.unmatched) 次未匹配。",
+                                               "Checked: \(result.api) API, \(result.subscription) subscription, \(result.unmatched) unmatched.")
+            } catch {
+                guard !Task.isCancelled else { return }
+                magpieFeedback = FizzL10n.text("未能完成 Magpie 对账，保留上次结果。", "Couldn’t complete the Magpie check. Previous results are unchanged.")
             }
         }
         .task(id: consentFor) {
@@ -184,7 +209,13 @@ struct RecapWorkspaceView: View {
     @ViewBuilder private func dashboard(_ snapshot: Snapshot, width: CGFloat) -> some View {
         let recap = snapshot.recap
         let analysis = recap.analysis
-        RecapMetricBand(analysis: analysis, range: range, wide: width >= 880)
+        RecapMetricBand(analysis: analysis, range: range, wide: width >= 880,
+                        magpieBusy: magpieJob != nil, magpieFeedback: magpieFeedback,
+                        refreshMagpie: recap.magpieTargets.isEmpty ? nil : {
+                            guard magpieJob == nil else { return }
+                            magpieFeedback = nil
+                            magpieJob = MagpieJob(targets: recap.magpieTargets)
+                        })
 
         if recap.sessionCount == 0 {
             Panel(title: FizzL10n.text("这个周期没有对话", "No sessions in this period"), symbol: "bubble.left.and.bubble.right") {
@@ -232,9 +263,8 @@ struct RecapWorkspaceView: View {
                 Toggle(FizzL10n.text("AI 润色", "Edit with AI"), isOn: Binding(get: { consentFor != nil }, set: { on in
                     if on { showConsent = true } else { resetPolish() }
                 }))
-                .toggleStyle(.switch)
+                .fizzSwitchStyle()
                 .controlSize(.small)
-                .tint(.secondary)
                 .fizzKeyboardAction { if consentFor != nil { resetPolish() } else { showConsent = true } }
                 .disabled(!aiEnabled || !summaryConsent)
                 if !aiEnabled || !summaryConsent {

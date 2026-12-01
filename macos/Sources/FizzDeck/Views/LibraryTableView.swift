@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -244,6 +245,8 @@ struct LibraryTableView: View {
         .id(FizzL10n.isEnglish)
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .frame(height: tableHeight)
+        .background { NeutralTableSelection().allowsHitTesting(false).accessibilityHidden(true) }
+        .fizzQuietFocus(radius: FizzRadius.panel)
         .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous)
@@ -266,6 +269,79 @@ struct LibraryTableView: View {
             if let path = selection.first,
                let project = projects.first(where: { $0.path == path }) {
                 store.openProject(project)
+            }
+        }
+    }
+}
+
+// Table still paints AppKit's accent even when its SwiftUI tint is neutral.
+private struct NeutralTableSelection: NSViewRepresentable {
+    func makeNSView(context: Context) -> Observer { Observer() }
+    func updateNSView(_ view: Observer, context: Context) { view.refreshSoon() }
+
+    final class Observer: NSView {
+        private weak var table: NSTableView?
+        private var refreshPending = false
+        private var rowObservations: [ObjectIdentifier: NSKeyValueObservation] = [:]
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            NotificationCenter.default.removeObserver(self)
+            table = nil
+            rowObservations.removeAll()
+            if window != nil { refreshSoon() }
+        }
+
+        override func layout() {
+            super.layout()
+            refreshSoon()
+        }
+
+        @objc func refreshSoon() {
+            guard !refreshPending, window != nil else { return }
+            refreshPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                refreshPending = false
+                if table == nil { findTable() }
+                refreshRows()
+            }
+        }
+
+        private func refreshRows() {
+            guard let table else { return }
+            var visible: [ObjectIdentifier: NSKeyValueObservation] = [:]
+            table.enumerateAvailableRowViews { row, _ in
+                let id = ObjectIdentifier(row)
+                visible[id] = rowObservations[id] ?? row.observe(\.isEmphasized, options: [.new]) { row, change in
+                    if change.newValue == true { row.isEmphasized = false }
+                }
+                // Retain the native selection delegate, keyboard navigation, and neutral AppKit fill.
+                if row.isEmphasized { row.isEmphasized = false }
+            }
+            rowObservations = visible
+        }
+
+        private func findTable() {
+            let area = convert(bounds, to: nil)
+            guard !area.isEmpty else { return }
+            func matchingTable(in view: NSView) -> NSTableView? {
+                if let candidate = view as? NSTableView, let scroll = candidate.enclosingScrollView,
+                   scroll.convert(scroll.bounds, to: nil).intersects(area) { return candidate }
+                return view.subviews.lazy.compactMap(matchingTable).first
+            }
+            var ancestor = superview
+            while let view = ancestor {
+                if let match = matchingTable(in: view), let clip = match.enclosingScrollView?.contentView {
+                    table = match
+                    match.focusRingType = .none
+                    clip.postsBoundsChangedNotifications = true
+                    let center = NotificationCenter.default
+                    center.addObserver(self, selector: #selector(refreshSoon), name: NSTableView.selectionDidChangeNotification, object: match)
+                    center.addObserver(self, selector: #selector(refreshSoon), name: NSView.boundsDidChangeNotification, object: clip)
+                    return
+                }
+                ancestor = view.superview
             }
         }
     }

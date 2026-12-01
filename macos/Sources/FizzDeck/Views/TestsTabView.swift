@@ -76,12 +76,14 @@ struct TestsTabView: View {
             FizzL10n.text("通过 · \(String(format: "%.1f", run.duration ?? 0))s", "Passed · \(String(format: "%.1f", run.duration ?? 0))s")
         case .failed:
             FizzL10n.text("失败 · \(String(format: "%.1f", run.duration ?? 0))s", "Failed · \(String(format: "%.1f", run.duration ?? 0))s")
+        case .stopped:
+            FizzL10n.text("已停止", "Stopped")
         }
     }
 
     private func statusColor(_ status: TestStatus) -> Color {
         switch status {
-        case .running: .secondary
+        case .running, .stopped: .secondary
         case .passed: FizzTheme.statusSuccess
         case .failed: FizzTheme.statusDanger
         }

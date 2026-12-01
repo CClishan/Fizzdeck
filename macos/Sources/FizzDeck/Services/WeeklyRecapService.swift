@@ -32,6 +32,7 @@ struct WeeklyRecap: Equatable, Sendable {
     let topFiles: [WeeklyRecapTopFile]
     let analysis: WeeklyRecapAnalysis
     let calendar: Calendar
+    let magpieTargets: [MagpiePricing.Target]
 
     var hasActivity: Bool {
         sessionCount > 0 || savedVersionCount > 0
@@ -47,6 +48,7 @@ enum WeeklyRecapService {
     static func build(
         projects: [RepoProject],
         archivedCodex: [String: [ArchivedCodexStatistics]] = [:],
+        magpie: MagpiePricing.Cache? = nil,
         range: WeeklyRecapRange = .week,
         now: Date = Date(),
         calendar: Calendar = .current
@@ -72,28 +74,31 @@ enum WeeklyRecapService {
 
         for project in projects {
             var sessions: [SessionRecord] = []
+            var projectCost = SessionCostTotal()
             for session in project.sessions.recentSessions where session.kind == .conversation && session.modified <= now {
                 if session.modified >= windowStart {
+                    let amount = magpie?.amount(for: session)
                     sessions.append(session)
-                    rows.append(.init(projectPath: project.path, projectName: project.displayName, record: session))
+                    projectCost.add(session, countZeroAsUnpriced: true, magpie: amount)
+                    rows.append(.init(projectPath: project.path, projectName: project.displayName, record: session, magpie: amount))
                 } else if let previousStart, session.modified >= previousStart {
-                    previous?.add(session)
+                    previous?.add(session, magpie: magpie?.amount(for: session))
                 }
             }
             var archiveCount = 0
             var latestArchive = Date.distantPast
-            var projectCost = sessions.reduce(into: SessionCostTotal()) { $0.add($1, countZeroAsUnpriced: true) }
             for item in archives[project.path] ?? [] where item.lastActivity <= now {
                 guard item.lastActivity >= (previousStart ?? windowStart) else { continue }
                 let record = SessionRecord(tool: "codex", id: item.id, cwd: nil, startedAt: nil, modified: item.lastActivity,
                                            model: item.model, usage: item.usage, turnCount: item.prompts, agentTimeSeconds: item.agentSeconds)
+                let amount = magpie?.amount(for: record)
                 if item.lastActivity >= windowStart {
                     archiveCount += 1
                     latestArchive = max(latestArchive, item.lastActivity)
-                    projectCost.add(record, countZeroAsUnpriced: true)
-                    rows.append(.init(projectPath: project.path, projectName: project.displayName, record: record, isArchived: true))
+                    projectCost.add(record, countZeroAsUnpriced: true, magpie: amount)
+                    rows.append(.init(projectPath: project.path, projectName: project.displayName, record: record, isArchived: true, magpie: amount))
                 } else {
-                    previous?.add(record, archived: true)
+                    previous?.add(record, archived: true, magpie: amount)
                 }
             }
             let commits = savedVersionCount(
@@ -183,7 +188,8 @@ enum WeeklyRecapService {
             cost: analysis.totals.cost,
             topFiles: topFiles,
             analysis: analysis,
-            calendar: calendar
+            calendar: calendar,
+            magpieTargets: rows.compactMap { MagpiePricing.Target(record: $0.record) }
         )
     }
 

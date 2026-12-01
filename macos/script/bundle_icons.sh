@@ -8,6 +8,7 @@ icon_info="$(mktemp "${TMPDIR:-/tmp}/fizzdeck-icon.XXXXXX")"
 trap 'rm -f "$icon_info"' EXIT
 
 cp "$root/Resources/FizzDeck_logo_light.svg" "$root/Resources/FizzDeck_logo_dark.svg" "$resources/"
+cp "$root/Resources/DiscoveryScanLogo.usdz" "$resources/"
 cp -R "$root/Resources/Icons" "$resources/Icons"
 xcrun actool --compile "$resources" --platform macosx --target-device mac \
   --minimum-deployment-target "$minimum_os" --app-icon FizzDeck \

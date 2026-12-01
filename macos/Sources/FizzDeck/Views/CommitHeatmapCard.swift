@@ -100,7 +100,7 @@ private struct CommitHeatmapContent: View {
     @State private var matrixWidth: CGFloat = 0
 
     var body: some View {
-        Panel(title: FizzL10n.text("提交热力图", "Commit heatmap"), symbol: "square.grid.3x3") {
+        Panel(title: FizzL10n.text("提交热力图", "Commit heatmap"), symbol: "square.grid.3x3", symbolInk: FizzTheme.secondaryInk) {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

@@ -149,27 +149,9 @@ private struct ToastCardView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let action = message.action {
-                Button {
+                FizzActionButton(title: action.title, symbol: action.symbol, height: .compact) {
                     action.handler()
-                } label: {
-                    HStack(spacing: 4) {
-                        if let symbol = action.symbol {
-                            FizzIcon(.xs, symbol: symbol)
-                        }
-                        Text(action.title)
-                            .lineLimit(1)
-                    }
-                    .font(FizzTypography.caption(.medium))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 8)
-                    .frame(height: 24)
-                    .background(FizzTheme.elevatedFill, in: Capsule())
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
-                    }
                 }
-                .buttonStyle(.plain)
                 .fixedSize()
                 .help(action.title)
                 .accessibilityLabel(action.title)

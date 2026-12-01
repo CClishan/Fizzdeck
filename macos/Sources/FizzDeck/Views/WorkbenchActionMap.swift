@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkbenchActionMap: View {
     let width: CGFloat
+    let viewportHeight: CGFloat
     let attentionItems: [ProjectAttentionItem]
     let now: Date
     let showsTabs: Bool
@@ -25,16 +26,19 @@ struct WorkbenchActionMap: View {
         let sideWidth = (width - macWidth - gap * 2) / 2
         let showsMac = sideWidth >= 264
         let cardWidth = showsMac ? sideWidth : width
+        let mapHeight = min(440, max(0, viewportHeight / 2 - FizzSpacing.page * 2 - FizzSpacing.section))
+        let rows: CGFloat = showsTabs ? 4 : 3
+        let cardHeight = showsMac ? min(104, max(56, (mapHeight - (rows - 1) * FizzSpacing.row) / rows)) : 56
         let layout = showsMac ? AnyLayout(HStackLayout(alignment: .center, spacing: gap))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
 
         layout {
-            ContinueWorkSection { path, isHovering in
+            ContinueWorkSection(minimumCardHeight: cardHeight) { path, isHovering in
                 if showsMac { track(.project(path), isHovering: isHovering) }
             }
             .frame(width: cardWidth)
             if showsMac {
-                FizzMacNode()
+                FizzMacNode(artworkHeight: max(104, min(146, mapHeight * 0.42)))
                     .frame(width: macWidth)
             }
             AttentionQueueView(
@@ -53,6 +57,7 @@ struct WorkbenchActionMap: View {
                     .accessibilityHidden(true)
             }
         }
+        .frame(minHeight: showsMac ? mapHeight : nil)
         .onChange(of: showsMac) { hovered = nil }
     }
 
@@ -102,8 +107,8 @@ private struct WorkbenchMapWires: View {
                     let port = CGPoint(x: attention.minX, y: attention.minY + bentoAlignmentOffset(height: attention.height))
                     addBranch(.attention, from: right, to: port)
                 }
-                context.stroke(idle, with: .color(FizzTheme.blueInk.opacity(0.32)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-                context.stroke(bright, with: .color(FizzTheme.blueInk), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                context.stroke(idle, with: .color(FizzTheme.controlInk.opacity(0.22)), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                context.stroke(bright, with: .color(FizzTheme.controlInk.opacity(0.72)), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
             }
         }
     }

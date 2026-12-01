@@ -42,7 +42,7 @@ struct DeveloperPortList: View {
                         Spacer(minLength: 4)
                         refreshButton
                         if !rows.contains(where: { $0.owner?.path == project.path }), !refreshing, scanError == nil {
-                            FizzActionButton(title: FizzL10n.text("启动", "Start"), height: .compact) {
+                            FizzActionButton(title: FizzL10n.text("启动", "Start"), height: .compact, prominence: .primary) {
                                 Task { await actions.launch(project, store: store); revision += 1 }
                             }
                             .disabled(actions.isBusy(project.path) || actions.hasTrackedDevelopmentLaunch(at: project.path))
@@ -141,7 +141,7 @@ struct DeveloperPortList: View {
                 ForEach(rows) { row in
                     listenerRow(row)
                     if row.id != rows.last?.id {
-                        Divider().opacity(0.25)
+                        FizzSectionDivider()
                     }
                 }
             }

@@ -11,10 +11,22 @@ struct FizzTopologyAnchors: PreferenceKey {
     }
 }
 
-/// The two topologies share the same locally detected Mac and anchor at the artwork edges.
+/// Use the same locally detected Mac and anchor at the artwork edges.
 struct FizzMacNode: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var detail: String? = nil
+    var artworkHeight: CGFloat = 104
+    var scanLogo: DiscoveryScanLogo? = nil
+    var scanPulseID: UUID? = nil
+    var isScanning: Bool = false
+    var ingestionAt: ContinuousClock.Instant? = nil
+
     @State private var hardware: MacHardware?
+    @State private var pulseActive = false
+    @State private var ringOne = false
+    @State private var ringTwo = false
+    @State private var completionPulse = false
+    @State private var completionExpanded = false
 
     var body: some View {
         let family = hardware?.family ?? .unknown
@@ -23,30 +35,136 @@ struct FizzMacNode: View {
             GeometryReader { proxy in
                 let sourceSize = artwork?.size ?? CGSize(width: 100, height: 82)
                 let scale = min(proxy.size.width / sourceSize.width, proxy.size.height / sourceSize.height) * (artwork == nil ? 0.76 : 1)
-                Group {
-                    if let artwork {
-                        Image(nsImage: artwork).resizable().interpolation(.high)
-                    } else {
-                        Image(systemName: family.symbol).resizable().scaledToFit().foregroundStyle(FizzTheme.secondaryInk)
+                let renderedSize = CGSize(width: sourceSize.width * scale, height: sourceSize.height * scale)
+
+                ZStack {
+                    if !reduceMotion && (isScanning || pulseActive) {
+                        sonarBackdrop(baseSize: max(renderedSize.width, renderedSize.height))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+
+                    if completionPulse && !reduceMotion {
+                        Capsule()
+                            .strokeBorder(FizzTheme.controlInk.opacity(completionExpanded ? 0 : 0.30), lineWidth: 1)
+                            .frame(width: renderedSize.width, height: renderedSize.height * 0.77)
+                            .scaleEffect(completionExpanded ? 1.48 : 0.92)
+                            .blur(radius: 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+
+                    Group {
+                        if let artwork {
+                            Image(nsImage: artwork).resizable().interpolation(.high)
+                        } else {
+                            FizzIcon(.lg, symbol: family.symbol, ink: FizzTheme.secondaryInk)
+                                .scaleEffect(min(renderedSize.width, renderedSize.height) / FizzIconSize.lg.rawValue)
+                        }
+                    }
+                    .frame(width: renderedSize.width, height: renderedSize.height)
+                    .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.machine: $0] }
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .top) {
+                        if let scanLogo {
+                            mascotDock(scanLogo: scanLogo, family: family, renderedSize: renderedSize)
+                        }
                     }
                 }
-                .frame(width: sourceSize.width * scale, height: sourceSize.height * scale)
-                .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.machine: $0] }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityHidden(true)
             }
-            .frame(height: 104)
+            .frame(height: artworkHeight)
 
-            Text(verbatim: family.title).font(FizzTypography.cardTitle)
+            if scanLogo == nil { Text(verbatim: family.title).font(FizzTypography.cardTitle) }
             if let detail {
                 Text(verbatim: detail).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: scanLogo == nil ? .combine : .contain)
         .task {
             let detected = await MacHardware.current.value
             if !Task.isCancelled { hardware = detected }
+        }
+        .task(id: reduceMotion ? nil : scanPulseID) {
+            guard scanPulseID != nil, !reduceMotion else {
+                pulseActive = false
+                ringOne = false
+                ringTwo = false
+                return
+            }
+            pulseActive = true
+            ringOne = false
+            ringTwo = false
+            withAnimation(.easeOut(duration: 0.92)) { ringOne = true }
+            try? await Task.sleep(for: .milliseconds(170))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.92)) { ringTwo = true }
+            try? await Task.sleep(for: .milliseconds(820))
+            guard !Task.isCancelled else { return }
+            pulseActive = false
+            ringOne = false
+            ringTwo = false
+        }
+        .task(id: reduceMotion ? nil : ingestionAt) {
+            completionPulse = false
+            completionExpanded = false
+            guard let ingestionAt, !reduceMotion else { return }
+            do { try await Task.sleep(until: ingestionAt + FirstRunIngestion.completionPulse, clock: .continuous) }
+            catch { return }
+            guard !Task.isCancelled else { return }
+            completionPulse = true
+            withAnimation(.easeOut(duration: 0.15)) { completionExpanded = true }
+        }
+    }
+
+    @ViewBuilder
+    private func mascotDock(scanLogo: DiscoveryScanLogo, family: MacHardwareFamily, renderedSize: CGSize) -> some View {
+        let size = scanLogo.size
+        let footprint = size * 0.81
+        let desktop = family == .mini || family == .studio
+        ZStack {
+            Ellipse()
+                .fill(FizzTheme.shadowInk.opacity(0.18))
+                .frame(width: size * 0.68, height: size * 0.13)
+                .blur(radius: 4)
+                .position(x: size / 2, y: footprint + 2)
+                .allowsHitTesting(false)
+
+            Ellipse()
+                .fill(FizzTheme.shadowInk.opacity(0.32))
+                .frame(width: size * 0.53, height: size * 0.06)
+                .blur(radius: 1.5)
+                .position(x: size / 2, y: footprint)
+                .allowsHitTesting(false)
+
+            scanLogo
+        }
+        .frame(width: size, height: size)
+        .offset(x: desktop ? renderedSize.width * 0.13 : 0,
+                y: renderedSize.height * (desktop ? 0.21 : 0.03) - footprint)
+    }
+
+    @ViewBuilder
+    private func sonarBackdrop(baseSize: CGFloat) -> some View {
+        ZStack {
+            if isScanning {
+                Circle()
+                    .fill(FizzTheme.controlInk.opacity(0.08))
+                    .frame(width: baseSize * 1.15, height: baseSize * 1.15)
+                    .blur(radius: 18)
+            }
+            if pulseActive {
+                Circle()
+                    .strokeBorder(FizzTheme.controlInk.opacity(ringOne ? 0 : 0.28), lineWidth: 1.25)
+                    .frame(width: baseSize * 0.92, height: baseSize * 0.92)
+                    .scaleEffect(ringOne ? 1.85 : 0.74)
+
+                Circle()
+                    .strokeBorder(FizzTheme.controlInk.opacity(ringTwo ? 0 : 0.20), lineWidth: 1)
+                    .frame(width: baseSize * 0.92, height: baseSize * 0.92)
+                    .scaleEffect(ringTwo ? 1.72 : 0.74)
+            }
         }
     }
 }

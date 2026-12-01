@@ -109,6 +109,47 @@ final class CodexArchiveIndexTests: XCTestCase {
         XCTAssertEqual(scan(), migrated)
     }
 
+    func testWarmArchiveCacheRecoversOnlyVerifiedEquivalentModels() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appendingPathComponent(CodexArchiveIndex.relativeRoot)
+        let project = home.appendingPathComponent("project").path
+        let cache = home.appendingPathComponent("stats.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (id, secondModel) in [("verified", "tokeplus-ds/deepseek/deepseek-v4.1-flash-1017"),
+                                  ("opaque", "auto/deepseek-v4.1-flash")] {
+            try write([
+                meta(id, cwd: project),
+                event(1, "turn_context", ["model": "opencode-go/deepseek-v4.1-flash"]),
+                event(2, "turn_context", ["model": secondModel]),
+                tokens(3, input: 200, output: 20),
+            ], to: folder.appendingPathComponent("rollout-\(id).jsonl"))
+        }
+        func scan() -> [ArchivedCodexStatistics]? {
+            CodexArchiveIndex.build(projectPaths: [project], homeDirectory: home, cacheFile: cache)?[project]
+        }
+        XCTAssertEqual(scan()?.count, 2)
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: cache)) as? [String: [String: Any]])
+        for key in Array(legacy.keys) {
+            var entry = try XCTUnwrap(legacy[key])
+            var stats = try XCTUnwrap(entry["stats"] as? [String: Any])
+            stats.removeValue(forKey: "model")
+            entry["stats"] = stats
+            entry.removeValue(forKey: "checkedModelAliases")
+            legacy[key] = entry
+        }
+        try FileTools.writeJSON(legacy, to: cache)
+
+        let migrated = try XCTUnwrap(scan())
+        let verified = try XCTUnwrap(migrated.first { $0.id == "verified" })
+        XCTAssertEqual(verified.model, "deepseek-v4.1-flash-1017")
+        XCTAssertNotNil(PricingCatalog.estimate(model: verified.model, usage: verified.usage))
+        XCTAssertNil(migrated.first { $0.id == "opaque" }?.model)
+        let cacheBytes = try Data(contentsOf: cache)
+        XCTAssertEqual(scan(), migrated)
+        XCTAssertEqual(try Data(contentsOf: cache), cacheBytes)
+    }
+
     private func meta(_ id: String, cwd: String) -> [String: Any] {
         event(0, "session_meta", ["id": id, "session_id": id, "cwd": cwd])
     }

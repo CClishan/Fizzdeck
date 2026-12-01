@@ -389,8 +389,7 @@ struct GitTabView<Header: View>: View {
                         ForEach(changes) { change in
                             fileRow(change)
                             if change.id != changes.last?.id {
-                                Divider()
-                                    .opacity(0.25)
+                                FizzSectionDivider()
                             }
                         }
                     }
@@ -399,15 +398,11 @@ struct GitTabView<Header: View>: View {
             accessory: {
                 let selection = ProjectInspectorSelection.version(.changes)
                 let open: () -> Void = { inspector = selection }
-                Button(action: open) {
-                    FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary)
-                        .frame(width: 26, height: 24).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).fizzKeyboardAction(action: open).fizzQuietFocus()
-                .accessibilityLabel(FizzL10n.text("查看改动概况", "Inspect change summary"))
-                .accessibilityHint(FizzCopy.openInspectorHint)
-                .help(FizzL10n.text("查看改动概况", "Inspect change summary"))
-                .accessibilityAddTraits(inspector?.isSameSelection(as: selection) == true ? .isSelected : [])
+                FizzIconButton(title: FizzL10n.text("查看改动概况", "Inspect change summary"),
+                               symbol: "chevron.right", height: .compact, action: open)
+                    .fizzKeyboardAction(action: open).fizzQuietFocus()
+                    .accessibilityHint(FizzCopy.openInspectorHint)
+                    .accessibilityAddTraits(inspector?.isSameSelection(as: selection) == true ? .isSelected : [])
             }
         )
     }
@@ -560,8 +555,7 @@ struct GitTabView<Header: View>: View {
                     .accessibilityHint(FizzCopy.openInspectorHint)
 
                     if branch.id != git.branches.prefix(30).last?.id {
-                        Divider()
-                            .opacity(0.25)
+                        FizzSectionDivider()
                     }
                 }
             }
@@ -680,8 +674,7 @@ struct GitTabView<Header: View>: View {
                         }
 
                         if entry.id != entries.last?.id {
-                            Divider()
-                                .opacity(0.25)
+                            FizzSectionDivider()
                         }
                     }
                 }
@@ -727,7 +720,7 @@ struct GitTabView<Header: View>: View {
 
                 if git.remote != nil {
                     Toggle(FizzL10n.text("同时上传到云端", "Also upload this version"), isOn: $saveVersionAlsoPush)
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(FizzCheckboxStyle())
                         .font(FizzTypography.body)
                 }
 

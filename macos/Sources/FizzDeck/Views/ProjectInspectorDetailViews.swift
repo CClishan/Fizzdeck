@@ -1045,13 +1045,32 @@ private struct ProjectDevelopmentInspector: View {
     }
 
     private var launch: DevelopmentLaunch? { actions.developmentLaunches[project.path] }
+    private var startup: DevelopmentStartup? { actions.developmentStartups[project.path] }
+    private var starting: Bool { actions.busy[project.path] == .launching }
 
     private var busy: Bool {
         actions.isBusy(project.path)
     }
 
     private var refreshKey: String {
-        "\(project.path)|\(project.port.rawValue)|\(running)|\(busy)"
+        "\(project.path)|\(project.port.rawValue)|\(running)|\(busy)|\(startup?.startedAt.timeIntervalSince1970 ?? 0)"
+    }
+
+    private var status: (title: String, phase: ProjectRunFeedback.Phase) {
+        if running { return (FizzL10n.text("服务已就绪", "Service ready"), .succeeded) }
+        if starting {
+            return (startup?.duration == nil && startup?.followsFailure == true
+                ? FizzL10n.text("正在重新启动", "Restarting service") : FizzL10n.text("正在启动", "Starting service"), .running)
+        }
+        if actions.portConflict(for: project.path) != nil {
+            return (FizzL10n.text("端口不可用", "Port unavailable"), .failed)
+        }
+        if actions.devFailures[project.path] != nil {
+            return (FizzL10n.text("服务未能运行", "Service failed"), .failed)
+        }
+        if launch != nil { return (FizzL10n.text("端口尚未核对", "Port not verified"), .waiting) }
+        if startup != nil { return (FizzL10n.text("已停止", "Stopped"), .stopped) }
+        return (FizzL10n.text("尚未启动", "Not started yet"), .idle)
     }
 
     var body: some View {
@@ -1062,11 +1081,10 @@ private struct ProjectDevelopmentInspector: View {
             ) {
                 if let run = project.run {
                     VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                        ServiceStatusLine(
-                            title: "dev",
-                            running: running,
-                            busy: busy
-                        )
+                        let state = status
+                        ProjectRunFeedback(title: state.title, phase: state.phase,
+                                           startedAt: startup?.duration == nil ? startup?.startedAt : nil,
+                                           duration: startup?.duration, followsFailure: startup?.followsFailure == true)
                         ProjectInspectorFactRow(
                             label: FizzL10n.text("命令", "Command"),
                             value: launch?.command ?? run.command,
@@ -1155,11 +1173,14 @@ private struct ProjectDevelopmentInspector: View {
         }
         .task(id: refreshKey) {
             let path = actions.logPath(for: project)
-            let value = await Task.detached(priority: .utility) {
-                LogTailReader.read(path: path)
-            }.value
-            guard !Task.isCancelled else { return }
-            logText = value
+            let shouldFollow = starting
+            repeat {
+                let value = await Task.detached(priority: .utility) { LogTailReader.read(path: path) }.value
+                guard !Task.isCancelled else { return }
+                logText = value
+                guard shouldFollow else { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            } while !Task.isCancelled
         }
     }
 
@@ -1201,106 +1222,6 @@ private struct ProjectScriptsInspector: View {
     }
 }
 
-private struct ProjectTestInspector: View {
-    @Environment(RepositoryStore.self) private var store
-    @Environment(ProjectActions.self) private var actions
-    let project: RepoProject
-
-    private var run: TestRunState? {
-        actions.testRun(for: project.path)
-    }
-
-    private var running: Bool {
-        run?.status == .running
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-            ProjectInspectorCard(
-                title: FizzL10n.text("测试", "Tests"),
-                symbol: "checkmark.seal"
-            ) {
-                if let test = project.test {
-                    VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                        ServiceStatusLine(
-                            title: test.label,
-                            running: running,
-                            busy: false,
-                            detail: run.map(testStatusText)
-                        )
-                        ProjectInspectorFactRow(
-                            label: FizzL10n.text("命令", "Command"),
-                            value: test.command,
-                            mono: true
-                        )
-                        if let run, let duration = run.duration {
-                            ProjectInspectorFactRow(
-                                label: FizzL10n.text("耗时", "Duration"),
-                                value: String(format: "%.1fs", duration),
-                                mono: true
-                            )
-                        }
-                    }
-                } else {
-                    Text(FizzL10n.text("没有识别到测试命令", "No test command found"))
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            ProjectInspectorCard(
-                title: FizzL10n.text("操作", "Actions"),
-                symbol: "cursorarrow.click.2"
-            ) {
-                HStack(spacing: FizzSpacing.row) {
-                    FizzActionButton(
-                        title: running ? FizzL10n.text("停止", "Stop") : FizzL10n.text("运行测试", "Run tests"),
-                        symbol: running ? "stop.fill" : "play.fill",
-                        prominence: running ? .secondary : .primary
-                    ) {
-                        if running {
-                            actions.stopTests(project)
-                        } else {
-                            actions.runTests(project, store: store)
-                        }
-                    }
-                    .disabled(project.test == nil)
-
-                    FizzActionButton(
-                        title: FizzL10n.text("完整日志", "Full log"),
-                        symbol: "terminal",
-                        height: .compact
-                    ) {
-                        actions.openLog(for: project, test: true)
-                    }
-                }
-            }
-
-            ProjectInspectorCard(
-                title: FizzL10n.text("输出", "Output"),
-                symbol: "terminal"
-            ) {
-                ProjectInspectorCodeSurface(
-                    text: run.map { LogTailReader.tail($0.output) } ?? "",
-                    emptyText: FizzL10n.text("尚未运行", "Not run yet"),
-                    height: 250
-                )
-            }
-        }
-    }
-
-    private func testStatusText(_ run: TestRunState) -> String {
-        switch run.status {
-        case .running:
-            FizzL10n.text("运行中", "Running")
-        case .passed:
-            FizzL10n.text("通过", "Passed")
-        case .failed:
-            FizzL10n.text("失败", "Failed")
-        }
-    }
-}
-
 private struct ProjectScriptInspector: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(ProjectActions.self) private var actions
@@ -1322,12 +1243,9 @@ private struct ProjectScriptInspector: View {
                 symbol: "terminal"
             ) {
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                    ServiceStatusLine(
-                        title: script.name,
-                        running: running,
-                        busy: false,
-                        detail: run.map(scriptStatusText)
-                    )
+                    ProjectRunFeedback(title: run.map(scriptStatusText) ?? FizzL10n.text("尚未运行", "Not run yet"),
+                                       phase: run.map { .init($0.status) } ?? .idle, startedAt: run?.startedAt,
+                                       duration: run?.duration, followsFailure: run?.followsFailure == true)
                     ProjectInspectorFactRow(
                         label: FizzL10n.text("来源", "Source"),
                         value: script.source.label,
@@ -1347,8 +1265,9 @@ private struct ProjectScriptInspector: View {
             ) {
                 HStack(spacing: FizzSpacing.row) {
                     FizzActionButton(
-                        title: running ? FizzL10n.text("停止", "Stop") : FizzL10n.text("运行", "Run"),
-                        symbol: running ? "stop.fill" : "play.fill",
+                        title: running ? FizzL10n.text("停止", "Stop") : run == nil ? FizzL10n.text("运行", "Run") : FizzL10n.text("重跑", "Rerun"),
+                        symbol: running ? "stop.fill" : run == nil ? "play.fill" : "arrow.clockwise",
+                        height: .compact,
                         prominence: running ? .secondary : .primary
                     ) {
                         if running {
@@ -1374,7 +1293,7 @@ private struct ProjectScriptInspector: View {
             ) {
                 ProjectInspectorCodeSurface(
                     text: run.map { LogTailReader.tail($0.output) } ?? "",
-                    emptyText: FizzL10n.text("尚未运行", "Not run yet"),
+                    emptyText: running ? FizzL10n.text("等待输出…", "Waiting for output…") : FizzL10n.text("暂无输出", "No output"),
                     height: 250
                 )
             }
@@ -1384,44 +1303,13 @@ private struct ProjectScriptInspector: View {
     private func scriptStatusText(_ run: ScriptRunState) -> String {
         switch run.status {
         case .running:
-            FizzL10n.text("运行中", "Running")
+            run.followsFailure ? FizzL10n.text("正在重跑", "Rerunning") : FizzL10n.text("正在运行", "Running")
         case .succeeded:
             FizzL10n.text("完成", "Finished")
         case .failed:
             FizzL10n.text("失败", "Failed")
         case .stopped:
             FizzL10n.text("已停止", "Stopped")
-        }
-    }
-}
-
-private struct ServiceStatusLine: View {
-    let title: String
-    let running: Bool
-    let busy: Bool
-    var detail: String?
-
-    var body: some View {
-        HStack(spacing: 7) {
-            if busy {
-                ProgressView()
-                    .controlSize(.mini)
-            } else if running {
-                RunningPulseDot()
-            } else {
-                Circle()
-                    .fill(Color.secondary.opacity(0.45))
-                    .frame(width: 7, height: 7)
-            }
-
-            Text(title)
-                .font(FizzTypography.sectionTitle)
-            Spacer(minLength: 8)
-            if let detail {
-                Text(detail)
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 }

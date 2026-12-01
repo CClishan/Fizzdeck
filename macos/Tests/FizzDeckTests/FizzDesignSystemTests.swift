@@ -1,3 +1,4 @@
+import AppKit
 import CoreText
 import SwiftUI
 import XCTest
@@ -84,6 +85,45 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         XCTAssertEqual(FizzControlHeight.allCases.map(\.rawValue), [28, 24])
     }
 
+    @MainActor func testNativeGlassMenusMatchActionButtonSizes() {
+        func size(_ content: some View) -> CGSize {
+            NSHostingView(rootView: content.fizzInterfaceStyle().fixedSize()).fittingSize
+        }
+
+        for height in FizzControlHeight.allCases {
+            let button = FizzActionButton(title: "添加文档…", symbol: "plus", height: height) {}
+            let primary = FizzActionButton(title: "继续", height: height, prominence: .primary) {}
+            let textMenu = FizzTextMenu(title: "复制连接配置", height: height) { Button("Codex") {} }
+            let iconMenu = FizzMenuButton(title: "更多操作", height: height) { Button("Codex") {} }
+            XCTAssertEqual(size(button).height, height.rawValue)
+            XCTAssertEqual(size(primary).height, height.rawValue)
+            XCTAssertEqual(size(textMenu).height, size(button).height)
+            XCTAssertEqual(size(iconMenu), CGSize(width: height.rawValue, height: height.rawValue))
+        }
+
+        let picker = FizzMenuPicker(title: "语言", value: "简体中文", selection: .constant("zh")) {
+            Text("简体中文").tag("zh")
+        }
+        XCTAssertEqual(size(picker).height, FizzControlHeight.compact.rawValue)
+    }
+
+    @MainActor func testNativeMenuTriggersHaveVisibleRetinaInkInBothAppearances() throws {
+        for symbol in ["folder", "ellipsis", "line.3.horizontal.decrease"] {
+            func ink(_ scheme: ColorScheme) throws -> Double {
+                let image = try XCTUnwrap(FizzIconAsset.menuImage(for: symbol, size: .sm, colorScheme: scheme))
+                XCTAssertEqual(image.size, CGSize(width: 12, height: 12))
+                let bitmap = try XCTUnwrap(image.representations.first as? NSBitmapImageRep)
+                XCTAssertEqual(bitmap.pixelsWide, 24)
+                let dense = (0..<bitmap.pixelsHigh).flatMap { y in (0..<bitmap.pixelsWide).compactMap { x in
+                    bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+                }}.filter { $0.alphaComponent > 0.75 }
+                return Double(try XCTUnwrap(dense.first).brightnessComponent)
+            }
+            XCTAssertLessThan(try ink(.light), 0.3)
+            XCTAssertGreaterThan(try ink(.dark), 0.8)
+        }
+    }
+
     func testProjectAccentIsStableAndReadableInBothAppearances() {
         let colors = (0..<6).map { ProjectAccentColor.color(for: "/projects/fizz-\($0)") }
         XCTAssertEqual(ProjectAccentColor.color(for: "/projects/FizzDeck"), colors[4])
@@ -126,8 +166,13 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         try assertNoSourceModifiers(#"\.\s*bordered(?:Prominent)?\b"#)
     }
 
-    func testViewsDoNotUseBorderlessMenuStyle() throws {
-        try assertNoSourceModifiers(#"\.\s*menuStyle\s*\(\s*\.\s*borderlessButton\s*\)"#)
+    func testCheckboxesAvoidSystemAccentStyles() throws {
+        try assertNoSourceModifiers(#"\.toggleStyle\s*\(\s*\.checkbox\s*\)"#)
+    }
+
+    func testOnlySharedGlassMenusUseBorderlessMenuStyle() throws {
+        let borderless = #"\.\s*menuStyle\s*\(\s*\.\s*borderlessButton\s*\)"#
+        try assertNoSourceModifiers(borderless, allowingIn: ["Views/Components.swift": borderless])
     }
 
     func testMiniControlSizeIsOnlyAppliedDirectlyToProgressView() throws {
@@ -172,7 +217,11 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             XCTAssertEqual(stroke.linearRed, scheme == .dark ? 1 : 0, accuracy: 0.0001)
             let divider = FizzTheme.hairline.resolve(in: environment)
             XCTAssertLessThan(divider.opacity, stroke.opacity)
-            let button = luminance(FizzTheme.primaryButtonTint.resolve(in: environment))
+            let buttonColor = FizzTheme.primaryButtonTint.resolve(in: environment)
+            XCTAssertEqual(buttonColor, FizzTheme.controlInk.resolve(in: environment))
+            let channels = [buttonColor.linearRed, buttonColor.linearGreen, buttonColor.linearBlue]
+            XCTAssertLessThan((channels.max() ?? 0) - (channels.min() ?? 0), 0.03)
+            let button = luminance(buttonColor)
             let label = luminance(FizzTheme.primaryButtonInk.resolve(in: environment))
             XCTAssertGreaterThanOrEqual((max(label, button) + 0.05) / (min(label, button) + 0.05), 4.5)
             for surface in surfaces + [luminance(FizzTheme.recessedFill.resolve(in: environment))] {
@@ -216,11 +265,12 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Support/TagColor+UI.swift": #"\bcase\s+\.(?:red|green|blue)\s*:"#,
         ])
         let rawColor = #"(?i)\b0x[0-9a-f]{6,8}\b|#colorLiteral\b|\b(?:Color|NSColor)\s*\(\s*(?:(?:\.\w+\s*,\s*)?(?:red|srgbRed|deviceRed|calibratedRed|displayP3Red|hue|hex|white)\s*:|\")"#
-        let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk"
+        let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|folderGlass"
         let projects = "mauve|slate|sage|olive|ochre|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #")\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
+        let material = #"\b(?:mascot(?:Shell(?:Light)?|Screen|Ink|Rim|Antenna|Glow(?:Ready|Scan|Joy|Attention))\s*=\s*fizzHexColor|folderSpine\s*=\s*Color\(nsColor:\s*fizzHexColor)\(0x[\dA-F]{6}\)"#
         let converter = #"\bNSColor\(\s*srgbRed:\s*CGFloat\(\(hex >> 16\)"#
-        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, converter].joined(separator: "|")])
+        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, material, converter].joined(separator: "|")])
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
     }
 

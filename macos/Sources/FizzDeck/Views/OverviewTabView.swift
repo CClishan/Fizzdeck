@@ -429,13 +429,8 @@ struct OverviewTabView: View {
                 .font(FizzTypography.micro)
                 .foregroundStyle(.tertiary)
 
-            Button {
-                saveNote()
-            } label: {
-                Label(FizzL10n.text("保存", "Save"), fizzSymbol: "checkmark")
-            }
-            .buttonStyle(.glass)
-            .controlSize(.small)
+            FizzActionButton(title: FizzL10n.text("保存", "Save"), symbol: "checkmark", height: .compact,
+                             prominence: .primary, action: saveNote)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -628,16 +623,9 @@ private struct ArtworkThumbnail: View {
             .accessibilityLabel(path == nil ? FizzL10n.text("上传项目截图", "Upload project screenshot") : FizzL10n.text("打开项目封面图", "Open project cover image"))
 
             if path != nil && hovering {
-                Button {
-                    onPickImage()
-                } label: {
-                    Label(FizzL10n.text("替换", "Replace"), fizzSymbol: "photo.badge.plus")
-                        .font(FizzTypography.micro(.semibold))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .padding(6)
-                .help(FizzL10n.text("替换项目截图", "Replace project screenshot"))
+                FizzActionButton(title: FizzL10n.text("替换", "Replace"), symbol: "photo.badge.plus", height: .compact, action: onPickImage)
+                    .padding(6)
+                    .help(FizzL10n.text("替换项目截图", "Replace project screenshot"))
             }
         }
         .onHover { hovering = $0 }

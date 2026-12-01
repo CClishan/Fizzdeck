@@ -56,6 +56,9 @@ struct TrialRun: Identifiable, Equatable {
     let id = UUID()
     let choice: TrialCommand
     let logURL: URL
+    let startedAt = Date()
+    var duration: TimeInterval?
+    var followsFailure = false
     var status: ScriptRunStatus = .running
     var stopRequested = false
     var exitCode: Int32?
@@ -86,7 +89,8 @@ final class ProjectTrialService {
         guard store.projects.contains(where: { $0.path == path }), runs[path]?.status != .running else { return }
         let key = SHA256.hash(data: Data(path.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
         let url = logs.appendingPathComponent("trial-\(key).log")
-        var run = TrialRun(choice: choice, logURL: url)
+        let previous = runs[path]
+        var run = TrialRun(choice: choice, logURL: url, followsFailure: previous?.choice == choice && previous?.status == .failed)
         do {
             try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
             try Data("$ \(choice.command)\n".utf8).write(to: url, options: .atomic)
@@ -112,6 +116,7 @@ final class ProjectTrialService {
                     guard let self, self.children[path] === finished, var state = self.runs[path] else { return }
                     state.exitCode = finished.terminationStatus
                     state.status = state.stopRequested ? .stopped : (finished.terminationStatus == 0 ? .succeeded : .failed)
+                    state.duration = Date().timeIntervalSince(state.startedAt)
                     self.runs[path] = state
                     self.children[path] = nil
                 }
@@ -121,6 +126,7 @@ final class ProjectTrialService {
         } catch {
             run.status = .failed
             run.error = error.localizedDescription
+            run.duration = Date().timeIntervalSince(run.startedAt)
         }
         runs[path] = run
     }

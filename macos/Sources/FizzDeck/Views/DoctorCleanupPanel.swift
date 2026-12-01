@@ -17,7 +17,7 @@ struct DoctorCleanupPanel: View {
                 }, onSelect: { onSelect($0.id) })
                 VStack(spacing: 0) {
                     ForEach(groups) { group in
-                        if group.id != groups.first?.id { Divider().opacity(0.3) }
+                        if group.id != groups.first?.id { FizzSectionDivider() }
                         DoctorOverviewRow(title: group.id.title, symbol: group.id.symbol, value: Format.bytes(group.bytes),
                                           detail: FizzL10n.text("\(group.projects.count) 个项目", SessionSummaryText.englishCount(group.projects.count, "project")),
                                           tint: group.id.tint, selected: selected == group.id) { onSelect(group.id) }
@@ -83,7 +83,7 @@ struct DoctorCleanupDetails: View {
             }
             .help(entry.project.path)
             ForEach(entry.items) { item in
-                Divider().opacity(0.35)
+                FizzSectionDivider()
                 HStack(spacing: 6) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: item.label).font(FizzTypography.monoSmall(.medium)).lineLimit(1)

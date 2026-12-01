@@ -290,7 +290,7 @@ struct WeeklyRecapShareSheet: View {
                 .padding(.horizontal, FizzSpacing.page)
                 .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
+            FizzSectionDivider()
 
             VStack(spacing: FizzSpacing.grid) {
                 HStack(spacing: FizzSpacing.grid) {
@@ -334,7 +334,7 @@ struct WeeklyRecapShareSheet: View {
             .padding(.horizontal, FizzSpacing.page)
             .padding(.vertical, FizzSpacing.grid)
 
-            Divider()
+            FizzSectionDivider()
 
             FizzSheetFooter {
                 FizzActionButton(title: FizzL10n.text("复制 PNG", "Copy PNG"), symbol: "doc.on.clipboard", height: .standard, prominence: .primary) {
@@ -358,10 +358,9 @@ struct WeeklyRecapShareSheet: View {
                 .onTapGesture { isOn.wrappedValue.toggle() }
                 .accessibilityHidden(true)
             Toggle(title, isOn: isOn)
-                .toggleStyle(.switch)
+                .fizzSwitchStyle()
                 .labelsHidden()
                 .controlSize(.small)
-                .tint(.secondary)
                 .accessibilityLabel(Text(verbatim: title))
                 .help(help)
                 .fizzKeyboardAction { isOn.wrappedValue.toggle() }

@@ -45,19 +45,19 @@ struct AddProjectsSheet: View {
                         .padding(.horizontal, FizzSpacing.page)
                         .padding(.vertical, FizzSpacing.panel)
 
-                    Divider()
+                    FizzSectionDivider()
 
                     HStack(spacing: 0) {
                         folderPane
                             .frame(width: 302)
 
-                        Divider()
+                        FizzSectionDivider(axis: .vertical)
 
                         scanPane
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
 
-                    Divider()
+                    FizzSectionDivider()
 
                     footer
                         .padding(.horizontal, FizzSpacing.page)
@@ -129,7 +129,7 @@ struct AddProjectsSheet: View {
             }
             .scrollIndicators(.hidden)
 
-            Divider()
+            FizzSectionDivider()
 
             HStack(spacing: FizzSpacing.row) {
                 Text(FizzL10n.text("文件夹层级", "Scan depth"))
@@ -210,7 +210,7 @@ struct AddProjectsSheet: View {
         if let folder {
             VStack(spacing: 0) {
                 scanHeader(folder)
-                Divider()
+                FizzSectionDivider()
                 scanContent
             }
         } else {
@@ -276,7 +276,7 @@ struct AddProjectsSheet: View {
                 LazyVStack(spacing: 0) {
                     ForEach(candidates) { candidate in
                         candidateRow(candidate)
-                        Divider()
+                        FizzSectionDivider()
                             .padding(.leading, 52)
                     }
                 }
@@ -335,7 +335,7 @@ struct AddProjectsSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 Toggle(FizzL10n.text("选择 \(candidate.name)", "Select \(candidate.name)"), isOn: selectionBinding(candidate.path))
-                    .toggleStyle(.checkbox)
+                    .toggleStyle(FizzCheckboxStyle())
                     .labelsHidden()
                     .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
             }

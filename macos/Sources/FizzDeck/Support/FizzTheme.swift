@@ -145,7 +145,7 @@ enum FizzControlHeight: CGFloat, CaseIterable {
 enum FizzTheme {
     static let hairlineWidth: CGFloat = 0.5
     static let accent = ProjectAccentColor.mauve
-    static let primaryButtonTint = ProjectAccentColor.slate
+    static let primaryButtonTint = controlInk
     static let primaryButtonInk = fizzAdaptiveColor(light: .white, dark: .black)
     static let slateInk = secondaryInk
     static let blueInk = paletteInk(ProjectAccentColor.slate)
@@ -160,7 +160,7 @@ enum FizzTheme {
     static let cardFill = fizzAdaptiveColor(light: 0xFDFEFF, dark: 0x29292A)
     static let recessedFill = fizzAdaptiveColor(light: 0xF3F5F8, dark: 0x232324)
     static let elevatedFill = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x333334)
-    static let controlInk = fizzAdaptiveColor(light: 0x262C35, dark: 0xE5E9EF)
+    static let controlInk = fizzAdaptiveColor(light: 0x28282A, dark: 0xEBEBED)
     static let secondaryInk = fizzAdaptiveColor(light: 0x535D6C, dark: 0xB9C1CE)
     static let tertiaryInk = fizzAdaptiveColor(light: 0x616C7B, dark: 0x9BA5B4)
     static let hairline = fizzAdaptiveColor(
@@ -170,12 +170,41 @@ enum FizzTheme {
         light: NSColor.black.withAlphaComponent(0.085), dark: NSColor.white.withAlphaComponent(0.11)
     )
     static let focusStroke = controlInk.opacity(0.46)
+    static let paperWhite = Color.white
+    static let shadowInk = Color.black
+    static let folderSpine = Color(nsColor: fizzHexColor(0x333335))
+    static let folderGlass = fizzAdaptiveColor(light: 0xF4F4F3, dark: 0x373739)
+
+    // The mascot is a lit object with an anodized matte shell per appearance.
+    static let mascotShell = fizzHexColor(0x555B63)
+    static let mascotShellLight = fizzHexColor(0xC23D45)
+    static let mascotScreen = fizzHexColor(0x10141B)
+    static let mascotInk = fizzHexColor(0xFFF3E5)
+    static let mascotRim = fizzHexColor(0xECF3FF)
+    static let mascotAntenna = fizzHexColor(0xC8444C)
+    static let mascotGlowReady = fizzHexColor(0x867CC0)
+    static let mascotGlowScan = fizzHexColor(0x51BECE)
+    static let mascotGlowJoy = fizzHexColor(0x60C9A6)
+    static let mascotGlowAttention = fizzHexColor(0xD29564)
     static let selectedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.10)
     )
     static let mutedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.055)
     )
+
+    static func mascotShell(for colorScheme: ColorScheme) -> NSColor {
+        colorScheme == .dark ? mascotShell : mascotShellLight
+    }
+
+    static func mascotGlow(for expression: DiscoveryMascotExpression) -> NSColor {
+        switch expression {
+        case .ready: mascotGlowReady
+        case .scanStart, .looking: mascotGlowScan
+        case .found, .ingesting, .delighted: mascotGlowJoy
+        case .empty, .needsAttention: mascotGlowAttention
+        }
+    }
 
     // Small text uses the same swatch with more contrast against the current surface.
     private static func paletteInk(_ color: Color) -> Color {
@@ -256,6 +285,11 @@ enum FizzAsset {
         colorScheme == .dark ? "FizzDeck_logo_dark" : "FizzDeck_logo_light"
     }
 
+    static func discoveryMascotURL() -> URL? {
+        let bundle = usesAppBundle ? Bundle.main : Bundle.module
+        return bundle.url(forResource: "DiscoveryScanLogo", withExtension: "usdz")
+    }
+
     private static func loadLogo(for scheme: ColorScheme) -> NSImage? {
         let bundle = usesAppBundle ? Bundle.main : Bundle.module
         return bundle.url(forResource: logoResourceName(for: scheme), withExtension: "svg")
@@ -306,6 +340,7 @@ extension View {
     func fizzInterfaceStyle() -> some View {
         font(FizzTypography.body)
             .foregroundStyle(FizzTheme.controlInk, FizzTheme.secondaryInk, FizzTheme.tertiaryInk)
+            .tint(FizzTheme.controlInk)
     }
 
     func fizzHeroFigure() -> some View {

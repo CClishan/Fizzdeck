@@ -18,7 +18,7 @@ struct AgentAccessPanel: View {
                         get: { sharing.sharedRoot(for: project) != nil },
                         set: { enabled in perform { try sharing.set(enabled, project: project, store: store) } }
                     ))
-                    .toggleStyle(.switch)
+                    .fizzSwitchStyle()
                     .font(FizzTypography.body)
                     caption("已连接的 Agent 可列出此项目，读取脱敏的会话摘要和项目状态。",
                             "Connected agents can list this project and read redacted session summaries and project status.")
@@ -29,7 +29,7 @@ struct AgentAccessPanel: View {
                             get: { sharing.grant(for: project)?.transcriptScope != nil },
                             set: { enabled in perform { try sharing.setTranscripts(enabled, project: project, store: store) } }
                         ))
-                        .toggleStyle(.switch)
+                        .fizzSwitchStyle()
                         .font(FizzTypography.body)
                         caption("共享 Codex 和 Claude Code 的用户与助手消息。原文可能含私人内容。",
                                 "Shares user and assistant messages from Codex and Claude Code. They may contain private information.")
@@ -46,10 +46,9 @@ struct AgentAccessPanel: View {
                         HStack {
                             Text(memory.path).font(FizzTypography.caption).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Button(FizzL10n.text("移除", "Remove")) {
+                            FizzActionButton(title: FizzL10n.text("移除", "Remove"), height: .compact) {
                                 perform { try sharing.removeMemory(memory.id, project: project) }
                             }
-                            .controlSize(.small)
                             .accessibilityLabel(FizzL10n.text("移除 \(memory.path)", "Remove \(memory.path)"))
                         }
                     }
@@ -58,7 +57,7 @@ struct AgentAccessPanel: View {
         } accessory: {
             if let root, let helper = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("fizzdeck-mcp").path,
                FileManager.default.isExecutableFile(atPath: helper) {
-                Menu(FizzL10n.text("复制连接配置", "Copy connection setup")) {
+                FizzTextMenu(title: FizzL10n.text("复制连接配置", "Copy connection setup"), height: .compact) {
                     Button(FizzL10n.text("Codex 命令", "Codex command")) {
                         let quoted = "'" + helper.replacingOccurrences(of: "'", with: "'\\''") + "'"
                         SystemActions.copy("codex mcp add fizzdeck -- \(quoted)", feedback: nil)
@@ -71,7 +70,6 @@ struct AgentAccessPanel: View {
                     }
                     Button(FizzL10n.text("项目根路径", "Project root path")) { SystemActions.copy(root, feedback: nil) }
                 }
-                .controlSize(.small)
             }
         }
     }

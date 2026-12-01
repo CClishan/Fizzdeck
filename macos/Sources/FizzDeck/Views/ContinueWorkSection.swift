@@ -3,6 +3,7 @@ import SwiftUI
 struct ContinueWorkSection: View {
     @Environment(RepositoryStore.self) private var store
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
+    let minimumCardHeight: CGFloat
     let onProjectHover: (String, Bool) -> Void
 
     var body: some View {
@@ -22,7 +23,7 @@ struct ContinueWorkSection: View {
     }
 
     private func projectCard(_ project: RepoProject, item: ContinueWorkItem? = nil) -> some View {
-        ContinueWorkCard(project: project, item: item) {
+        ContinueWorkCard(project: project, item: item, minimumHeight: minimumCardHeight) {
             store.openProject(project, tab: .progress, sessionID: item?.session.id)
         }
         .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.project(project.path): $0] }
@@ -34,6 +35,7 @@ struct ContinueWorkSection: View {
 private struct ContinueWorkCard: View {
     let project: RepoProject
     let item: ContinueWorkItem?
+    let minimumHeight: CGFloat
     let onOpen: () -> Void
 
     @State private var showsActions = false
@@ -50,7 +52,7 @@ private struct ContinueWorkCard: View {
                 .padding(.leading, FizzSpacing.card)
                 .padding(.trailing, FizzSpacing.card + FizzSpacing.row + FizzControlHeight.compact.rawValue)
                 .padding(.vertical, FizzSpacing.row)
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: FizzRadius.card))
             }
             .buttonStyle(.plain)

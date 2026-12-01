@@ -5,6 +5,50 @@ enum FizzButtonProminence {
     case secondary
 }
 
+struct FizzCheckboxStyle: ToggleStyle {
+    @Environment(\.labelsVisibility) private var labelsVisibility
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    var showsFocusRing = true
+    var leadingInset: CGFloat = 0
+
+    func makeBody(configuration: Configuration) -> some View {
+        let flip = { configuration.isOn.toggle() }
+        let box = RoundedRectangle(cornerRadius: FizzRadius.micro)
+        return Button(action: flip) {
+            HStack(spacing: 8) {
+                box.fill(configuration.isOn
+                    ? FizzTheme.controlInk.mix(with: FizzTheme.paperWhite, by: hovered ? 0.10 : 0, in: .perceptual)
+                    : (hovered ? FizzTheme.selectedFill : .clear))
+                    .overlay {
+                        if configuration.isOn {
+                            FizzIcon(.xs, symbol: "checkmark-stroke", ink: FizzTheme.primaryButtonInk)
+                        } else {
+                            box.strokeBorder(hovered ? FizzTheme.secondaryInk : FizzTheme.focusStroke, lineWidth: 1)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                    .frame(minHeight: 20)
+                    .opacity(isEnabled ? 1 : 0.46)
+
+                if labelsVisibility != .hidden { configuration.label }
+            }
+            .padding(.leading, leadingInset)
+            .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control))
+        }
+        .buttonStyle(.plain)
+        .fizzKeyboardAction(action: flip)
+        .fizzQuietFocus(showsFocusRing)
+        .onHover { hovered = $0 && isEnabled }
+        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovered)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .toggleStyle(.switch)
+        }
+    }
+}
+
 struct FizzActionButton: View {
     let title: String
     var symbol: String? = nil
@@ -13,6 +57,8 @@ struct FizzActionButton: View {
     var role: ButtonRole? = nil
     var keyboardNavigation = false
     let action: () -> Void
+
+    private var isProminent: Bool { prominence == .primary && role != .destructive }
 
     var body: some View {
         Button(role: role, action: action) {
@@ -25,14 +71,17 @@ struct FizzActionButton: View {
                     .font(FizzTypography.body(.medium))
                     .lineLimit(1)
             }
-            .frame(height: height.glassLabelHeight)
-            .modifier(FizzGlassLabelInk(prominent: prominence == .primary && role != .destructive))
+            .padding(.horizontal, 10)
+            .frame(height: height.rawValue)
+            .contentShape(Capsule())
+            .modifier(FizzGlassLabelInk(prominent: isProminent))
         }
         .buttonBorderShape(.capsule)
-        .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
+        .modifier(FizzGlassButtonAppearance(prominent: isProminent, shape: Capsule()))
         .controlSize(height.glassControlSize)
         .frame(height: height.rawValue)
         .fizzKeyboardAction(keyboardNavigation, action: action)
+        .fizzQuietFocus(radius: height.rawValue / 2)
     }
 }
 
@@ -44,22 +93,28 @@ struct FizzIconButton: View {
     var role: ButtonRole? = nil
     let action: () -> Void
 
+    private var isProminent: Bool { prominence == .primary && role != .destructive }
+
     var body: some View {
+        let side = height.rawValue
         Button(role: role, action: action) {
             FizzIcon(height == .standard ? .md : .sm, symbol: symbol)
-                .frame(width: height.glassLabelHeight, height: height.glassLabelHeight)
-                .modifier(FizzGlassLabelInk(prominent: prominence == .primary && role != .destructive))
+                .frame(width: side, height: side)
+                .contentShape(Circle())
+                .modifier(FizzGlassLabelInk(prominent: isProminent))
         }
         .buttonBorderShape(.circle)
-        .modifier(FizzGlassButtonAppearance(prominence: prominence, role: role))
+        .modifier(FizzGlassButtonAppearance(prominent: isProminent, shape: Circle()))
         .controlSize(height.glassControlSize)
         .frame(width: height.rawValue, height: height.rawValue)
+        .fizzQuietFocus(radius: height.rawValue / 2)
         .accessibilityLabel(title)
         .help(title)
     }
 }
 
 struct FizzMenuButton<Items: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     var symbol = "ellipsis"
     var height: FizzControlHeight = .compact
@@ -72,18 +127,35 @@ struct FizzMenuButton<Items: View>: View {
             Label {
                 Text(title)
             } icon: {
-                FizzIcon(height == .standard ? .md : .sm, symbol: symbol)
+                FizzIcon.menuImage(symbol, size: height == .standard ? .md : .sm, colorScheme: colorScheme)
             }
             .labelStyle(.iconOnly)
             .frame(width: height.rawValue, height: height.rawValue)
             .contentShape(Circle())
         }
-        .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: Circle())
+        .fizzGlassMenu(height: height, width: height.rawValue, in: Circle())
         .accessibilityLabel(title)
         .help(title)
+    }
+}
+
+struct FizzTextMenu<Items: View>: View {
+    let title: String
+    var height: FizzControlHeight = .standard
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu {
+            items
+        } label: {
+            Text(title)
+                .font(FizzTypography.body(.medium))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .menuIndicator(.visible)
+        .fizzGlassMenu(height: height, in: Capsule())
     }
 }
 
@@ -94,62 +166,119 @@ struct FizzMenuPicker<Selection: Hashable, Options: View>: View {
     @ViewBuilder let options: Options
 
     var body: some View {
-        Menu {
+        FizzTextMenu(title: value, height: .compact) {
             Picker(title, selection: $selection) { options }
                 .pickerStyle(.inline)
                 .labelsHidden()
-        } label: {
-            Text(value)
-                .font(FizzTypography.caption(.medium))
-                .lineLimit(1)
-                .truncationMode(.middle)
         }
-        .menuStyle(.button)
-        .buttonStyle(.glass)
-        .controlSize(.small)
-        // The native menu bezel reads the tertiary foreground style.
-        .foregroundStyle(FizzTheme.controlInk, FizzTheme.slateInk, FizzTheme.selectedFill)
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .help(value)
     }
 }
 
-private extension FizzControlHeight {
-    var glassControlSize: ControlSize { self == .standard ? .regular : .small }
-
-    // The native glass style adds 8pt or 6pt of vertical padding to the label.
-    var glassLabelHeight: CGFloat { rawValue - (self == .standard ? 8 : 6) }
+private extension View {
+    func fizzGlassMenu(height: FizzControlHeight, width: CGFloat? = nil, in shape: some InsettableShape) -> some View {
+        self
+            .menuStyle(.borderlessButton)
+            .buttonStyle(.plain)
+            .controlSize(height.glassControlSize)
+            .foregroundStyle(FizzTheme.controlInk)
+            .padding(.horizontal, width == nil ? 9 : 0)
+            .frame(width: width, height: height.rawValue)
+            .contentShape(shape)
+            .fizzQuietFocus(radius: height.rawValue / 2)
+            // Menu ignores the glass button style and still draws its own gray bezel.
+            .modifier(FizzQuietGlass(shape: shape))
+    }
 }
 
-private struct FizzGlassButtonAppearance: ViewModifier {
-    let prominence: FizzButtonProminence
-    let role: ButtonRole?
+private extension FizzControlHeight {
+    var glassControlSize: ControlSize { self == .standard ? .regular : .small }
+}
+
+private struct FizzGlassButtonAppearance<Outline: InsettableShape>: ViewModifier {
+    let prominent: Bool
+    let shape: Outline
 
     func body(content: Content) -> some View {
-        if prominence == .primary && role != .destructive {
-            content
-                .buttonStyle(.glassProminent)
-                .tint(FizzTheme.primaryButtonTint)
+        if prominent {
+            content.buttonStyle(FizzPrimaryButtonStyle(shape: shape))
         } else {
-            content.buttonStyle(.glass)
+            content.buttonStyle(.plain).modifier(FizzQuietGlass(shape: shape))
         }
+    }
+}
+
+private struct FizzPrimaryButtonStyle<Outline: Shape>: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovered = false
+    let shape: Outline
+
+    func makeBody(configuration: Configuration) -> some View {
+        // Prominent system glass can drop its tint in macOS windows. Keep the ink pair stable.
+        configuration.label
+            .background {
+                shape.fill(isEnabled ? FizzTheme.primaryButtonTint : FizzTheme.selectedFill)
+                    .overlay {
+                        if isEnabled {
+                            shape.fill(FizzTheme.primaryButtonInk.opacity(configuration.isPressed ? 0.18 : hovered ? 0.08 : 0))
+                        }
+                    }
+            }
+            .onHover { hovered = $0 }
+    }
+}
+
+struct FizzMatteControl<Outline: InsettableShape>: View {
+    @Environment(\.displayScale) private var scale
+    let shape: Outline
+    var highlighted = false
+
+    var body: some View {
+        shape.fill(FizzTheme.elevatedFill)
+            .overlay { shape.fill(highlighted ? FizzTheme.mutedFill : .clear) }
+            .overlay { shape.strokeBorder(FizzTheme.stroke, lineWidth: 1 / max(scale, 1)) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct FizzQuietGlass<Outline: InsettableShape>: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+    let shape: Outline
+
+    func body(content: Content) -> some View {
+        Group {
+            if colorScheme == .dark {
+                content.background { FizzMatteControl(shape: shape, highlighted: isEnabled && hovering) }
+            } else {
+                content.glassEffect(.regular, in: shape)
+                    .overlay {
+                        shape.fill(hovering && isEnabled ? FizzTheme.mutedFill : .clear)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            }
+        }
+        .onHover { hovering = $0 }
     }
 }
 
 private struct FizzGlassLabelInk: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.isEnabled) private var isEnabled
     let prominent: Bool
 
     func body(content: Content) -> some View {
         if prominent {
-            // Native glass loses its tint in inactive windows and on disabled buttons.
-            let ink = !isEnabled ? FizzTheme.tertiaryInk : appearsActive ? FizzTheme.primaryButtonInk : FizzTheme.controlInk
+            let ink = isEnabled ? FizzTheme.primaryButtonInk : FizzTheme.tertiaryInk
             content.foregroundStyle(ink).environment(\.fizzIconInk, ink)
         } else if colorScheme == .dark {
-            content.foregroundStyle(FizzTheme.controlInk)
+            let ink = isEnabled ? FizzTheme.controlInk : FizzTheme.tertiaryInk
+            content.foregroundStyle(ink).environment(\.fizzIconInk, ink)
         } else {
             content
         }
@@ -432,13 +561,15 @@ struct GlassStatCard: View {
 struct Panel<Content: View, Accessory: View>: View {
     let title: String
     let symbol: String
+    let symbolInk: Color?
     let fillHeight: Bool
     let content: Content
     let accessory: Accessory
 
-    init(title: String, symbol: String, fillHeight: Bool = false, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
+    init(title: String, symbol: String, symbolInk: Color? = nil, fillHeight: Bool = false, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
         self.title = title
         self.symbol = symbol
+        self.symbolInk = symbolInk
         self.fillHeight = fillHeight
         self.content = content()
         self.accessory = EmptyView()
@@ -447,12 +578,14 @@ struct Panel<Content: View, Accessory: View>: View {
     init(
         title: String,
         symbol: String,
+        symbolInk: Color? = nil,
         fillHeight: Bool = false,
         @ViewBuilder content: () -> Content,
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.title = title
         self.symbol = symbol
+        self.symbolInk = symbolInk
         self.fillHeight = fillHeight
         self.content = content()
         self.accessory = accessory()
@@ -461,7 +594,7 @@ struct Panel<Content: View, Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
             HStack(spacing: 7) {
-                FizzIcon(.md, symbol: symbol)
+                FizzIcon(.md, symbol: symbol, ink: symbolInk)
                     .frame(width: 16)
                     .accessibilityHidden(true)
                 Text(title)
@@ -591,6 +724,10 @@ struct FizzScrollTopHairline: View {
 }
 
 extension View {
+    func fizzSwitchStyle() -> some View {
+        toggleStyle(.switch).tint(FizzTheme.controlInk).fizzQuietFocus()
+    }
+
     func fizzTracksScrollPastTop() -> some View {
         modifier(FizzScrollPastTopModifier())
     }
@@ -599,8 +736,8 @@ extension View {
         if enabled { modifier(FizzKeyboardAction(action: action)) } else { self }
     }
 
-    func fizzQuietFocus(radius: CGFloat = FizzRadius.control) -> some View {
-        modifier(FizzQuietFocus(radius: radius))
+    @ViewBuilder func fizzQuietFocus(_ enabled: Bool = true, radius: CGFloat = FizzRadius.control) -> some View {
+        if enabled { modifier(FizzQuietFocus(radius: radius)) } else { self }
     }
 }
 
@@ -674,6 +811,7 @@ enum FizzSegmentKeyboard {
 }
 
 struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var direction
     @Environment(\.isEnabled) private var isEnabled
@@ -719,9 +857,15 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .fizzSelectionGlass(visible: selected, id: "segment", namespace: namespace, motion: motion)
+                    .modifier(SegmentSelectionSurface(selected: selected, scheme: colorScheme, namespace: namespace, motion: motion))
                     .focusable(keyboardNavigation && isEnabled, interactions: .edit)
                     .focused($focusedItem, equals: item)
+                    .focusEffectDisabled()
+                    .overlay {
+                        if focusedItem == item {
+                            Capsule().strokeBorder(FizzTheme.focusStroke, lineWidth: 1).allowsHitTesting(false)
+                        }
+                    }
                     .onKeyPress(keys: [.leftArrow, .rightArrow, .space, .return], phases: [.down, .repeat]) { key in
                         guard keyboardNavigation, isEnabled,
                               let target = FizzSegmentKeyboard.target(for: key.key, modifiers: key.modifiers,
@@ -749,6 +893,26 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
     }
 }
 
+private struct SegmentSelectionSurface: ViewModifier {
+    let selected: Bool
+    let scheme: ColorScheme
+    let namespace: Namespace.ID
+    let motion: FizzSelectionMotion
+
+    func body(content: Content) -> some View {
+        if scheme == .dark {
+            content.background {
+                if selected {
+                    FizzMatteControl(shape: Capsule())
+                        .matchedGeometryEffect(id: "segment", in: namespace)
+                }
+            }
+        } else {
+            content.fizzSelectionGlass(visible: selected, id: "segment", namespace: namespace, motion: motion)
+        }
+    }
+}
+
 struct KeyValueRow: View {
     let key: String
     let value: String
@@ -768,22 +932,6 @@ struct KeyValueRow: View {
                 .truncationMode(.middle)
         }
         .font(FizzTypography.font(12))
-    }
-}
-
-struct CopyButton: View {
-    let title: String
-    let value: String
-    var symbol = "doc.on.doc"
-
-    var body: some View {
-        Button {
-            SystemActions.copy(value)
-        } label: {
-            Label(title, fizzSymbol: symbol)
-        }
-        .buttonStyle(.glass)
-        .controlSize(.small)
     }
 }
 

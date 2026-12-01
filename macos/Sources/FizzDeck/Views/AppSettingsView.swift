@@ -193,7 +193,7 @@ private struct GeneralSettingsPage: View {
 
                         Toggle("", isOn: loginBinding)
                             .labelsHidden()
-                            .toggleStyle(.switch)
+                            .fizzSwitchStyle()
                             .accessibilityLabel(FizzL10n.text("登录时启动", "Open at login"))
                             .disabled(loginState == .unavailable)
                     }
@@ -851,7 +851,7 @@ private struct AIAndMarksSettingsPage: View {
                 Spacer(minLength: FizzSpacing.grid)
                 Toggle("", isOn: $implicitMarksEnabled)
                     .labelsHidden()
-                    .toggleStyle(.switch)
+                    .fizzSwitchStyle()
                     .accessibilityLabel(FizzL10n.text("自动记录对话标记", "Create session checkpoints"))
             }
 
@@ -871,7 +871,7 @@ private struct AIAndMarksSettingsPage: View {
                     set: { saveVersionToastDisabled = !$0 }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .fizzSwitchStyle()
                 .accessibilityLabel(FizzL10n.text("建议存个版本", "Remind me to save a version"))
             }
         }
@@ -899,7 +899,7 @@ private struct AIAndMarksSettingsPage: View {
                     }
                 ))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .fizzSwitchStyle()
                 .accessibilityLabel(FizzL10n.text("AI 总结", "AI summaries"))
             }
 
@@ -942,8 +942,10 @@ private struct AIAndMarksSettingsPage: View {
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     TextField(FizzL10n.text("Base URL（如 https://api.openai.com/v1）", "Base URL (e.g. https://api.openai.com/v1)"), text: $apiBaseURL)
                         .textFieldStyle(.roundedBorder)
+                        .fizzQuietFocus()
                     TextField(FizzL10n.text("模型名称（如 gpt-4o-mini / deepseek-chat）", "Model (e.g. gpt-4o-mini or deepseek-chat)"), text: $apiModel)
                         .textFieldStyle(.roundedBorder)
+                        .fizzQuietFocus()
 
                     HStack(spacing: FizzSpacing.row) {
                         SecureField(
@@ -951,6 +953,7 @@ private struct AIAndMarksSettingsPage: View {
                             text: $apiKeyDraft
                         )
                         .textFieldStyle(.roundedBorder)
+                        .fizzQuietFocus()
 
                         if hasStoredAPIKey {
                             FizzActionButton(title: FizzL10n.text("清除", "Clear"), height: .compact, role: .destructive) {
@@ -982,8 +985,10 @@ private struct AIAndMarksSettingsPage: View {
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     TextField(FizzL10n.text("本地服务地址（如 http://127.0.0.1:11434/v1）", "Local server URL (e.g. http://127.0.0.1:11434/v1)"), text: $localBaseURL)
                         .textFieldStyle(.roundedBorder)
+                        .fizzQuietFocus()
                     TextField(FizzL10n.text("本地模型名称（如 qwen2.5:7b）", "Local model (e.g. qwen2.5:7b)"), text: $localModel)
                         .textFieldStyle(.roundedBorder)
+                        .fizzQuietFocus()
                 }
             }
 

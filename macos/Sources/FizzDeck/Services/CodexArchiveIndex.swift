@@ -40,6 +40,7 @@ enum CodexArchiveIndex {
         let cwd: String
         let stats: ArchivedCodexStatistics
         let usesCodexRolloutID: Bool?
+        var checkedModelAliases: Bool? = nil
     }
 
     static func build(
@@ -66,11 +67,12 @@ enum CodexArchiveIndex {
             let name = file.lastPathComponent
             guard name.hasPrefix("rollout-"), file.pathExtension == "jsonl", let stamp = Stamp(file) else { continue }
             let cached = previous[name].flatMap { $0.stamp == stamp && paths[$0.cwd] != nil ? $0 : nil }
+            let needsModelCheck = cached.map { $0.stats.model == nil && $0.stats.usage != nil && $0.checkedModelAliases != true } == true
             let entry: Entry
-            if let cached, cached.usesCodexRolloutID == true {
+            if let cached, cached.usesCodexRolloutID == true, !needsModelCheck {
                 entry = cached
             } else {
-                guard let parsed = read(file, stamp: stamp, decoder: decoder, reusing: cached?.stats, includesCWD: {
+                guard let parsed = read(file, stamp: stamp, decoder: decoder, reusing: needsModelCheck ? nil : cached, includesCWD: {
                     paths[$0] != nil && !SessionIndex.isInternalLLMWorkdir($0, excludedCwd: ignoredPath)
                 }) else { continue }
                 entry = parsed
@@ -139,7 +141,7 @@ enum CodexArchiveIndex {
     }
 
     private static func read(_ file: URL, stamp: Stamp, decoder: JSONDecoder,
-                             reusing cached: ArchivedCodexStatistics?, includesCWD: (String) -> Bool) -> Entry? {
+                             reusing cached: Entry?, includesCWD: (String) -> Bool) -> Entry? {
         let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         guard let stream = fdopen(fd, "r") else { close(fd); return nil }
@@ -167,8 +169,10 @@ enum CodexArchiveIndex {
         guard includesCWD(cwd) else { return nil }
         if let cached {
             guard Stamp(file) == stamp else { return nil }
-            return Entry(stamp: stamp, cwd: cwd, stats: .init(id: id, lastActivity: cached.lastActivity, model: cached.model,
-                         usage: cached.usage, prompts: cached.prompts, agentSeconds: cached.agentSeconds), usesCodexRolloutID: true)
+            let stats = cached.stats
+            return Entry(stamp: stamp, cwd: cwd, stats: .init(id: id, lastActivity: stats.lastActivity, model: stats.model,
+                         usage: stats.usage, prompts: stats.prompts, agentSeconds: stats.agentSeconds), usesCodexRolloutID: true,
+                         checkedModelAliases: cached.checkedModelAliases)
         }
 
         let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
@@ -221,7 +225,7 @@ enum CodexArchiveIndex {
         guard !Task.isCancelled, bytesRead == stamp.size, Stamp(file) == stamp,
               let lastActivity = lastActivity ?? date(meta.timestamp) ?? date(payload.timestamp) else { return nil }
         return Entry(stamp: stamp, cwd: cwd, stats: .init(id: id, lastActivity: lastActivity,
-                     model: models.count == 1 ? models.first : nil, usage: usage, prompts: prompts > 0 ? prompts : nil,
-                     agentSeconds: time.seconds), usesCodexRolloutID: true)
+                     model: PricingCatalog.singleRecordedModel(models), usage: usage, prompts: prompts > 0 ? prompts : nil,
+                     agentSeconds: time.seconds), usesCodexRolloutID: true, checkedModelAliases: true)
     }
 }

@@ -70,12 +70,12 @@ struct MarkDiffRestoreSheet: View {
             .padding(.horizontal, FizzSpacing.page)
             .padding(.vertical, FizzSpacing.panel)
 
-            Divider()
+            FizzSectionDivider()
 
             markStatus
             contentBody
 
-            Divider()
+            FizzSectionDivider()
 
             footerBar
                 .padding(.horizontal, FizzSpacing.page)
@@ -127,7 +127,7 @@ struct MarkDiffRestoreSheet: View {
             .padding(.vertical, FizzSpacing.row)
             .background(FizzTheme.sidebar)
 
-            Divider()
+            FizzSectionDivider()
         }
     }
 
@@ -162,7 +162,7 @@ struct MarkDiffRestoreSheet: View {
                     .frame(width: 270)
                     .background(FizzTheme.sidebar)
 
-                Divider()
+                FizzSectionDivider(axis: .vertical)
 
                 diffDetailPane
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -252,7 +252,7 @@ struct MarkDiffRestoreSheet: View {
         return HStack(spacing: FizzSpacing.row) {
             Toggle(FizzL10n.text("选择 \(fileName)", "Select \(fileName)"), isOn: isChecked)
                 .labelsHidden()
-                .toggleStyle(.checkbox)
+                .toggleStyle(FizzCheckboxStyle())
 
             Button {
                 selectChange(change)
@@ -323,7 +323,7 @@ struct MarkDiffRestoreSheet: View {
                 .padding(.vertical, FizzSpacing.row)
                 .background(FizzTheme.recessedFill)
 
-                Divider()
+                FizzSectionDivider()
 
                 if loadingDiffPaths.contains(activeChange.path) {
                     HStack(spacing: FizzSpacing.row) {

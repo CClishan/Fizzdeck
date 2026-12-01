@@ -63,7 +63,7 @@ struct WeeklyRecapTotals: Equatable, Sendable {
     private(set) var tokens = 0.0
     private(set) var cost = SessionCostTotal()
 
-    mutating func add(_ session: SessionRecord, archived: Bool = false) {
+    mutating func add(_ session: SessionRecord, archived: Bool = false, magpie: MagpiePricing.Amount? = nil) {
         sessions += 1
         if archived { archivedSessions += 1 }
         if let turns = session.turnCount, turns > 0 { prompts = (prompts ?? 0) + turns }
@@ -76,7 +76,11 @@ struct WeeklyRecapTotals: Equatable, Sendable {
             tokenSessions += 1
             tokens += Double(count)
         }
-        cost.add(session, countZeroAsUnpriced: true)
+        cost.add(session, countZeroAsUnpriced: true, magpie: magpie)
+    }
+
+    mutating func add(_ row: WeeklyRecapSession) {
+        add(row.record, archived: row.isArchived, magpie: row.magpie)
     }
 
     func value(_ metric: WeeklyRecapMetric) -> Double? {
@@ -94,8 +98,14 @@ struct WeeklyRecapTotals: Equatable, Sendable {
             archivedSessions > 0 ? FizzL10n.text("含 \(archivedSessions) 次 Codex 归档", "Includes \(SessionSummaryText.englishCount(archivedSessions, "Codex archive"))")
                 : FizzL10n.text("本机记录的实际对话", "Sessions recorded on this Mac")
         case .cost:
-            cost.unpriced == 0 ? FizzL10n.text("按已知计价汇总", "Based on available pricing")
-                : cost.priced == 0 ? FizzL10n.text("\(cost.unpriced) 次未计价", "\(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))") : FizzL10n.text("另有 \(cost.unpriced) 次未计价", "Excludes \(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))")
+            if cost.unpriced > 0 {
+                cost.priced == 0 ? FizzL10n.text("\(cost.unpriced) 次未计价", "\(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))")
+                    : FizzL10n.text("另有 \(cost.unpriced) 次未计价", "Excludes \(SessionSummaryText.englishCount(cost.unpriced, "unpriced session"))")
+            } else if cost.subscription > 0 {
+                FizzL10n.text("另有 \(cost.subscription) 次订阅用量", "Plus \(SessionSummaryText.englishCount(cost.subscription, "subscription session"))")
+            } else {
+                FizzL10n.text("按已知计价汇总", "Based on available pricing")
+            }
         case .agentTime: timedSessions == 0 ? FizzL10n.text("无时长记录", "No time recorded") : FizzL10n.text("\(timedSessions) 次有时长记录", "Time recorded for \(SessionSummaryText.englishCount(timedSessions, "session"))")
         case .tokens: tokenSessions == 0 ? FizzL10n.text("无用量记录", "No usage recorded") : FizzL10n.text("\(tokenSessions) 次有用量记录", "Usage recorded for \(SessionSummaryText.englishCount(tokenSessions, "session"))")
         }
@@ -145,6 +155,7 @@ struct WeeklyRecapSession: Identifiable, Equatable, Sendable {
     let projectName: String
     let record: SessionRecord
     var isArchived = false
+    var magpie: MagpiePricing.Amount? = nil
 
     var id: String { "\(projectPath)::\(record.stableID)" }
 }
@@ -280,21 +291,21 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             let day = calendar.dateComponents([.day], from: start, to: date).day ?? 0
             guard day >= 0, day < dayCount else { continue }
             let index = day / stride
-            totals.add(record, archived: session.isArchived)
-            bucketTotals[index].add(record, archived: session.isArchived)
+            totals.add(session)
+            bucketTotals[index].add(session)
             active[date, default: 0] += 1
             hourlySessions[calendar.component(.hour, from: record.modified)] += 1
             weekdaySessions[(calendar.component(.weekday, from: date) + 5) % 7] += 1
-            byTool[record.tool, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
+            byTool[record.tool, default: WeeklyRecapTotals()].add(session)
             if let model = record.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
-                byModel[model, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
+                byModel[model, default: WeeklyRecapTotals()].add(session)
             }
             if let turns = record.turnCount, turns > 0, let week = weeks.dateInterval(of: .weekOfYear, for: date)?.start {
                 agentPromptsByWeek[week, default: [:]][record.tool, default: 0] += turns
             }
-            byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
+            byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(session)
             projectNames[session.projectPath] = session.projectName
-            projectTotals[session.projectPath, default: WeeklyRecapTotals()].add(record, archived: session.isArchived)
+            projectTotals[session.projectPath, default: WeeklyRecapTotals()].add(session)
             if let seconds = record.agentTimeSeconds, seconds > (longest?.record.agentTimeSeconds ?? 0) {
                 longest = session
             }

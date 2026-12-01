@@ -141,14 +141,9 @@ struct HoverPeekCard: View {
             HStack {
                 Text(verbatim: model.title).font(FizzTypography.cardTitle).lineLimit(2)
                 Spacer(minLength: 4)
-                Button(action: close) {
-                    Text(verbatim: "×").font(FizzTypography.sectionTitle)
-                        .frame(width: FizzControlHeight.compact.rawValue, height: FizzControlHeight.compact.rawValue)
-                        .contentShape(Rectangle())
-                }
-                    .buttonStyle(.plain).fizzKeyboardAction(action: close)
+                FizzIconButton(title: FizzL10n.text("关闭预览", "Close preview"), symbol: "xmark", height: .compact, action: close)
+                    .fizzKeyboardAction(action: close)
                     .focused($control, equals: .close)
-                    .accessibilityLabel(FizzL10n.text("关闭预览", "Close preview"))
             }
             if !model.metadata.isEmpty { Text(verbatim: model.metadata).font(FizzTypography.micro).foregroundStyle(.secondary).lineLimit(2) }
             if let summary = model.conversationSummary {
@@ -164,12 +159,16 @@ struct HoverPeekCard: View {
             }
             .font(FizzTypography.caption).foregroundStyle(.secondary)
             HStack(spacing: FizzSpacing.row) {
-                FizzActionButton(title: FizzL10n.text("继续对话", "Resume"), height: .compact, keyboardNavigation: true, action: resume)
+                FizzActionButton(title: FizzL10n.text("继续对话", "Resume"), height: .compact,
+                                 prominence: model.resumeSession != nil ? .primary : .secondary,
+                                 keyboardNavigation: true, action: resume)
                     .focused($control, equals: .resume)
                     .disabled(model.resumeSession == nil || resuming)
                     .help(resumeHint).accessibilityHint(resumeHint)
-                FizzActionButton(title: FizzL10n.text("复制接力卡", "Copy handoff card"), height: .compact, keyboardNavigation: true, action: copyHandoff)
-                .focused($control, equals: .copy)
+                FizzActionButton(title: FizzL10n.text("复制接力卡", "Copy handoff card"), height: .compact,
+                                 prominence: model.resumeSession == nil ? .primary : .secondary,
+                                 keyboardNavigation: true, action: copyHandoff)
+                    .focused($control, equals: .copy)
             }
         }
         .padding(FizzSpacing.card)

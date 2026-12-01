@@ -402,9 +402,8 @@ struct LibraryView: View {
                                 toggleSelection: { toggleSelection(project) }
                             )
                             if project.id != idleProjects.last?.id {
-                                Divider()
+                                FizzSectionDivider()
                                     .padding(.leading, 50)
-                                    .opacity(0.45)
                             }
                         }
                     }

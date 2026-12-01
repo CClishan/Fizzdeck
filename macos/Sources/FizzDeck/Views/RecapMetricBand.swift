@@ -4,6 +4,9 @@ struct RecapMetricBand: View {
     let analysis: WeeklyRecapAnalysis
     let range: WeeklyRecapRange
     let wide: Bool
+    var magpieBusy = false
+    var magpieFeedback: String? = nil
+    var refreshMagpie: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: FizzSpacing.grid) {
@@ -21,7 +24,8 @@ struct RecapMetricBand: View {
     private func row(_ metrics: [WeeklyRecapMetric]) -> some View {
         HStack(alignment: .top, spacing: FizzSpacing.grid) {
             ForEach(metrics, id: \.self) { metric in
-                RecapMetricCell(reading: RecapMetricReading(metric, analysis: analysis, range: range))
+                RecapMetricCell(reading: RecapMetricReading(metric, analysis: analysis, range: range),
+                                magpieBusy: magpieBusy, magpieFeedback: magpieFeedback, refreshMagpie: refreshMagpie)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -70,7 +74,7 @@ struct RecapMetricReading {
             switch metric {
             case .sessions: true
             case .agentTime: period.timedSessions == period.sessions
-            case .cost: period.cost.unpriced == 0
+            case .cost: period.cost.unpriced == 0 && period.cost.subscription == 0
             case .tokens: period.tokenSessions == period.sessions
             }
         }
@@ -138,12 +142,21 @@ struct RecapMetricReading {
 
 private struct RecapMetricCell: View {
     let reading: RecapMetricReading
+    let magpieBusy: Bool
+    let magpieFeedback: String?
+    let refreshMagpie: (() -> Void)?
     @State private var hover: Int?
     @State private var cursor: Int?
+    @State private var showingCostCoverage = false
     @FocusState private var focused: Bool
     @AccessibilityFocusState private var accessibilityFocused: Bool
 
     private var ink: Color { reading.metric.ink }
+    private var hasCostDetails: Bool {
+        let cost = reading.totals.cost
+        return reading.metric == .cost && (cost.unpriced > 0 || cost.magpiePriced > 0 || cost.subscription > 0 || refreshMagpie != nil)
+    }
+    private var costCoverageTitle: String { FizzL10n.text("查看费用来源", "Show cost sources") }
 
     private var inspected: Int? {
         let index = hover ?? ((focused || accessibilityFocused) ? cursor ?? reading.peakIndex : nil)
@@ -192,10 +205,21 @@ private struct RecapMetricCell: View {
                             .fixedSize()
                     }
                 }
-                Text(verbatim: note)
-                    .font(FizzTypography.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2, reservesSpace: true)
+                Group {
+                    if hasCostDetails {
+                        Button { showingCostCoverage.toggle() } label: {
+                            Text(verbatim: note).underline(inspected == nil)
+                        }
+                        .buttonStyle(.plain)
+                        .help(costCoverageTitle)
+                        .popover(isPresented: $showingCostCoverage, arrowEdge: .top) { costCoverage }
+                    } else {
+                        Text(verbatim: note)
+                    }
+                }
+                .font(FizzTypography.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2, reservesSpace: true)
             }
             .padding([.horizontal, .top], FizzSpacing.card)
             plot
@@ -207,6 +231,55 @@ private struct RecapMetricCell: View {
         .accessibilityLabel("\(reading.metric.title) · \(reading.range.periodTitle)")
         .accessibilityValue([reading.exactValue(reading.totals.value(reading.metric)), reading.detail, comparison,
                              inspected.map(reading.readout(at:))].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityActions {
+            if hasCostDetails {
+                Button(costCoverageTitle) { showingCostCoverage = true }
+            }
+        }
+    }
+
+    private var costCoverage: some View {
+        let cost = reading.totals.cost
+        return VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            Text(verbatim: reading.detail).font(FizzTypography.cardTitle)
+                .accessibilityAddTraits(.isHeader)
+            if cost.magpiePriced > 0 {
+                let amount = Format.cost(cost.magpieSubtotal, estimated: true) ?? "—"
+                coverageRow(FizzL10n.text("Magpie 估算", "Magpie estimate"), "\(cost.magpiePriced) · \(amount)")
+            }
+            if cost.subscription > 0 {
+                coverageRow(FizzL10n.text("订阅用量", "Subscription usage"), "\(cost.subscription)")
+            }
+            ForEach(PricingCatalog.UnpricedReason.allCases, id: \.self) { reason in
+                if let count = cost.unpricedReasons[reason] {
+                    coverageRow(reason.title, count.formatted(.number.locale(FizzL10n.locale)))
+                }
+            }
+            if let refreshMagpie {
+                FizzSectionDivider()
+                FizzActionButton(title: magpieBusy ? FizzL10n.text("正在对账…", "Checking…") : FizzL10n.text("更新 Magpie 估算", "Refresh Magpie estimates"),
+                                 symbol: "arrow.clockwise", height: .compact, action: refreshMagpie)
+                    .disabled(magpieBusy)
+                    .help(FizzL10n.text("对照当前周期内会话和本机 Magpie 请求记录", "Reconcile sessions in this period with local Magpie requests"))
+                if let magpieFeedback {
+                    Text(verbatim: magpieFeedback).font(FizzTypography.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .lineLimit(nil)
+        .padding(FizzSpacing.panel)
+        .frame(width: 270)
+    }
+
+    private func coverageRow(_ title: String, _ value: String) -> some View {
+        HStack(spacing: FizzSpacing.grid) {
+            Text(verbatim: title)
+            Spacer(minLength: 12)
+            Text(verbatim: value).font(FizzTypography.monoSmall)
+        }
+        .font(FizzTypography.body)
+        .accessibilityElement(children: .combine)
     }
 
     private var figure: some View {

@@ -101,25 +101,20 @@ final class ToastCenterTests: XCTestCase {
         XCTAssertEqual(empty, Array(repeating: 0.08, count: 8))
     }
 
-    func testTestOutcomeSummaryParsesCommonFormatsAndFallsBack() {
+    func testTestOutcomeSummaryUsesRecordedCaseCountsOnly() {
         XCTAssertEqual(
-            TestOutcomeSummary.parse(
-                "Tests run: 206, Failures: 0",
-                status: .passed
-            ),
+            TestOutcomeSummary.parse("Tests run: 206, Failures: 0"),
             TestOutcomeSummary(passed: 206, failed: 0)
         )
         XCTAssertEqual(
-            TestOutcomeSummary.parse(
-                "Tests  12 passed (12)\nTests  2 failed (2)",
-                status: .failed
-            ),
+            TestOutcomeSummary.parse("Test Files  1 failed | 3 passed (4)\nTests  2 failed | 12 passed (14)"),
             TestOutcomeSummary(passed: 12, failed: 2)
         )
-        XCTAssertEqual(
-            TestOutcomeSummary.parse("no test counts here", status: .passed),
-            TestOutcomeSummary(passed: 1, failed: 0)
-        )
+        XCTAssertEqual(TestOutcomeSummary.parse("Executed 6 tests, with 1 test skipped and 2 failures (0 unexpected)"),
+                       TestOutcomeSummary(passed: 3, failed: 2))
+        XCTAssertEqual(TestOutcomeSummary.parse("Tests run: 9, Failures: 1, Errors: 2, Skipped: 3"),
+                       TestOutcomeSummary(passed: 3, failed: 3))
+        XCTAssertNil(TestOutcomeSummary.parse("Test Files  3 passed (3)\nType check completed"))
     }
 
     func testStageHeightScalesWithVisibleToastCount() {
