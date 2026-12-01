@@ -64,12 +64,21 @@ struct ConversationSessionRow: View {
 
 struct ConversationSessionIcon: View {
     @Environment(\.colorScheme) private var colorScheme
-    let record: SessionRecord
+    let tool: DetectedTool?
+    let model: String?
+
+    init(record: SessionRecord) {
+        self.init(tool: record.tool, model: record.model)
+    }
+
+    init(tool: String, model: String? = nil) {
+        self.tool = DetectedTool(rawValue: tool)
+        self.model = model
+    }
 
     var body: some View {
-        let tool = DetectedTool(rawValue: record.tool)
         Group {
-            if let mark = ConversationModelMark(model: record.model, tool: tool), let image = mark.image {
+            if let mark = ConversationModelMark(model: model, tool: tool), let image = mark.image {
                 Image(nsImage: image)
                     .resizable()
                     .renderingMode(mark.usesTemplate(dark: colorScheme == .dark) ? .template : .original)

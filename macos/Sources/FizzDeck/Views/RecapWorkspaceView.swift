@@ -17,6 +17,7 @@ struct RecapWorkspaceView: View {
     @State private var range: WeeklyRecapRange = .week
     @State private var snapshot: (recap: WeeklyRecap, byTool: [CostSegment], byProject: [CostSegment])?
     @State private var chartMetric: WeeklyRecapMetric = .agentTime
+    @State private var byWeekday = false
     @State private var hiddenProjects = Set<String>()
     @State private var selectedProject: String?
     @State private var share: WeeklyRecapShareData?
@@ -50,7 +51,7 @@ struct RecapWorkspaceView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 280)
                     } else if let recap, !recap.analysis.sessions.isEmpty || !store.isLoadingLocalSessions {
-                        dashboard(recap, wide: wide, paired: width >= 690)
+                        dashboard(recap, width: width)
                     } else {
                         ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
                             .frame(maxWidth: .infinity, minHeight: 280)
@@ -142,9 +143,9 @@ struct RecapWorkspaceView: View {
         return "\(first.formatted(firstStyle))–\(last.formatted(lastStyle))"
     }
 
-    @ViewBuilder private func dashboard(_ recap: WeeklyRecap, wide: Bool, paired: Bool) -> some View {
+    @ViewBuilder private func dashboard(_ recap: WeeklyRecap, width: CGFloat) -> some View {
         let analysis = recap.analysis
-        RecapMetricBand(analysis: analysis, range: range, wide: wide)
+        RecapMetricBand(analysis: analysis, range: range, wide: width >= 880)
 
         if analysis.sessions.isEmpty {
             Panel(title: FizzL10n.text("这个周期没有对话", "No sessions in this period"), symbol: "bubble.left.and.bubble.right") {
@@ -153,20 +154,24 @@ struct RecapWorkspaceView: View {
                     .foregroundStyle(.secondary)
             }
         } else {
-            let layout = paired ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
-                                : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
-            layout {
+            let rhythm = width >= 690 ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                                      : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+            rhythm {
                 WeeklyRecapRhythmPanel(analysis: analysis)
-                WeeklyRecapHoursPanel(counts: analysis.hourlySessions)
+                WeeklyRecapDistributionPanel(analysis: analysis, byWeekday: $byWeekday)
             }
             WeeklyRecapTrendPanel(analysis: analysis, metric: $chartMetric, hiddenProjects: $hiddenProjects, selectedProject: $selectedProject)
-            layout {
-                WeeklyRecapToolsPanel(analysis: analysis)
-                if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
+            WeeklyRecapAgentTimeline(recap: recap)
+            let ranks = width >= 820 ? AnyLayout(HStackLayout(alignment: .top, spacing: FizzSpacing.grid))
+                                     : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
+            ranks {
+                WeeklyRecapRankingPanel(group: .agent, entries: analysis.tools)
+                WeeklyRecapRankingPanel(group: .project, entries: analysis.projectRanks)
+                WeeklyRecapRankingPanel(group: .model, entries: analysis.modelRanks)
             }
             WeeklyRecapDetails(analysis: analysis, selectedProject: $selectedProject)
         }
-        if analysis.sessions.isEmpty, let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
+        if let snapshot { AICostBreakdownCard(byTool: snapshot.byTool, byProject: snapshot.byProject) }
         if recap.hasActivity { polishControls }
     }
 

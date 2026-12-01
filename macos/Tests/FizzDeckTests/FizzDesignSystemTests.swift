@@ -174,7 +174,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             XCTAssertLessThan(divider.opacity, stroke.opacity)
             let button = luminance(FizzTheme.primaryButtonTint.resolve(in: environment))
             let label = luminance(FizzTheme.primaryButtonInk.resolve(in: environment))
-            XCTAssertGreaterThanOrEqual((label + 0.05) / (button + 0.05), 4.5)
+            XCTAssertGreaterThanOrEqual((max(label, button) + 0.05) / (min(label, button) + 0.05), 4.5)
             for surface in surfaces + [luminance(FizzTheme.recessedFill.resolve(in: environment))] {
                 for ink in [FizzTheme.controlInk, FizzTheme.secondaryInk, FizzTheme.tertiaryInk] {
                     let text = luminance(ink.resolve(in: environment))
@@ -185,9 +185,10 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         }
     }
 
-    @MainActor func testNavigationAndStatusSymbolsStayDistinctAndReadableInBothAppearances() {
+    @MainActor func testNavigationSymbolsShareOneInkAndStatusSymbolsRemainReadableInBothAppearances() {
         let symbols = ["house", "bubble.left.and.bubble.right", "stethoscope", "calendar", "gearshape", "exclamationmark.circle"]
-        let colors = symbols.map(FizzIcon.color(for:))
+        let colors = symbols.map { FizzIcon.color(for: $0) }
+        let navigation = symbols.map { FizzIcon.color(for: $0, navigation: true) }
         var appearances: [[Color.Resolved]] = []
         for scheme: ColorScheme in [.light, .dark] {
             var environment = EnvironmentValues()
@@ -195,6 +196,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             let resolved = colors.map { $0.resolve(in: environment) }
             appearances.append(resolved)
             XCTAssertEqual(Set(resolved).count, symbols.count)
+            XCTAssertEqual(Set(navigation.map { $0.resolve(in: environment) }), [FizzTheme.secondaryInk.resolve(in: environment)])
             for fill in [FizzTheme.sidebar, FizzTheme.cardFill, FizzTheme.elevatedFill] {
                 let background = luminance(fill.resolve(in: environment))
                 for color in resolved {
@@ -214,12 +216,11 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Support/TagColor+UI.swift": #"\bcase\s+\.(?:red|green|blue)\s*:"#,
         ])
         let rawColor = #"(?i)\b0x[0-9a-f]{6,8}\b|#colorLiteral\b|\b(?:Color|NSColor)\s*\(\s*(?:(?:\.\w+\s*,\s*)?(?:red|srgbRed|deviceRed|calibratedRed|displayP3Red|hue|hex|white)\s*:|\")"#
-        let surfaces = "statusDanger|statusWarning|statusSuccess|page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|primaryButtonTint|primaryButtonInk|slateInk|blueInk|greenInk|amberInk|violetInk"
+        let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk"
         let projects = "mauve|slate|sage|olive|ochre|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #")\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
-        let accent = #"\baccent(?:Light|Dark)\s*=\s*fizzHexColor\(0x[\dA-F]{6}\)"#
         let converter = #"\bNSColor\(\s*srgbRed:\s*CGFloat\(\(hex >> 16\)"#
-        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, accent, converter].joined(separator: "|")])
+        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, converter].joined(separator: "|")])
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
     }
 

@@ -1,5 +1,12 @@
 # 本轮验收索引 · 2026-11-27
 
+## 复盘六色和模型标价 · Build 42
+
+- 隔离 App 读入 98 条测试会话，30 天内 83 条。1320pt 深色简中、1320／1160pt 浅色英文核对星期分布、收窄后的活动摘要、Agent 堆叠周趋势及三组排行。Agent 切提问、项目切提问、模型切 Tokens，其他卡保留各自指标；周轴显示柱所属的周一。测试数据和 App 配置独立，未触碰真实会话数据。
+- [严格 Swift 全量](output/recap-palette-20261201/strict-full.log)：477 项，476 通过、1 项既有交互压测跳过、0 失败。新增测试覆盖跨本地周界、缺失轮次、各排行排序、确切模型估价、来源 $0、旧估价不重读会话和未知档位。源码默认版本升为 `0.9.9.9 / 42`；[Release 优化构建](output/local-v0.9.9.9/build/FizzDeck.app)与隔离预览的业务代码一致。
+- [本机安装校验](output/local-v0.9.9.9/installed.json)记录新进程、主窗口、原配置和已验证的 [Build 41 回退包](output/local-v0.9.9.9/FizzDeck-0.9.9.8-build41-rollback.zip)。本机版不打发布标签，公开下载与官网仍为 Build 41。
+- 归档评估：本机 71 个 Codex 归档文件约 965 MB，现有解析最多读约 316 MB，未做冷扫描基准。先做单独的统计索引与去重验证，再纳入历史汇总。
+
 ## v0.9.9.8 / Build 41 · 公开发版、本机换装与官网部署
 
 - [标签打包](https://github.com/CClishan/Fizzdeck/actions/runs/46469549204)使用 `70b435b`。中英文 [严格测试](output/release-v0.9.9.8/strict-test-zh.log)各 468 通过、1 跳过、0 失败。[公开 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.9.8/FizzDeck-0.9.9.8-arm64.dmg)与草稿字节一致；[下载核验](output/release-v0.9.9.8/publish/public-verification.json)通过。

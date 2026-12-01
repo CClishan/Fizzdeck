@@ -6,11 +6,11 @@ APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 case "$MODE" in
   run|--build-only|--sign-local|sign-local|--debug|debug|--logs|logs|--telemetry|telemetry|--verify|verify) ;;
-  *) echo "usage: [VERSION=0.9.9.8 BUILD_NUM=41] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
+  *) echo "usage: [VERSION=0.9.9.9 BUILD_NUM=42 FIZZDECK_BUILD_CONFIGURATION=debug] $0 [run|--build-only|--sign-local|--debug|--logs|--telemetry|--verify]" >&2; exit 2 ;;
 esac
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.9.8}"
-BUILD_NUM="${BUILD_NUM:-41}"
+VERSION="${VERSION:-0.9.9.9}"
+BUILD_NUM="${BUILD_NUM:-42}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="${FIZZDECK_DIST_DIR:-$ROOT_DIR/dist}"
@@ -25,11 +25,12 @@ APP_BINARY="$APP_MACOS/$APP_NAME"
 APP_RESOURCES="$APP_CONTENTS/Resources"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 
-if ! swift build --package-path "$ROOT_DIR"; then
+SWIFT_FLAGS=(--package-path "$ROOT_DIR" -c "${FIZZDECK_BUILD_CONFIGURATION:-debug}")
+if ! swift build "${SWIFT_FLAGS[@]}"; then
   echo "构建失败。如果提示 Xcode license，请先运行：sudo xcodebuild -license accept" >&2
   exit 1
 fi
-BUILD_BIN_DIR="$(swift build --package-path "$ROOT_DIR" --show-bin-path)"
+BUILD_BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 cp "$BUILD_BIN_DIR/$APP_NAME" "$APP_BINARY"

@@ -259,6 +259,35 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertEqual(hours.reduce(0, +), 3)
     }
 
+    func testRecapWeekdayWeeklyPromptsAndRankingsUseOnlyRecordedMetrics() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        calendar.firstWeekday = 1
+        let now = try XCTUnwrap(Format.isoDate("2026-12-01T02:00:00Z"))
+        func session(_ id: String, _ tool: String, _ time: String, turns: Int?, model: String?, tokens: Int? = nil) throws -> SessionRecord {
+            SessionRecord(tool: tool, id: id, cwd: nil, startedAt: nil, modified: try XCTUnwrap(Format.isoDate(time)),
+                          model: model, usage: tokens.map { TokenUsage(totalTokens: $0) }, turnCount: turns)
+        }
+        let alpha = makeProject(path: "/fixture/alpha", name: "Alpha", sessions: [
+            try session("1", "codex", "2026-11-29T15:59:00Z", turns: 2, model: "gpt-5.1", tokens: 100),
+            try session("2", "codex", "2026-11-29T16:01:00Z", turns: nil, model: "gpt-5.1"),
+        ])
+        let beta = makeProject(path: "/fixture/beta", name: "Beta", sessions: [
+            try session("3", "claude", "2026-11-29T16:05:00Z", turns: 5, model: nil, tokens: 10),
+            try session("4", "deepseek", "2026-11-30T16:05:00Z", turns: nil, model: "deepseek-chat", tokens: 900),
+        ])
+        let analysis = WeeklyRecapService.build(projects: [alpha, beta], now: now, calendar: calendar).analysis
+        XCTAssertEqual(analysis.weekdaySessions, [2, 1, 0, 0, 0, 0, 1])
+        let sundayWeek = try XCTUnwrap(Format.isoDate("2026-11-22T16:00:00Z"))
+        let mondayWeek = try XCTUnwrap(Format.isoDate("2026-11-29T16:00:00Z"))
+        XCTAssertEqual(analysis.agentPromptsByWeek, [sundayWeek: ["codex": 2], mondayWeek: ["claude": 5]])
+        XCTAssertEqual(WeeklyRecapRankMetric.sessions.ranked(analysis.tools).map(\.id), ["codex", "claude", "deepseek"])
+        XCTAssertEqual(WeeklyRecapRankMetric.prompts.ranked(analysis.tools).map(\.id), ["claude", "codex"])
+        XCTAssertEqual(WeeklyRecapRankMetric.prompts.ranked(analysis.projectRanks).map(\.name), ["Beta", "Alpha"])
+        XCTAssertEqual(WeeklyRecapRankMetric.tokens.ranked(analysis.modelRanks).map(\.id), ["deepseek-chat", "gpt-5.1"])
+        XCTAssertEqual(analysis.totals.prompts, 7)
+    }
+
     func testRecapKeepsMissingMeasurementsAndCountsOnlyEvidenceInAverages() {
         let calendar = Calendar.current
         let now = Date()

@@ -144,22 +144,17 @@ enum FizzControlHeight: CGFloat, CaseIterable {
 
 enum FizzTheme {
     static let hairlineWidth: CGFloat = 0.5
-    private static let accentLight = fizzHexColor(0x66518F)
-    private static let accentDark = fizzHexColor(0x9A88BA)
-    static let accent = fizzAdaptiveColor(light: accentLight, dark: accentDark)
-    static let accentSoft = fizzAdaptiveColor(
-        light: accentLight.withAlphaComponent(0.10), dark: accentDark.withAlphaComponent(0.16)
-    )
-    static let primaryButtonTint = fizzAdaptiveColor(light: 0x3458A2, dark: 0x394E7E)
-    static let primaryButtonInk = fizzAdaptiveColor(light: 0xF7FAFF, dark: 0xF0F4FF)
-    static let statusDanger = fizzAdaptiveColor(light: 0xA6404B, dark: 0xD98D97)
-    static let statusWarning = fizzAdaptiveColor(light: 0x97551F, dark: 0xCCA172)
-    static let statusSuccess = fizzAdaptiveColor(light: 0x3C7259, dark: 0x83B39D)
-    static let slateInk = fizzAdaptiveColor(light: 0x526982, dark: 0x98ACC6)
-    static let blueInk = fizzAdaptiveColor(light: 0x365EB2, dark: 0x85A6FF)
-    static let greenInk = fizzAdaptiveColor(light: 0x227457, dark: 0x65CDA3)
-    static let amberInk = fizzAdaptiveColor(light: 0x995B22, dark: 0xEDA965)
-    static let violetInk = fizzAdaptiveColor(light: 0x7851A9, dark: 0xBD94FA)
+    static let accent = ProjectAccentColor.mauve
+    static let primaryButtonTint = ProjectAccentColor.slate
+    static let primaryButtonInk = fizzAdaptiveColor(light: .white, dark: .black)
+    static let slateInk = secondaryInk
+    static let blueInk = paletteInk(ProjectAccentColor.slate)
+    static let greenInk = paletteInk(ProjectAccentColor.olive)
+    static let amberInk = paletteInk(ProjectAccentColor.ochre)
+    static let violetInk = paletteInk(ProjectAccentColor.mauve)
+    static let statusDanger = paletteInk(ProjectAccentColor.rose)
+    static let statusWarning = amberInk
+    static let statusSuccess = greenInk
     static let page = fizzAdaptiveColor(light: 0xF8F9FB, dark: 0x1E1E1F)
     static let sidebar = fizzAdaptiveColor(light: 0xF2F4F7, dark: 0x252526)
     static let cardFill = fizzAdaptiveColor(light: 0xFDFEFF, dark: 0x29292A)
@@ -181,6 +176,11 @@ enum FizzTheme {
     static let mutedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.055)
     )
+
+    // Small text uses the same swatch with more contrast against the current surface.
+    private static func paletteInk(_ color: Color) -> Color {
+        color.mix(with: controlInk, by: 0.28, in: .perceptual)
+    }
 }
 
 extension WeeklyRecapMetric {
@@ -198,10 +198,10 @@ enum ProjectAccentColor {
     static let mauve = fizzAdaptiveColor(light: 0x744CE8, dark: 0xA88BFF)
     static let slate = fizzAdaptiveColor(light: 0x2B6EF2, dark: 0x6BA4FF)
     static let sage = fizzAdaptiveColor(light: 0x0E9384, dark: 0x35D8C0)
-    private static let olive = fizzAdaptiveColor(light: 0x1D9A56, dark: 0x4CE08A)
+    static let olive = fizzAdaptiveColor(light: 0x1D9A56, dark: 0x4CE08A)
     static let ochre = fizzAdaptiveColor(light: 0xD96218, dark: 0xFF984F)
     static let rose = fizzAdaptiveColor(light: 0xD9327A, dark: 0xFF70B5)
-    private static let palette = [mauve, slate, sage, olive, ochre, rose]
+    static let palette = [mauve, slate, sage, olive, ochre, rose]
 
     static func color(for projectID: String) -> Color {
         // FNV-1a keeps project colors stable between launches.

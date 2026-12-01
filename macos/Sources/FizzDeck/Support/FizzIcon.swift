@@ -5,11 +5,13 @@ struct FizzIcon: View {
     @Environment(\.fizzIconInk) private var inheritedInk
     let symbol: String
     private let side: CGFloat
+    private let navigation: Bool
     private let ink: Color?
 
     init(_ size: FizzIconSize, symbol: String, navigation: Bool = false, ink: Color? = nil) {
         self.symbol = symbol
         self.side = size.rawValue * (navigation ? 1.1 : 1)
+        self.navigation = navigation
         self.ink = ink
     }
 
@@ -27,11 +29,12 @@ struct FizzIcon: View {
             }
         }
         .frame(width: side, height: side)
-        .foregroundStyle(ink ?? inheritedInk ?? Self.color(for: symbol))
+        .foregroundStyle(ink ?? inheritedInk ?? Self.color(for: symbol, navigation: navigation))
     }
 
-    static func color(for symbol: String) -> Color {
-        switch symbol.prefix(while: { $0 != "." }) {
+    static func color(for symbol: String, navigation: Bool = false) -> Color {
+        if navigation { return FizzTheme.secondaryInk }
+        return switch symbol.prefix(while: { $0 != "." }) {
         case "bubble", "text", "sparkles", "wand", "atom", "cpu", "brain", "point", "paintpalette", "square", "number": FizzTheme.violetInk
         case "terminal", "play", "checkmark", "checklist", "stethoscope", "lock", "bolt", "power": FizzTheme.greenInk
         case "calendar", "clock", "star", "pin", "bookmark", "folder", "shippingbox", "archivebox", "bell", "key", "diamond", "creditcard": FizzTheme.amberInk

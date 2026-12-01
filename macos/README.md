@@ -81,10 +81,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.8`, Build `41`. Override these values as needed:
+The default source build is `0.9.9.9`, Build `42`. Override these values as needed:
 
 ```sh
-VERSION=0.9.9.8 BUILD_NUM=41 ./script/build_and_run.sh --build-only
+VERSION=0.9.9.9 BUILD_NUM=42 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift tests:
@@ -119,8 +119,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.9.8-arm64.dmg
-dist/FizzDeck-0.9.9.8-arm64.dmg.sha256
+dist/FizzDeck-0.9.9.9-arm64.dmg
+dist/FizzDeck-0.9.9.9-arm64.dmg.sha256
 ```
 
 The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:

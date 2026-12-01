@@ -105,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default version is `0.9.9.8`, Build `41`. Override it when needed:
+The default source build is `0.9.9.9`, Build `42`. Override it when needed:
 
 ```sh
-VERSION=0.9.9.8 BUILD_NUM=41 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.9 BUILD_NUM=42 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.9.8-arm64.dmg`, plus a matching `FizzDeck-0.9.9.8-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.9.9-arm64.dmg`, plus a matching `FizzDeck-0.9.9.9-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 

@@ -8,7 +8,8 @@ struct WeeklyRecapRhythmPanel: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: FizzSpacing.grid) {
                     calendarSummary.fixedSize(horizontal: true, vertical: false)
-                    facts.frame(minWidth: 156, maxWidth: .infinity)
+                    Spacer(minLength: 0)
+                    facts.frame(minWidth: 156, maxWidth: 224)
                 }
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     calendarSummary
@@ -115,24 +116,40 @@ struct WeeklyRecapRhythmPanel: View {
     }
 }
 
-struct WeeklyRecapHoursPanel: View {
-    let counts: [Int]
+struct WeeklyRecapDistributionPanel: View {
+    let analysis: WeeklyRecapAnalysis
+    @Binding var byWeekday: Bool
+
+    private var weekdayLabels: (full: [String], short: [String]) {
+        var calendar = Calendar.current
+        calendar.locale = FizzL10n.locale
+        let weekdays = calendar.standaloneWeekdaySymbols
+        let abbreviated = calendar.shortStandaloneWeekdaySymbols
+        let mondayFirst = [1, 2, 3, 4, 5, 6, 0]
+        return (mondayFirst.map { weekdays[$0] }, mondayFirst.map { abbreviated[$0] })
+    }
 
     var body: some View {
+        let counts = byWeekday ? analysis.weekdaySessions : analysis.hourlySessions
+        let weekdays = weekdayLabels
         let peak = max(1, counts.max() ?? 0)
         let busiest = counts.firstIndex(of: peak)
-        Panel(title: FizzL10n.text("按小时", "By hour"), symbol: "clock", fillHeight: true) {
+        let title = byWeekday ? FizzL10n.text("按星期", "By weekday") : FizzL10n.text("按小时", "By hour")
+        let next = byWeekday ? FizzL10n.text("按小时", "By hour") : FizzL10n.text("按星期", "By weekday")
+        Panel(title: title, symbol: byWeekday ? "calendar" : "clock", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.row) {
                 if let busiest {
-                    Text(FizzL10n.text("\(hourLabel(busiest)) 最活跃", "Most active around \(hourLabel(busiest))"))
-                        .font(FizzTypography.body(.medium))
+                    let label = byWeekday ? weekdays.full[busiest] : hourLabel(busiest)
+                    Text(FizzL10n.text("\(label) 最活跃", "Most active: \(label)"))
+                        .font(FizzTypography.body(.medium)).lineLimit(1)
                 }
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(counts.indices, id: \.self) { hour in
-                        let count = counts[hour]
-                        let label = FizzL10n.text("\(hourLabel(hour)) · \(count) 次对话", "\(hourLabel(hour)) · \(SessionSummaryText.englishCount(count, "session"))")
+                HStack(alignment: .bottom, spacing: byWeekday ? 7 : 3) {
+                    ForEach(counts.indices, id: \.self) { index in
+                        let count = counts[index]
+                        let name = byWeekday ? weekdays.full[index] : hourLabel(index)
+                        let label = FizzL10n.text("\(name) · \(count) 次对话", "\(name) · \(SessionSummaryText.englishCount(count, "session"))")
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(count == 0 ? FizzTheme.hairline : FizzTheme.blueInk.opacity(count == peak ? 1 : 0.54))
+                            .fill(count == 0 ? FizzTheme.hairline : ProjectAccentColor.slate.opacity(count == peak ? 1 : 0.50))
                             .frame(height: max(2, CGFloat(count) * 112 / CGFloat(peak)))
                             .frame(maxWidth: .infinity).frame(height: 112, alignment: .bottom)
                             .contentShape(Rectangle()).help(label)
@@ -140,14 +157,24 @@ struct WeeklyRecapHoursPanel: View {
                             .accessibilityAddTraits(.isStaticText)
                     }
                 }
-                HStack(spacing: 3) {
-                    ForEach([0, 6, 12, 18], id: \.self) { hour in
-                        Text(hourLabel(hour)).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: byWeekday ? 7 : 3) {
+                    if byWeekday {
+                        ForEach(weekdays.short.indices, id: \.self) { index in
+                            Text(weekdays.short[index]).frame(maxWidth: .infinity)
+                        }
+                    } else {
+                        ForEach([0, 6, 12, 18], id: \.self) { hour in
+                            Text(hourLabel(hour)).frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                 }
                 .font(FizzTypography.monoSmall).foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(FizzL10n.text("按对话最后活动时间 · 本地时间", "By session’s last activity · Local time"))
                     .font(FizzTypography.caption).foregroundStyle(.secondary)
+            }
+        } accessory: {
+            RecapChartStepper(title: nil, scope: "distribution", previous: next, next: next) { _ in
+                byWeekday.toggle()
             }
         }
     }
@@ -233,43 +260,6 @@ struct WeeklyRecapDetails: View {
         case .failed: TagChip(text: FizzL10n.text("失败", "Failed"), tint: FizzTheme.statusDanger, compact: true)
         case .notRun: TagChip(text: FizzL10n.text("未运行", "Not run"), compact: true)
         case nil: number("—").accessibilityLabel(FizzL10n.text("测试结果未知", "Test result unknown"))
-        }
-    }
-}
-
-
-struct WeeklyRecapToolsPanel: View {
-    let analysis: WeeklyRecapAnalysis
-
-    var body: some View {
-        let peak = max(1, analysis.tools.first?.totals.sessions ?? 0)
-        Panel(title: FizzL10n.text("工具对话", "Sessions by tool"), symbol: "cpu") {
-            VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                ForEach(analysis.tools) { tool in
-                    let name = HomeDashboardModel.toolTitle(tool.id)
-                    let count = tool.totals.sessions
-                    let missing = tool.totals.cost.unpriced
-                    let errorRate = tool.totals.errorRate.formatted(.percent.precision(.fractionLength(0...1)).locale(FizzL10n.locale))
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: FizzSpacing.row) {
-                            Text(verbatim: name).font(FizzTypography.caption(.medium)).lineLimit(1)
-                                .frame(width: 95, alignment: .leading).help(name)
-                            GeometryReader { geometry in
-                                Capsule().fill(FizzTheme.selectedFill).overlay(alignment: .leading) {
-                                    Capsule().fill(Color.primary.opacity(0.7)).frame(width: geometry.size.width * CGFloat(count) / CGFloat(peak))
-                                }
-                            }
-                            .frame(height: 5).accessibilityHidden(true)
-                            Text(count.formatted(.number.locale(FizzL10n.locale))).font(FizzTypography.monoSmall(.semibold))
-                                .frame(minWidth: 32, alignment: .trailing)
-                                .accessibilityLabel(FizzL10n.text("\(count) 次对话", SessionSummaryText.englishCount(count, "session")))
-                        }
-                        Text(FizzL10n.text("\(missing) 未计价 · \(errorRate) 报错率", "\(missing) unpriced · \(errorRate) error rate"))
-                            .font(FizzTypography.caption).foregroundStyle(.secondary)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
         }
     }
 }

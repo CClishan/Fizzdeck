@@ -54,6 +54,7 @@ enum WeeklyRecapMetric: CaseIterable, Sendable {
 
 struct WeeklyRecapTotals: Equatable, Sendable {
     private(set) var sessions = 0
+    private(set) var prompts: Int?
     private(set) var errors = 0
     private(set) var timedSessions = 0
     private(set) var agentSeconds = 0.0
@@ -63,6 +64,7 @@ struct WeeklyRecapTotals: Equatable, Sendable {
 
     mutating func add(_ session: SessionRecord) {
         sessions += 1
+        if let turns = session.turnCount, turns > 0 { prompts = (prompts ?? 0) + turns }
         if session.endedWithError { errors += 1 }
         if let seconds = session.agentTimeSeconds, seconds > 0 {
             timedSessions += 1
@@ -100,6 +102,40 @@ struct WeeklyRecapTotals: Equatable, Sendable {
     var errorRate: Double { sessions > 0 ? Double(errors) / Double(sessions) : 0 }
 }
 
+enum WeeklyRecapRankMetric: CaseIterable {
+    case sessions, prompts, tokens
+
+    var title: String {
+        switch self {
+        case .sessions: FizzL10n.text("会话", "Sessions")
+        case .prompts: FizzL10n.text("提问", "Prompts")
+        case .tokens: "Tokens"
+        }
+    }
+
+    func value(_ totals: WeeklyRecapTotals) -> Double? {
+        switch self {
+        case .sessions: totals.value(.sessions)
+        case .prompts: totals.prompts.map(Double.init)
+        case .tokens: totals.value(.tokens)
+        }
+    }
+
+    func label(_ value: Double) -> String {
+        if self == .tokens { return WeeklyRecapMetric.tokens.label(value) }
+        return WeeklyRecapMetric.sessions.label(value)
+    }
+
+    func ranked(_ entries: [WeeklyRecapAnalysis.Rank]) -> [WeeklyRecapAnalysis.Rank] {
+        let measured: [(entry: WeeklyRecapAnalysis.Rank, value: Double)] = entries.compactMap { entry in
+            value(entry.totals).map { (entry, $0) }
+        }
+        return measured.sorted { lhs, rhs in
+            lhs.value == rhs.value ? lhs.entry.id < rhs.entry.id : lhs.value > rhs.value
+        }.map { $0.entry }
+    }
+}
+
 struct WeeklyRecapSession: Identifiable, Equatable, Sendable {
     let projectPath: String
     let projectName: String
@@ -134,8 +170,9 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         let upper: Double
     }
 
-    struct Tool: Identifiable, Equatable, Sendable {
+    struct Rank: Identifiable, Equatable, Sendable {
         let id: String
+        let name: String
         let totals: WeeklyRecapTotals
     }
 
@@ -146,11 +183,15 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
     let bucketTotals: [WeeklyRecapTotals]
     let daysPerBucket: Int
     let projects: [Series]
-    let tools: [Tool]
+    let tools: [Rank]
+    let projectRanks: [Rank]
+    let modelRanks: [Rank]
+    let agentPromptsByWeek: [Date: [String: Int]]
     let sessions: [WeeklyRecapSession]
     let heatmap: [Day]
     let heatmapLeadingBlanks: Int
     let hourlySessions: [Int]
+    let weekdaySessions: [Int]
     let activeDays: Int
     let streak: Int
     let busiestDay: Day?
@@ -198,6 +239,13 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         return result
     }
 
+    static func weekCalendar(_ calendar: Calendar) -> Calendar {
+        var calendar = calendar
+        calendar.firstWeekday = 2
+        calendar.minimumDaysInFirstWeek = 4
+        return calendar
+    }
+
     static func build(
         sessions: [WeeklyRecapSession], previous: WeeklyRecapTotals?, previousStart: Date?,
         start: Date, now: Date, calendar: Calendar
@@ -209,11 +257,15 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         let bucketStarts = (0..<bucketCount).map { calendar.date(byAdding: .day, value: $0 * stride, to: start) ?? start }
         var bucketTotals = Array(repeating: WeeklyRecapTotals(), count: bucketCount)
         var projectNames: [String: String] = [:]
-        var projectCounts: [String: Int] = [:]
+        var projectTotals: [String: WeeklyRecapTotals] = [:]
         var byProject: [String: [Int: WeeklyRecapTotals]] = [:]
         var byTool: [String: WeeklyRecapTotals] = [:]
+        var byModel: [String: WeeklyRecapTotals] = [:]
+        var agentPromptsByWeek: [Date: [String: Int]] = [:]
+        let weeks = weekCalendar(calendar)
         var active: [Date: Int] = [:]
         var hourlySessions = Array(repeating: 0, count: 24)
+        var weekdaySessions = Array(repeating: 0, count: 7)
         var totals = WeeklyRecapTotals()
         var longest: WeeklyRecapSession?
 
@@ -227,28 +279,29 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
             bucketTotals[index].add(record)
             active[date, default: 0] += 1
             hourlySessions[calendar.component(.hour, from: record.modified)] += 1
+            weekdaySessions[(calendar.component(.weekday, from: date) + 5) % 7] += 1
             byTool[record.tool, default: WeeklyRecapTotals()].add(record)
+            if let model = record.model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+                byModel[model, default: WeeklyRecapTotals()].add(record)
+            }
+            if let turns = record.turnCount, turns > 0, let week = weeks.dateInterval(of: .weekOfYear, for: date)?.start {
+                agentPromptsByWeek[week, default: [:]][record.tool, default: 0] += turns
+            }
             byProject[session.projectPath, default: [:]][index, default: WeeklyRecapTotals()].add(record)
             projectNames[session.projectPath] = session.projectName
-            projectCounts[session.projectPath, default: 0] += 1
+            projectTotals[session.projectPath, default: WeeklyRecapTotals()].add(record)
             if let seconds = record.agentTimeSeconds, seconds > (longest?.record.agentTimeSeconds ?? 0) {
                 longest = session
             }
         }
 
-        let projects = byProject.map { path, buckets in
-            Series(id: path, name: projectNames[path] ?? path, buckets: buckets)
-        }.sorted {
-            let left = projectCounts[$0.id, default: 0]
-            let right = projectCounts[$1.id, default: 0]
-            return left == right ? $0.id < $1.id : left > right
+        func ranks(_ groups: [String: WeeklyRecapTotals], names: [String: String] = [:]) -> [Rank] {
+            WeeklyRecapRankMetric.sessions.ranked(groups.map { id, totals in
+                Rank(id: id, name: names[id] ?? id, totals: totals)
+            })
         }
-        var tools = byTool.map { Tool(id: $0.key, totals: $0.value) }
-        tools.sort { left, right in
-            let lhs = left.totals.sessions
-            let rhs = right.totals.sessions
-            return lhs == rhs ? left.id < right.id : lhs > rhs
-        }
+        let projectRanks = ranks(projectTotals, names: projectNames)
+        let projects = projectRanks.map { Series(id: $0.id, name: $0.name, buckets: byProject[$0.id] ?? [:]) }
         let busiest = active.max { lhs, rhs in lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value < rhs.value }
             .map { Day(date: $0.key, sessions: $0.value) }
         let heatmap = (max(0, dayCount - 42)..<dayCount).compactMap { offset -> Day? in
@@ -266,9 +319,10 @@ struct WeeklyRecapAnalysis: Equatable, Sendable {
         }
         return Self(
             totals: totals, previous: previous, previousStart: previousStart, bucketStarts: bucketStarts,
-            bucketTotals: bucketTotals, daysPerBucket: stride, projects: projects, tools: tools,
+            bucketTotals: bucketTotals, daysPerBucket: stride, projects: projects, tools: ranks(byTool),
+            projectRanks: projectRanks, modelRanks: ranks(byModel), agentPromptsByWeek: agentPromptsByWeek,
             sessions: sessions.sorted { $0.record.modified == $1.record.modified ? $0.id < $1.id : $0.record.modified > $1.record.modified },
-            heatmap: heatmap, heatmapLeadingBlanks: leading, hourlySessions: hourlySessions, activeDays: active.count,
+            heatmap: heatmap, heatmapLeadingBlanks: leading, hourlySessions: hourlySessions, weekdaySessions: weekdaySessions, activeDays: active.count,
             streak: streak, busiestDay: busiest, longestSession: longest
         )
     }

@@ -6,8 +6,8 @@ struct SessionCostTotal: Equatable, Sendable {
     private(set) var unpriced = 0
 
     mutating func add(_ session: SessionRecord, countZeroAsUnpriced: Bool = false) {
-        let cost = session.costUSD ?? PricingCatalog.estimate(model: session.model, usage: session.usage)
-        if let cost, cost.isFinite, cost >= 0, !countZeroAsUnpriced || cost > 0 {
+        let cost = session.costUSD ?? PricingCatalog.estimate(model: session.model, usage: session.usage, tool: session.tool)
+        if let cost, cost.isFinite, cost >= 0, !countZeroAsUnpriced || cost > 0 || session.costIsEstimate == false {
             subtotal += cost
             priced += 1
         } else {

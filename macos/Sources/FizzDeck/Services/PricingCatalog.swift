@@ -1,75 +1,132 @@
 import Foundation
 
 enum PricingCatalog {
+    // USD per million tokens. See docs/MODEL_PRICING.md for sources and limits.
     private struct Price {
         let input: Double
-        let cachedInput: Double
-        let cacheWrite: Double
+        let cachedInput: Double?
         let output: Double
+        var maxStandardInput: Int? = nil
     }
 
-    static func estimate(model: String?, usage: TokenUsage?) -> Double? {
-        guard let model, let usage, !usage.isEmpty, let price = price(for: model) else {
+    static func estimate(model: String?, usage: TokenUsage?, tool: String? = nil) -> Double? {
+        guard let model, let usage, !usage.isEmpty,
+              usage.inputTokens >= 0, usage.cachedInputTokens >= 0,
+              usage.outputTokens >= 0, usage.reasoningOutputTokens >= 0,
+              usage.cacheWriteInputTokens == 0, let price = price(for: model) else {
             return nil
         }
 
-        let cached = min(usage.cachedInputTokens, usage.inputTokens)
-        let regular = max(0, usage.inputTokens - cached)
-        let inputCost = Double(regular) / 1_000_000 * price.input
-        let cachedCost = Double(cached) / 1_000_000 * price.cachedInput
-        let cacheWriteCost = Double(usage.cacheWriteInputTokens) / 1_000_000 * price.cacheWrite
-        let outputCost = Double(usage.outputTokens) / 1_000_000 * price.output
-        return inputCost + cachedCost + cacheWriteCost + outputCost
+        // Claude logs cache reads beside input; Gemini CLI logs thinking beside output.
+        let cached = Double(usage.cachedInputTokens)
+        let reasoning = Double(usage.reasoningOutputTokens)
+        let input = Double(usage.inputTokens) + (tool == "claude" ? cached : 0)
+        let output = Double(usage.outputTokens) + (tool == "gemini" ? reasoning : 0)
+        guard input + output == Double(usage.totalTokens), cached <= input, reasoning <= output,
+              cached == 0 || price.cachedInput != nil else { return nil }
+        // A session's total only rules a longer prompt out; it cannot prove one occurred.
+        if let limit = price.maxStandardInput, input > Double(limit) { return nil }
+        return ((input - cached) * price.input + cached * (price.cachedInput ?? 0) + output * price.output) / 1_000_000
     }
 
     private static func price(for model: String) -> Price? {
-        let name = model.lowercased()
+        let id = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let name: String
+        switch id {
+        case "opencode-go/deepseek-v4.1-flash", "tokeplus-ds/deepseek/deepseek-v4.1-flash-1017":
+            name = "deepseek-v4.1-flash-1017"
+        case "opencode-go/deepseek-v4-pro":
+            name = "deepseek-v4-pro"
+        case "our-free-model/gemini/gemini-3.8-flash":
+            name = "gemini-3.8-flash"
+        default:
+            let path = id.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            if path.count == 1 {
+                name = id
+            } else {
+                guard let prefix = providerPrefixes[path[0]], path[1].hasPrefix(prefix) else { return nil }
+                name = String(path[1])
+            }
+        }
 
-        if name.contains("gpt-5.4") || name.contains("gpt-5.3") || name.contains("gpt-5.2") || name.contains("gpt-5.1") || name.contains("gpt-5-1") || name.hasSuffix("/gpt-5") || name == "gpt-5" {
-            return Price(input: 1.25, cachedInput: 0.125, cacheWrite: 0, output: 10)
+        switch name {
+        case "gpt-6-astra":
+            return Price(input: 10, cachedInput: 1, output: 50, maxStandardInput: 272_000)
+        case "gpt-6.1-sol":
+            return Price(input: 2, cachedInput: 0.10, output: 10, maxStandardInput: 272_000)
+        case "gpt-5.5", "gpt-5.5-2026-04-23":
+            return Price(input: 5, cachedInput: 0.50, output: 30, maxStandardInput: 272_000)
+        case "gpt-5.4", "gpt-5.4-2026-03-05":
+            return Price(input: 2.50, cachedInput: 0.25, output: 15, maxStandardInput: 272_000)
+        case "gpt-5.4-pro", "gpt-5.4-pro-2026-03-05":
+            return Price(input: 30, cachedInput: nil, output: 180, maxStandardInput: 272_000)
+        case "gpt-5.4-mini", "gpt-5.4-mini-2026-03-17":
+            return Price(input: 0.75, cachedInput: 0.075, output: 4.50)
+        case "gpt-5.4-nano", "gpt-5.4-nano-2026-03-17":
+            return Price(input: 0.20, cachedInput: 0.02, output: 1.25)
+        case "gpt-5.3-codex", "gpt-5.2-codex", "gpt-5.2", "gpt-5.2-2025-12-11":
+            return Price(input: 1.75, cachedInput: 0.175, output: 14)
+        case "gpt-5.2-pro", "gpt-5.2-pro-2025-12-11":
+            return Price(input: 21, cachedInput: nil, output: 168)
+        case "gpt-5.1", "gpt-5.1-2025-11-13", "gpt-5.1-codex", "gpt-5.1-codex-max",
+             "gpt-5", "gpt-5-2025-08-07", "gpt-5-codex":
+            return Price(input: 1.25, cachedInput: 0.125, output: 10)
+        case "gpt-5-mini", "gpt-5-mini-2025-08-07", "gpt-5.1-codex-mini":
+            return Price(input: 0.25, cachedInput: 0.025, output: 2)
+        case "gpt-5-nano", "gpt-5-nano-2025-08-07":
+            return Price(input: 0.05, cachedInput: 0.005, output: 0.40)
+        case "gpt-4.1", "gpt-4.1-2025-04-14":
+            return Price(input: 2, cachedInput: 0.50, output: 8)
+        case "gpt-4.1-mini", "gpt-4.1-mini-2025-04-14":
+            return Price(input: 0.40, cachedInput: 0.10, output: 1.60)
+        case "gpt-4.1-nano", "gpt-4.1-nano-2025-04-14":
+            return Price(input: 0.10, cachedInput: 0.025, output: 0.40)
+        case "gpt-4o", "gpt-4o-2024-11-20", "gpt-4o-2024-08-06":
+            return Price(input: 2.50, cachedInput: 1.25, output: 10)
+        case "gpt-4o-2024-05-13":
+            return Price(input: 5, cachedInput: nil, output: 15)
+        case "gpt-4o-mini", "gpt-4o-mini-2024-07-18":
+            return Price(input: 0.15, cachedInput: 0.075, output: 0.60)
+        case "claude-opus-5-5", "claude-opus-5.5":
+            return Price(input: 4, cachedInput: 0.20, output: 20)
+        case "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+             "claude-opus-4-5", "claude-opus-4-5-20251101":
+            return Price(input: 5, cachedInput: 0.50, output: 25)
+        case "claude-opus-4-1", "claude-opus-4-1-20250805", "claude-opus-4-20250514":
+            return Price(input: 15, cachedInput: 1.50, output: 75)
+        case "claude-sonnet-5-5":
+            return Price(input: 2, cachedInput: 0.10, output: 10)
+        case "claude-sonnet-5":
+            return Price(input: 2, cachedInput: 0.20, output: 10)
+        case "claude-sonnet-4-6", "claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "claude-sonnet-4-20250514":
+            return Price(input: 3, cachedInput: 0.30, output: 15)
+        case "claude-haiku-5-5":
+            return Price(input: 0.10, cachedInput: 0.01, output: 0.50, maxStandardInput: 100_000)
+        case "claude-haiku-4-5", "claude-haiku-4.5", "claude-haiku-4-5-20251001":
+            return Price(input: 1, cachedInput: 0.10, output: 5)
+        case "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp", "deepseek-v4.1-flash-1017":
+            return Price(input: 0.30, cachedInput: 0.006, output: 1.20)
+        case "deepseek-v4-pro":
+            return Price(input: 1.32, cachedInput: 0.044, output: 3.96)
+        case "gemini-4-neon", "gemini-4-neon-high":
+            return Price(input: 3, cachedInput: 0.15, output: 15)
+        case "gemini-4-hydrogen", "gemini-4-hydrogen-high":
+            return Price(input: 1.50, cachedInput: 0.075, output: 7.50)
+        case "gemini-3.8-flash", "gemini-3.8-flash-medium":
+            return Price(input: 0.75, cachedInput: 0.075, output: 3.75)
+        case "grok-4.7", "grok-4.7-latest", "grok-4.6", "grok-4.6-latest":
+            return Price(input: 2, cachedInput: 0.50, output: 6, maxStandardInput: 199_999)
+        case "grok-4.5":
+            return Price(input: 2, cachedInput: 0.30, output: 6, maxStandardInput: 199_999)
+        case "grok-4.3", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning", "grok-4.20-multi-agent-0309":
+            return Price(input: 1.25, cachedInput: 0.20, output: 2.50, maxStandardInput: 199_999)
+        default:
+            return nil
         }
-        if name.contains("gpt-5-mini") {
-            return Price(input: 0.25, cachedInput: 0.025, cacheWrite: 0, output: 2)
-        }
-        if name.contains("gpt-5-nano") {
-            return Price(input: 0.05, cachedInput: 0.005, cacheWrite: 0, output: 0.4)
-        }
-        if name.contains("gpt-4.1") || name.contains("gpt-4-1") {
-            return Price(input: 2, cachedInput: 0.5, cacheWrite: 0, output: 8)
-        }
-        if name.contains("gpt-4o") {
-            return Price(input: 2.5, cachedInput: 1.25, cacheWrite: 0, output: 10)
-        }
-        if name.contains("claude-opus-5") || name.contains("claude-opus-4-5") || name.contains("claude-opus-4") {
-            return Price(input: 15, cachedInput: 1.5, cacheWrite: 18.75, output: 75)
-        }
-        if name.contains("claude-sonnet-4") {
-            return Price(input: 3, cachedInput: 0.3, cacheWrite: 3.75, output: 15)
-        }
-        if name.contains("claude-haiku-4-5") || name.contains("claude-haiku-4.5") {
-            return Price(input: 1, cachedInput: 0.1, cacheWrite: 1.25, output: 5)
-        }
-        if name.contains("deepseek") {
-            if name.contains("reasoner") || name.contains("r1") || name.contains("v4-pro") {
-                return Price(input: 0.55, cachedInput: 0.14, cacheWrite: 0, output: 2.19)
-            }
-            if name.contains("flash") {
-                return Price(input: 0.14, cachedInput: 0.014, cacheWrite: 0, output: 0.28)
-            }
-            return Price(input: 0.28, cachedInput: 0.028, cacheWrite: 0, output: 0.42)
-        }
-        if name.contains("gemini") {
-            if name.contains("flash") {
-                return Price(input: 0.15, cachedInput: 0.0375, cacheWrite: 0, output: 0.60)
-            }
-            return Price(input: 1.25, cachedInput: 0.31, cacheWrite: 0, output: 10)
-        }
-        if name.contains("grok") {
-            if name.contains("mini") || name.contains("fast") {
-                return Price(input: 0.30, cachedInput: 0.075, cacheWrite: 0, output: 0.50)
-            }
-            return Price(input: 3, cachedInput: 0.75, cacheWrite: 0, output: 15)
-        }
-        return nil
     }
+
+    private static let providerPrefixes: [Substring: String] = [
+        "openai": "gpt-", "anthropic": "claude-", "deepseek": "deepseek-",
+        "gemini": "gemini-", "google": "gemini-", "models": "gemini-", "xai": "grok-",
+    ]
 }

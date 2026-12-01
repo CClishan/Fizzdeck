@@ -288,7 +288,7 @@ struct SidebarView: View {
 
         return VStack(alignment: .leading, spacing: 1) {
             SidebarSectionHeader(title: sectionTitle) {
-                FizzIcon(.xs, symbol: copyMode == .plain ? "pin.fill" : "star.fill")
+                FizzIcon(.xs, symbol: copyMode == .plain ? "pin.fill" : "star.fill", ink: FizzTheme.secondaryInk)
             }
 
             ForEach(manualEntries) { entry in
@@ -394,7 +394,7 @@ struct SidebarView: View {
                 Button {
                     toggleGroup(group.name)
                 } label: {
-                    FizzIcon(.xs, symbol: "chevron.right")
+                    FizzIcon(.xs, symbol: "chevron.right", ink: FizzTheme.secondaryInk)
                         .rotationEffect(.degrees(isCollapsed ? 0 : 90))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
@@ -406,7 +406,7 @@ struct SidebarView: View {
                 Button {
                     Task { await store.addRoot() }
                 } label: {
-                    FizzIcon(.xs, symbol: "plus")
+                    FizzIcon(.xs, symbol: "plus", ink: FizzTheme.secondaryInk)
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }

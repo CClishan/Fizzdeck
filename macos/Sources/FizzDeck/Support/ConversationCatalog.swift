@@ -42,7 +42,7 @@ extension SessionRecord {
         if let costUSD, costUSD.isFinite, costUSD >= 0, costUSD > 0 || costIsEstimate != true {
             return (costUSD, costIsEstimate == true)
         }
-        if let calculated = PricingCatalog.estimate(model: model, usage: usage), calculated.isFinite, calculated > 0 {
+        if let calculated = PricingCatalog.estimate(model: model, usage: usage, tool: tool), calculated.isFinite, calculated > 0 {
             return (calculated, true)
         }
         return nil

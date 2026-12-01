@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import SQLite3
 
@@ -380,6 +381,14 @@ enum SessionIndex {
 
         return records
             .filter { !isInternalLLMWorkdir($0.cwd, excludedCwd: excludedCwd) }
+            .map { record in
+                // Only source costs survive a pricing change; use cached token counts for estimates.
+                guard record.costUSD == nil || record.costIsEstimate == true else { return record }
+                var priced = record
+                priced.costUSD = PricingCatalog.estimate(model: record.model, usage: record.usage, tool: record.tool)
+                priced.costIsEstimate = priced.costUSD.map { _ in true }
+                return priced
+            }
             .sorted { $0.modified > $1.modified }
     }
 
@@ -780,7 +789,6 @@ enum SessionIndex {
             startedAt: startedAt,
             endedAt: lastTimestamp ?? modified
         )
-        let cost = PricingCatalog.estimate(model: model, usage: usage)
         let current = fileStamp(file)
         let complete = coverage.covers(fileSize: stamp.fileSize) && current?.mtime == stamp.mtime
             && current?.fileSize == stamp.fileSize
@@ -794,8 +802,6 @@ enum SessionIndex {
             lastUser: lastUser,
             model: model,
             usage: usage,
-            costUSD: cost,
-            costIsEstimate: cost == nil ? nil : true,
             firstUser: firstUser,
             touchedFiles: touchedFiles,
             lastError: lastError,
@@ -1014,9 +1020,9 @@ enum SessionIndex {
                 }
             } else if topType == "cost-state" {
                 if object["hasUnknownModelCost"] as? Bool != true,
-                   let total = (object["totalCostUSD"] as? NSNumber)?.doubleValue,
-                   total > 0 {
-                    cost = total
+                   let total = object["totalCostUSD"] as? NSNumber, CFGetTypeID(total) != CFBooleanGetTypeID(),
+                   total.doubleValue.isFinite, total.doubleValue >= 0 {
+                    cost = total.doubleValue
                 }
                 if let models = object["modelUsage"] as? [String: Any] {
                     var aggregate = TokenUsage.zero
@@ -1052,9 +1058,8 @@ enum SessionIndex {
             endedAt: lastTimestamp ?? modified
         )
 
-        let finalModel = cost != nil ? costModel : messageModel
-        let finalUsage = cost != nil ? costUsage : messageUsage
-        let finalCost = cost ?? PricingCatalog.estimate(model: finalModel, usage: finalUsage)
+        let finalModel = (cost != nil ? costModel : nil) ?? messageModel
+        let finalUsage = (cost != nil ? costUsage : nil) ?? messageUsage
         let current = fileStamp(file)
         let complete = coverage.covers(fileSize: stamp.fileSize) && current?.mtime == stamp.mtime
             && current?.fileSize == stamp.fileSize
@@ -1068,8 +1073,8 @@ enum SessionIndex {
             lastUser: lastUser,
             model: finalModel,
             usage: finalUsage,
-            costUSD: finalCost,
-            costIsEstimate: finalCost == nil ? nil : cost == nil,
+            costUSD: cost,
+            costIsEstimate: cost.map { _ in false },
             firstUser: firstUser,
             touchedFiles: touchedFiles,
             lastError: lastError,
@@ -1116,7 +1121,6 @@ enum SessionIndex {
             updates: sessionDirectory.appendingPathComponent("updates.jsonl"),
             events: sessionDirectory.appendingPathComponent("events.jsonl")
         )
-        let cost = PricingCatalog.estimate(model: info.model, usage: info.usage)
         return SessionRecord(
             tool: "grok",
             id: sessionDirectory.lastPathComponent,
@@ -1125,9 +1129,7 @@ enum SessionIndex {
             modified: modified,
             lastUser: grokLastUserMessage(in: chat),
             model: info.model,
-            usage: info.usage,
-            costUSD: cost,
-            costIsEstimate: cost == nil ? nil : true
+            usage: info.usage
         )
     }
 
@@ -1750,7 +1752,6 @@ enum SessionIndex {
             }
         }
 
-        let cost = PricingCatalog.estimate(model: model, usage: usage)
         return SessionRecord(
             tool: "deepseek",
             id: file.deletingPathExtension().lastPathComponent,
@@ -1761,8 +1762,6 @@ enum SessionIndex {
             kind: .conversation,
             model: model,
             usage: usage,
-            costUSD: cost,
-            costIsEstimate: cost != nil ? true : nil,
             firstUser: firstUser,
             turnCount: turnCount
         )
@@ -1844,7 +1843,6 @@ enum SessionIndex {
                     ?? Date()
                 let title = row.title.trimmingCharacters(in: .whitespacesAndNewlines)
                 let lastUser = title.isEmpty ? nil : String(title.prefix(400))
-                let cost = PricingCatalog.estimate(model: info.model, usage: info.usage)
                 let record = SessionRecord(
                     tool: "agy",
                     id: row.id,
@@ -1854,9 +1852,7 @@ enum SessionIndex {
                     lastUser: lastUser,
                     kind: .conversation,
                     model: info.model,
-                    usage: info.usage,
-                    costUSD: cost,
-                    costIsEstimate: cost != nil ? true : nil
+                    usage: info.usage
                 )
                 entry = SessionCacheEntry(
                     mtime: stamp.mtime,

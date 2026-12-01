@@ -105,10 +105,10 @@ sudo xcodebuild -license accept
 ./macos/script/build_and_run.sh --verify
 ```
 
-默认版本为 `0.9.9.8`、Build `41`，也可以在构建时覆盖：
+源码默认构建版本为 `0.9.9.9`、Build `42`，也可以在构建时覆盖：
 
 ```sh
-VERSION=0.9.9.8 BUILD_NUM=41 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.9.9 BUILD_NUM=42 ./macos/script/build_and_run.sh --build-only
 ```
 
 产物在 `macos/dist/FizzDeck.app`。用 Xcode 调试时直接打开 `macos/Package.swift`。
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-默认输出 `macos/dist/FizzDeck-0.9.9.8-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.8-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
+默认输出 `macos/dist/FizzDeck-0.9.9.9-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.9-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
 
 ### 本地网页版
 

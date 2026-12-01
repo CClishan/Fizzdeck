@@ -554,8 +554,8 @@ final class SessionIndexTests: ChineseInterfaceTestCase {
         XCTAssertEqual(agy.usage?.cachedInputTokens, 30_000)
         XCTAssertEqual(agy.usage?.outputTokens, 750)
         XCTAssertEqual(agy.usage?.totalTokens, 45_750)
-        XCTAssertEqual(agy.costIsEstimate, true)
-        XCTAssertGreaterThan(agy.costUSD ?? 0, 0)
+        XCTAssertNil(agy.costIsEstimate)
+        XCTAssertNil(agy.costUSD)
         XCTAssertNil(agy.resumeCommand)
 
         let cwdMap = SessionIndex.buildLightweightCwdMap(homeDirectory: home, cacheFile: cacheFile)
