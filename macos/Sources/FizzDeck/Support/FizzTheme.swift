@@ -242,8 +242,13 @@ enum FizzMotion {
 }
 
 enum FizzAsset {
+    static let menuBarIconSide: CGFloat = 16
+    private static let menuBarLogoInset: CGFloat = 1
     private static let lightLogo = loadLogo(for: .light)
     private static let darkLogo = loadLogo(for: .dark)
+    static let menuBarLogo: NSImage? = loadLogo(for: .light).map {
+        sizedTemplateImage(from: $0, canvasSide: menuBarIconSide, inset: menuBarLogoInset)
+    }
 
     static let usesAppBundle = Bundle.main.bundleURL.pathExtension == "app"
         && Bundle.main.executableURL?.lastPathComponent == "FizzDeck"
@@ -254,6 +259,43 @@ enum FizzAsset {
 
     static func logoResourceName(for colorScheme: ColorScheme) -> String {
         colorScheme == .dark ? "FizzDeck_logo_dark" : "FizzDeck_logo_light"
+    }
+
+    static func aspectFitRect(source: NSSize, inside bounds: CGRect) -> CGRect {
+        guard source.width > 0, source.height > 0, bounds.width > 0, bounds.height > 0 else {
+            return bounds
+        }
+        let scale = min(bounds.width / source.width, bounds.height / source.height)
+        let size = CGSize(width: source.width * scale, height: source.height * scale)
+        return CGRect(
+            x: bounds.midX - size.width / 2,
+            y: bounds.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+    }
+
+    static func sizedTemplateImage(
+        from source: NSImage,
+        canvasSide: CGFloat,
+        inset: CGFloat = 0
+    ) -> NSImage {
+        let canvas = NSSize(width: canvasSide, height: canvasSide)
+        let image = NSImage(size: canvas, flipped: false) { rect in
+            let target = aspectFitRect(
+                source: source.size,
+                inside: rect.insetBy(dx: inset, dy: inset)
+            )
+            source.draw(
+                in: target,
+                from: NSRect(origin: .zero, size: source.size),
+                operation: .sourceOver,
+                fraction: 1
+            )
+            return true
+        }
+        image.isTemplate = true
+        return image
     }
 
     private static func loadLogo(for scheme: ColorScheme) -> NSImage? {

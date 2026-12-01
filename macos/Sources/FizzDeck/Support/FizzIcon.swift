@@ -17,7 +17,7 @@ struct FizzIcon: View {
 
     var body: some View {
         Group {
-            if let image = FizzIconAsset.image(for: symbol) {
+            if let image = FizzIconAsset.image(for: symbol, side: side) {
                 Image(nsImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -47,6 +47,10 @@ struct FizzIcon: View {
 
     static func hasBundledAsset(for symbol: String) -> Bool {
         FizzIconAsset.image(for: symbol) != nil
+    }
+
+    static func templateImage(for symbol: String, side: CGFloat) -> NSImage? {
+        FizzIconAsset.image(for: symbol, side: side)
     }
 }
 
@@ -201,20 +205,20 @@ private enum FizzIconAsset {
         "xmark.circle.fill": "x-circle",
     ]
 
-    static func image(for symbol: String) -> NSImage? {
+    static func image(for symbol: String, side: CGFloat = FizzIconSize.md.rawValue) -> NSImage? {
         let base = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
         let name = aliases[symbol] ?? aliases[base] ?? base
         let productName = productAliases[symbol] ?? productAliases[base] ?? name
-        let key = symbol as NSString
+        let key = "\(symbol)#\(Int((side * 100).rounded()))" as NSString
         if let cached = cache.object(forKey: key) {
             return cached
         }
         let bundle = FizzAsset.usesAppBundle ? Bundle.main : Bundle.module
         let folder = FizzAsset.usesAppBundle ? "Icons/Product" : "Product"
         let product = bundle.url(forResource: productName, withExtension: "svg", subdirectory: folder)
-        guard let image = product.flatMap({ NSImage(contentsOf: $0) })
+        guard let source = product.flatMap({ NSImage(contentsOf: $0) })
             ?? assetURL(named: name).flatMap({ NSImage(contentsOf: $0) }) else { return nil }
-        image.isTemplate = true
+        let image = FizzAsset.sizedTemplateImage(from: source, canvasSide: side)
         cache.setObject(image, forKey: key)
         return image
     }

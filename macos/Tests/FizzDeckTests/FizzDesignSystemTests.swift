@@ -155,6 +155,13 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         XCTAssertEqual(FizzAsset.logoResourceName(for: .dark), "FizzDeck_logo_dark")
         XCTAssertNotNil(FizzAsset.logo(for: .light))
         XCTAssertNotNil(FizzAsset.logo(for: .dark))
+        XCTAssertEqual(FizzAsset.menuBarLogo?.size, NSSize(width: 16, height: 16))
+        XCTAssertEqual(FizzAsset.menuBarLogo?.isTemplate, true)
+        for tier in FizzIconSize.allCases {
+            let expected = NSSize(width: tier.rawValue, height: tier.rawValue)
+            XCTAssertEqual(FizzIcon.templateImage(for: "checkmark.circle", side: tier.rawValue)?.size, expected)
+            XCTAssertEqual(FizzIcon.templateImage(for: "doc.on.clipboard", side: tier.rawValue)?.size, expected)
+        }
     }
 
     func testSurfacesStepUpAndTextStaysReadableInBothAppearances() {

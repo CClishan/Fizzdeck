@@ -4,6 +4,51 @@ import XCTest
 final class MenuBarRemoteTests: ChineseInterfaceTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+@MainActor
+    func testStatusImageUsesMenuBarPointSizeAcrossAllStates() throws {
+        let states: [(Int, String?)] = [
+            (0, nil),
+            (3, nil),
+            (0, "doc.on.clipboard.fill"),
+            (0, "xmark.circle"),
+        ]
+        let expected = NSSize(width: 16, height: 16)
+        for (count, symbol) in states {
+            let image = MenuBarLabel.statusImage(count: count, feedbackSymbol: symbol)
+            XCTAssertEqual(image.size, expected, "Unexpected status icon size for count=\(count) symbol=\(symbol ?? "nil")")
+            XCTAssertTrue(image.isTemplate)
+            XCTAssertTrue(image.representations.allSatisfy { $0.size == expected })
+
+            let bitmap = try XCTUnwrap(
+                NSBitmapImageRep(
+                    bitmapDataPlanes: nil,
+                    pixelsWide: 32,
+                    pixelsHigh: 32,
+                    bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true,
+                    isPlanar: false,
+                    colorSpaceName: .deviceRGB,
+                    bytesPerRow: 0,
+                    bitsPerPixel: 0
+                )
+            )
+            bitmap.size = expected
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+            image.draw(in: NSRect(origin: .zero, size: expected))
+            NSGraphicsContext.restoreGraphicsState()
+
+            var opaquePixels = 0
+            for y in 0..<32 {
+                for x in 0..<32 where (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.05 {
+                    opaquePixels += 1
+                }
+            }
+            XCTAssertGreaterThan(opaquePixels, 20, "Expected visible status glyph for count=\(count) symbol=\(symbol ?? "nil")")
+        }
+    }
+
     @MainActor
     func testStatusLabelOnlyWakesForADatedExpiryAndDoesNotRearmIt() {
         let starred = project("starred")

@@ -54,6 +54,23 @@ struct MenuBarLabel: View {
         return next
     }
 
+    static func statusImage(count: Int, feedbackSymbol: String?) -> NSImage {
+        let side = FizzAsset.menuBarIconSide
+        if count == 0, feedbackSymbol == nil, let mark = FizzAsset.menuBarLogo {
+            return mark
+        }
+        let symbol = feedbackSymbol ?? (count > 0 ? "exclamationmark.circle.fill" : "checkmark.circle")
+        if let bundled = FizzIcon.templateImage(for: symbol, side: side) {
+            return bundled
+        }
+        if let system = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            return FizzAsset.sizedTemplateImage(from: system, canvasSide: side, inset: 1)
+        }
+        let empty = NSImage(size: NSSize(width: side, height: side))
+        empty.isTemplate = true
+        return empty
+    }
+
     var body: some View {
         let count = attentionCount(at: asOf)
         let deadline = Self.nextExpiry(in: store.projects, mode: copyMode, after: asOf, preference: store.attentionPreference)
@@ -61,12 +78,8 @@ struct MenuBarLabel: View {
         let description = MenuBarHandoff.shared.feedbackTitle ?? FizzL10n.text("待处理 \(count) 项", "\(count) pending")
         // Status-item layout snapshots this view: keep its shape and image size stable.
         HStack(spacing: 4) {
-            if count == 0, feedback == nil, let mark = FizzAsset.logo(for: .light) {
-                Image(nsImage: mark).resizable().renderingMode(.template).scaledToFit()
-                    .frame(width: FizzIconSize.sm.rawValue, height: FizzIconSize.sm.rawValue)
-            } else {
-                FizzIcon(.sm, symbol: feedback?.symbol ?? (count > 0 ? "exclamationmark.circle.fill" : "checkmark.circle"))
-            }
+            Image(nsImage: Self.statusImage(count: count, feedbackSymbol: feedback?.symbol))
+                .renderingMode(.template)
             Text("\(count)").font(FizzTypography.caption(.semibold))
         }
         .foregroundStyle(.primary)
