@@ -58,7 +58,8 @@ struct WorkbenchDashboardView: View {
                             header(focus: focus, attentionCount: attentionCount)
                             WorkbenchActionMap(
                                 width: contentWidth, viewportHeight: proxy.size.height,
-                                attentionItems: items, now: now, showsTabs: copyMode == .pro
+                                attentionItems: items, now: now, showsTabs: copyMode == .pro,
+                                brokenCount: brokenCount(in: focus)
                             )
                             activityPanels(width: contentWidth, activityNow: activityNow)
                             WorkbenchStatusCard(

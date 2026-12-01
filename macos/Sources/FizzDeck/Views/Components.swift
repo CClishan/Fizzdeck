@@ -55,6 +55,7 @@ struct FizzActionButton: View {
     var height: FizzControlHeight = .standard
     var prominence: FizzButtonProminence = .secondary
     var role: ButtonRole? = nil
+    var iconInk: Color? = nil
     var keyboardNavigation = false
     let action: () -> Void
 
@@ -64,12 +65,12 @@ struct FizzActionButton: View {
         Button(role: role, action: action) {
             HStack(spacing: 6) {
                 if let symbol {
-                    FizzIcon(.sm, symbol: symbol)
+                    FizzIcon(.sm, symbol: symbol, ink: iconInk)
                         .accessibilityHidden(true)
                 }
                 Text(title)
                     .font(FizzTypography.body(.medium))
-                    .lineLimit(1)
+                    .lineLimit(1, reservesSpace: false)
             }
             .padding(.horizontal, 10)
             .frame(height: height.rawValue)
@@ -91,6 +92,7 @@ struct FizzIconButton: View {
     var height: FizzControlHeight = .standard
     var prominence: FizzButtonProminence = .secondary
     var role: ButtonRole? = nil
+    var iconInk: Color? = nil
     let action: () -> Void
 
     private var isProminent: Bool { prominence == .primary && role != .destructive }
@@ -98,7 +100,7 @@ struct FizzIconButton: View {
     var body: some View {
         let side = height.rawValue
         Button(role: role, action: action) {
-            FizzIcon(height == .standard ? .md : .sm, symbol: symbol)
+            FizzIcon(height == .standard ? .md : .sm, symbol: symbol, ink: iconInk)
                 .frame(width: side, height: side)
                 .contentShape(Circle())
                 .modifier(FizzGlassLabelInk(prominent: isProminent))

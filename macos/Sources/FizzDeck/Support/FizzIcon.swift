@@ -34,6 +34,8 @@ struct FizzIcon: View {
 
     static func color(for symbol: String, navigation: Bool = false) -> Color {
         if navigation { return FizzTheme.secondaryInk }
+        // The outline star is a neutral control. Only star.fill is the amber mark.
+        if symbol == "star" { return FizzTheme.controlInk }
         return switch symbol.prefix(while: { $0 != "." }) {
         case "bubble", "text", "sparkles", "wand", "atom", "cpu", "brain", "point", "paintpalette", "square", "number": FizzTheme.violetInk
         case "terminal", "play", "checkmark", "checklist", "stethoscope", "lock", "bolt", "power": FizzTheme.greenInk
@@ -192,7 +194,6 @@ enum FizzIconAsset {
         "square.grid.3x3": "grid-3x3",
         "square.stack.3d.up": "layers",
         "star": "star",
-        "star.fill": "star",
         "star.slash": "star-off",
         "stethoscope": "stethoscope",
         "stop": "stop",
@@ -209,6 +210,9 @@ enum FizzIconAsset {
     ]
 
     static func image(for symbol: String) -> NSImage? {
+        // "star" is the outline asset. "star.fill" must stay the native filled symbol;
+        // dropping ".fill" would resolve the same outline through aliases["star"].
+        if symbol == "star.fill" { return nil }
         let base = symbol.hasSuffix(".fill") ? String(symbol.dropLast(5)) : symbol
         let name = aliases[symbol] ?? aliases[base] ?? base
         let productName = productAliases[symbol] ?? productAliases[base] ?? name

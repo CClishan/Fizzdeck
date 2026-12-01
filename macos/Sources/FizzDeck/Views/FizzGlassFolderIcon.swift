@@ -50,10 +50,11 @@ struct FizzGlassFolderIcon: View {
 
             if let title {
                 Text(verbatim: title)
-                    .font(height < 60 ? FizzTypography.micro(.semibold) : FizzTypography.caption(.semibold))
+                    .font(height < 72 ? FizzTypography.micro(.semibold) : FizzTypography.caption(.semibold))
                     .foregroundStyle(FizzTheme.controlInk)
-                    .lineLimit(height < 60 ? 1 : 2)
-                    .truncationMode(.tail)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.80)
+                    .truncationMode(.middle)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .padding(.horizontal, max(7, width * 0.11))
                     .padding(.bottom, height * 0.12)

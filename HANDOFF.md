@@ -2,6 +2,14 @@
 
 更新：2026-12-01。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## 厚立体 Cube、工作台互动与原生细节 · `02992dc` 之后 · 已实窗复核，仅本地提交
+
+- 3D 机器人定型为厚立体 Cube（`0.88 × 1.04 × 1.56`，左前上方 3/4 视角）。外壳是黑半透磨砂，屏幕是浅灰半透磨砂宽眼，天线球为哑光朱红 `0xD9363E`，灯光压低反光。浅色/暗色实窗截图在 [output/grok-v3-review-20261201/](output/grok-v3-review-20261201/)。
+- 首启：项目吸入结束后播放 `.celebrating` 欢呼和星点粒子；树形引导线与悬停底、分隔线对齐；权限卡片去掉左侧图标；远景文件夹标题保持单行；主目录显示 `~/ · 主目录`。
+- 工作台：3D 机器人停在正中 Mac mini 上方，悬停左右卡片会转头，表情跟随 AI 对话和待处理状态，点击有轻震、跳跃和磨砂短句气泡。左侧连线按端口总线分口并带细光晕，「接着做」卡片悬停提亮。
+- 其他原生修复：星标使用实心琥珀金；侧边栏去掉「7 天内活跃（自动）」且分组默认折叠；费用来源弹层「正在对账…」不再被顶起；分享卡不写「未计价」；体检详情可「交给 Agent 处理」，生成脱敏提示词后复制，并唤醒 Codex、Claude 或终端。
+- `swift test --package-path macos` **525 项通过、1 项既有压测跳过、0 失败**；`swift build --package-path macos` 通过。未推送、未换装 `/Applications/FizzDeck.app`，未改 `~/.repodeck/`。网页改动留在工作区。
+
 ## v0.9.16 / Build 49 · 首启环绕舞台、磨砂文件夹与 3D 机器人 · 已换装并本地提交
 
 - 接入 [DiscoveryScanLogo.usdz](macos/Resources/DiscoveryScanLogo.usdz)（117,339 字节、8,956 面），按浅/暗外观切换机器人外壳材质：浅色模式使用磨砂阳极氧化红（`0xC23D45`），暗色模式使用喷砂深空金属灰（`0x555B63`），搭配深烟熏有色发光玻璃屏与红色天线球；隔离浅色实窗截屏（[light-mode-red-mascot.png](output/local-build49-20261201/light-mode-red-mascot.png)）已核对。

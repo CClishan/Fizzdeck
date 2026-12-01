@@ -60,6 +60,34 @@ final class FirstRunStageTests: XCTestCase {
             ),
             .delighted
         )
+        XCTAssertEqual(
+            FirstRunStageMath.resolveExpression(
+                isPlaces: false, isScanning: false, isPermissions: true,
+                discoveredCount: 8, selectedCount: 8, hasIssues: false, delighted: true,
+                isCelebrating: true
+            ),
+            .celebrating
+        )
+        XCTAssertEqual(
+            FirstRunStageMath.resolveExpression(
+                isPlaces: false, isScanning: false, isPermissions: true, isIngesting: true,
+                discoveredCount: 8, selectedCount: 8, hasIssues: false, delighted: false,
+                isCelebrating: true
+            ),
+            .ingesting
+        )
+    }
+
+    func testCelebrationDotsTravelOutAndFade() {
+        let start = FirstRunCelebration.dots(elapsed: 0)
+        XCTAssertEqual(start.count, FirstRunCelebration.count)
+        XCTAssertTrue(start.allSatisfy { $0.opacity == 0 && $0.x == 0 && $0.y == 0 })
+        let mid = FirstRunCelebration.dots(elapsed: 0.45)
+        XCTAssertGreaterThan(mid.map { hypot($0.x, $0.y) }.max() ?? 0, 16)
+        XCTAssertTrue(mid.contains { $0.star })
+        XCTAssertTrue(mid.contains { !$0.star })
+        let end = FirstRunCelebration.dots(elapsed: FirstRunCelebration.duration)
+        XCTAssertTrue(end.allSatisfy { $0.opacity == 0 })
     }
 
     func testOrbitHasClearanceAndKeepsEarlierArrivalsStable() {
@@ -191,11 +219,49 @@ final class FirstRunStageTests: XCTestCase {
         }
     }
 
-    func testMascotShellSwitchesToCrimsonInLightMode() throws {
+    func testMascotShellUsesFrostedFolderColors() throws {
         let light = try XCTUnwrap(FizzTheme.mascotShell(for: .light).usingColorSpace(.sRGB))
         let dark = try XCTUnwrap(FizzTheme.mascotShell(for: .dark).usingColorSpace(.sRGB))
         XCTAssertNotEqual(light, dark)
-        XCTAssertGreaterThan(light.redComponent, light.greenComponent + 0.3)
-        XCTAssertGreaterThan(light.redComponent, light.blueComponent + 0.3)
+        for color in [light, dark] {
+            XCTAssertLessThan(color.redComponent, 0.28)
+            XCTAssertLessThan(color.greenComponent, 0.28)
+            XCTAssertLessThan(color.blueComponent, 0.28)
+            XCTAssertLessThan(abs(color.redComponent - color.greenComponent), 0.04)
+            XCTAssertLessThan(abs(color.greenComponent - color.blueComponent), 0.04)
+        }
+        XCTAssertGreaterThan(light.redComponent, dark.redComponent)
+        XCTAssertEqual(light.redComponent, CGFloat(0x33) / 255, accuracy: 0.001)
+        XCTAssertEqual(light.blueComponent, CGFloat(0x35) / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.redComponent, CGFloat(0x2C) / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.blueComponent, CGFloat(0x30) / 255, accuracy: 0.001)
+
+        let lightScreen = try XCTUnwrap(FizzTheme.mascotScreen(for: .light).usingColorSpace(.sRGB))
+        let darkScreen = try XCTUnwrap(FizzTheme.mascotScreen(for: .dark).usingColorSpace(.sRGB))
+        XCTAssertEqual(lightScreen.redComponent, CGFloat(0xD8) / 255, accuracy: 0.001)
+        XCTAssertEqual(lightScreen.blueComponent, CGFloat(0xDF) / 255, accuracy: 0.001)
+        XCTAssertEqual(darkScreen.redComponent, CGFloat(0xC2) / 255, accuracy: 0.001)
+        XCTAssertEqual(darkScreen.blueComponent, CGFloat(0xCC) / 255, accuracy: 0.001)
+        XCTAssertGreaterThan(lightScreen.redComponent, darkScreen.redComponent)
+        XCTAssertLessThan(lightScreen.redComponent, 0.90)
+        XCTAssertGreaterThan(darkScreen.redComponent, 0.70)
+
+        let lightInk = try XCTUnwrap(FizzTheme.mascotInk(for: .light).usingColorSpace(.sRGB))
+        let darkInk = try XCTUnwrap(FizzTheme.mascotInk(for: .dark).usingColorSpace(.sRGB))
+        for ink in [lightInk, darkInk] {
+            XCTAssertEqual(ink.redComponent, CGFloat(0x26) / 255, accuracy: 0.001)
+            XCTAssertEqual(ink.blueComponent, CGFloat(0x2C) / 255, accuracy: 0.001)
+            XCTAssertLessThan(ink.redComponent, 0.20)
+        }
+        XCTAssertGreaterThan(lightScreen.redComponent, lightInk.redComponent + 0.60)
+        XCTAssertGreaterThan(darkScreen.redComponent, darkInk.redComponent + 0.55)
+
+        let antenna = try XCTUnwrap(FizzTheme.mascotAntenna.usingColorSpace(.sRGB))
+        XCTAssertEqual(antenna.redComponent, CGFloat(0xD9) / 255, accuracy: 0.001)
+        XCTAssertEqual(antenna.greenComponent, CGFloat(0x36) / 255, accuracy: 0.001)
+        XCTAssertEqual(antenna.blueComponent, CGFloat(0x3E) / 255, accuracy: 0.001)
+        XCTAssertGreaterThan(antenna.redComponent, 0.80)
+        XCTAssertLessThan(antenna.greenComponent, 0.30)
+        XCTAssertGreaterThan(antenna.redComponent, antenna.greenComponent + 0.50)
     }
 }

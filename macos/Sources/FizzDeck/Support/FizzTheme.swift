@@ -175,13 +175,17 @@ enum FizzTheme {
     static let folderSpine = Color(nsColor: fizzHexColor(0x333335))
     static let folderGlass = fizzAdaptiveColor(light: 0xF4F4F3, dark: 0x373739)
 
-    // The mascot is a lit object with an anodized matte shell per appearance.
-    static let mascotShell = fizzHexColor(0x555B63)
-    static let mascotShellLight = fizzHexColor(0xC23D45)
-    static let mascotScreen = fizzHexColor(0x10141B)
-    static let mascotInk = fizzHexColor(0xFFF3E5)
+    // Frosted mascot: dark shell, light-gray screen, charcoal face, matte true red antenna.
+    static let mascotShell = fizzHexColor(0x2C2D30)
+    static let mascotShellLight = fizzHexColor(0x333335)
+    static let mascotScreen = fizzHexColor(0xC2C6CC)
+    static let mascotScreenLight = fizzHexColor(0xD8DADF)
+    static let mascotInk = fizzHexColor(0x26282C)
+    static let mascotInkLight = fizzHexColor(0x26282C)
+    static let mascotStudio = fizzHexColor(0x242528)
+    static let mascotStudioLift = fizzHexColor(0x3C3E42)
     static let mascotRim = fizzHexColor(0xECF3FF)
-    static let mascotAntenna = fizzHexColor(0xC8444C)
+    static let mascotAntenna = fizzHexColor(0xD9363E)
     static let mascotGlowReady = fizzHexColor(0x867CC0)
     static let mascotGlowScan = fizzHexColor(0x51BECE)
     static let mascotGlowJoy = fizzHexColor(0x60C9A6)
@@ -197,11 +201,19 @@ enum FizzTheme {
         colorScheme == .dark ? mascotShell : mascotShellLight
     }
 
+    static func mascotScreen(for colorScheme: ColorScheme) -> NSColor {
+        colorScheme == .dark ? mascotScreen : mascotScreenLight
+    }
+
+    static func mascotInk(for colorScheme: ColorScheme) -> NSColor {
+        colorScheme == .dark ? mascotInk : mascotInkLight
+    }
+
     static func mascotGlow(for expression: DiscoveryMascotExpression) -> NSColor {
         switch expression {
         case .ready: mascotGlowReady
         case .scanStart, .looking: mascotGlowScan
-        case .found, .ingesting, .delighted: mascotGlowJoy
+        case .found, .ingesting, .delighted, .celebrating: mascotGlowJoy
         case .empty, .needsAttention: mascotGlowAttention
         }
     }

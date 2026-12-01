@@ -15,6 +15,7 @@ struct FirstRunTopology: View {
     let scanPulseID: UUID?
     let isScanLaunchWindow: Bool
     let ingestion: FirstRunIngestion?
+    let celebratedAt: ContinuousClock.Instant?
     let compact: Bool
     let onSelectTile: (String) -> Void
     let onRevealInFinder: (String) -> Void
@@ -46,7 +47,8 @@ struct FirstRunTopology: View {
                             expression: FirstRunStageMath.resolveExpression(
                                 isPlaces: isPlaces, isScanning: scanning, isPermissions: settled,
                                 isScanLaunchWindow: isScanLaunchWindow, isIngesting: ingestion != nil, discoveredCount: arrivals.count,
-                                selectedCount: selectedIDs.count, hasIssues: hasIssues, delighted: false
+                                selectedCount: selectedIDs.count, hasIssues: hasIssues, delighted: false,
+                                isCelebrating: celebratedAt != nil
                             ),
                             scanPulseID: scanPulseID,
                             foundAt: last?.startsAt,
@@ -59,6 +61,14 @@ struct FirstRunTopology: View {
                     )
                     .frame(width: layout.machine.width)
                     .position(x: layout.machine.midX, y: layout.machine.midY)
+
+                    if let celebratedAt, !reduceMotion {
+                        FirstRunCelebrationLayer(startedAt: celebratedAt)
+                            .frame(width: 180, height: 140)
+                            .position(x: layout.machine.midX, y: layout.machine.minY + 6)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 
                     if ingestion == nil {
                         ForEach(folders) { folder in
@@ -356,5 +366,54 @@ private struct DiscoveryEntrance<Content: View>: View {
                 guard !Task.isCancelled else { return }
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.66)) { appearedAt = deadline }
             }
+    }
+}
+
+private struct FirstRunCelebrationLayer: View {
+    let startedAt: ContinuousClock.Instant
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+            let elapsed = startedAt.duration(to: .now)
+            let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+            Canvas { context, size in
+                let dots = FirstRunCelebration.dots(elapsed: seconds)
+                let center = CGPoint(x: size.width / 2, y: size.height * 0.38)
+                let travel = min(1, max(0, seconds / FirstRunCelebration.duration))
+                let ringRadius = 16 + 52 * travel
+                let ringOpacity = max(0, 0.26 * (1 - travel))
+                let ring = Path(ellipseIn: CGRect(
+                    x: center.x - ringRadius,
+                    y: center.y - ringRadius * 0.46,
+                    width: ringRadius * 2,
+                    height: ringRadius * 0.92
+                ))
+                context.stroke(ring, with: .color(FizzTheme.controlInk.opacity(ringOpacity)), lineWidth: 1)
+                for dot in dots {
+                    let color = dot.star
+                        ? ProjectAccentColor.slate.opacity(dot.opacity * 0.85)
+                        : FizzTheme.controlInk.opacity(dot.opacity)
+                    let point = CGPoint(x: center.x + dot.x, y: center.y + dot.y)
+                    if dot.star {
+                        context.fill(starPath(center: point, radius: dot.radius + 1.2), with: .color(color))
+                    } else {
+                        let rect = CGRect(x: point.x - dot.radius, y: point.y - dot.radius, width: dot.radius * 2, height: dot.radius * 2)
+                        context.fill(Path(ellipseIn: rect), with: .color(color))
+                    }
+                }
+            }
+        }
+    }
+
+    private func starPath(center: CGPoint, radius: CGFloat) -> Path {
+        var path = Path()
+        for index in 0..<8 {
+            let angle = (CGFloat(index) * .pi / 4) - .pi / 2
+            let reach = index.isMultiple(of: 2) ? radius : radius * 0.38
+            let point = CGPoint(x: center.x + cos(angle) * reach, y: center.y + sin(angle) * reach)
+            if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        return path
     }
 }

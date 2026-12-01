@@ -217,6 +217,7 @@ struct DoctorWorkspaceView: View {
                             store.openProject(entry.project, tab: .version)
                         }
                     }
+                    DoctorAgentHandoff(project: entry.project, issue: issue)
                 }
             }
         }

@@ -414,6 +414,51 @@ final class WeeklyRecapShareTests: ChineseInterfaceTestCase {
         }
     }
 
+    func testShareCardsOmitUnpricedCostNotes() throws {
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let path = "/tmp/fizzdeck-share-cost"
+        func record(_ id: String, cost: Double?) -> WeeklyRecapSession {
+            WeeklyRecapSession(
+                projectPath: path,
+                projectName: "Share",
+                record: SessionRecord(tool: "codex", id: id, cwd: path, startedAt: now, modified: now, costUSD: cost)
+            )
+        }
+        let mixed = WeeklyRecapAnalysis.build(
+            sessions: [record("priced", cost: 1.5), record("open", cost: 0)],
+            previous: nil, previousStart: nil, start: now, now: now, calendar: .current
+        )
+        let mixedShare = WeeklyRecapShareData(range: .week, start: now, end: now, calendar: .current, analysis: mixed)
+        let mixedCost = try XCTUnwrap(mixedShare.metrics.first { $0.kind == .cost })
+        XCTAssertEqual(mixedCost.detail, "1 次对话")
+        XCTAssertFalse(mixedCost.value.contains("未计价"))
+        XCTAssertFalse(mixedCost.detail.localizedCaseInsensitiveContains("unpriced"))
+        let mixedCard = WeeklyRecapShareContent(data: mixedShare, hideProjectNames: false)
+        XCTAssertEqual(mixedCard.metrics.first { $0.kind == .cost }?.detail, "1 次对话")
+
+        let none = WeeklyRecapAnalysis.build(
+            sessions: [record("a", cost: 0), record("b", cost: 0)],
+            previous: nil, previousStart: nil, start: now, now: now, calendar: .current
+        )
+        let noneShare = WeeklyRecapShareData(range: .week, start: now, end: now, calendar: .current, analysis: none)
+        let noneCost = try XCTUnwrap(noneShare.metrics.first { $0.kind == .cost })
+        XCTAssertEqual(noneCost.value, "—")
+        XCTAssertEqual(noneCost.detail, "")
+
+        let project = fixtureProject(path: path, name: "Share", records: [
+            SessionRecord(tool: "codex", id: "priced", cwd: path, startedAt: now, modified: now, costUSD: 1.5),
+            SessionRecord(tool: "codex", id: "open", cwd: path, startedAt: now, modified: now, costUSD: 0),
+        ])
+        let report = WeeklyRecapShareData(project: project, now: now, calendar: .current)
+        let rendered = WeeklyRecapShareContent(data: report, hideProjectNames: false)
+        for metric in report.metrics + rendered.metrics where metric.kind == .cost {
+            XCTAssertFalse(metric.value.contains("未计价"))
+            XCTAssertFalse(metric.detail.contains("未计价"))
+            XCTAssertFalse(metric.value.localizedCaseInsensitiveContains("unpriced"))
+            XCTAssertFalse(metric.detail.localizedCaseInsensitiveContains("unpriced"))
+        }
+    }
+
     private func fixtureProject(path: String, name: String, records: [SessionRecord]) -> RepoProject {
         var summary = SessionSummary.empty
         summary.recentSessions = records

@@ -115,7 +115,8 @@ struct MarkDiffRestoreSheet: View {
                     FizzActionButton(
                         title: currentMark.pinned ? FizzL10n.text("取消保留", "Unpin") : FizzL10n.text("永久保留", "Keep permanently"),
                         symbol: currentMark.pinned ? "star.fill" : "star",
-                        height: .compact
+                        height: .compact,
+                        iconInk: currentMark.pinned ? FizzTheme.amberInk : nil
                     ) {
                         Task { await togglePin() }
                     }

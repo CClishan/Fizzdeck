@@ -72,6 +72,15 @@ extension WeeklyRecapShareData {
         }
     }
 
+    /// Share cards mention priced conversations only. Unpriced counts stay in the app, not on the card.
+    private static func shareCostDetail(_ cost: SessionCostTotal) -> String {
+        guard cost.priced > 0 else { return "" }
+        return FizzL10n.text(
+            "\(cost.priced) 次对话",
+            SessionSummaryText.englishCount(cost.priced, "conversation")
+        )
+    }
+
     var period: String {
         switch labels {
         case let .supplied(period, _): return period
@@ -92,13 +101,16 @@ extension WeeklyRecapShareData {
         case let .report(_, _, _, _, totals):
             return WeeklyRecapMetric.allCases.map { metric in
                 let value = totals.value(metric)
-                let label = if metric == .agentTime, let value, value >= 3_600 {
+                let label = if metric == .cost, totals.cost.priced == 0 {
+                    "—"
+                } else if metric == .agentTime, let value, value >= 3_600 {
                     Duration.seconds(value).formatted(.units(allowed: [.hours, .minutes], width: .narrow,
                                                              maximumUnitCount: 2).locale(FizzL10n.locale))
                 } else {
                     metric.label(value)
                 }
-                return .init(kind: metric, title: metric.title, value: label, detail: totals.detail(metric))
+                let detail = metric == .cost ? Self.shareCostDetail(totals.cost) : totals.detail(metric)
+                return .init(kind: metric, title: metric.title, value: label, detail: detail)
             }
         }
     }
@@ -142,8 +154,12 @@ struct WeeklyRecapShareContent: Sendable {
 
         period = displayText(data.period, limit: 80, isPeriod: true)
         metrics = data.metrics.prefix(4).map {
-            .init(kind: $0.kind, title: displayText($0.title, limit: 32), value: displayText($0.value, limit: 24),
-                  detail: displayText($0.detail, limit: 40))
+            .init(
+                kind: $0.kind,
+                title: displayText($0.title, limit: 32),
+                value: Self.withoutUnpricedNote(displayText($0.value, limit: 24), empty: "—"),
+                detail: Self.withoutUnpricedNote(displayText($0.detail, limit: 40), empty: "")
+            )
         }
         trendTitle = data.trendMetric == .agentTime ? FizzL10n.text("已记录时长趋势", "Recorded time") : FizzL10n.text("对话趋势", "Sessions over time")
         projectCount = data.isProjectReport ? 1 : data.projects.count
@@ -177,6 +193,12 @@ struct WeeklyRecapShareContent: Sendable {
 
     func legendName(at index: Int) -> String {
         series[index].name ?? FizzL10n.text("项目 \(index + 1)", "Project \(index + 1)")
+    }
+
+    private static func withoutUnpricedNote(_ text: String, empty: String) -> String {
+        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        if text.contains("未计价") || folded.contains("unpriced") { return empty }
+        return text
     }
 
     private static func safeText(_ raw: String, isPeriod: Bool = false) -> String {

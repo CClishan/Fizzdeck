@@ -1,5 +1,13 @@
 # 本轮验收索引 · 2026-11-27
 
+## 厚立体 Cube、工作台互动与原生细节 · 2026-12-01
+
+- 浅色/暗色实窗截图：[首启浅色](output/grok-v3-review-20261201/first-run-light.png)、[首启暗色](output/grok-v3-review-20261201/first-run-dark.png)、[工作台浅色](output/grok-v3-review-20261201/workbench-light.png)、[工作台暗色](output/grok-v3-review-20261201/workbench-dark.png)。核对厚 Cube、黑半透磨砂壳、浅灰宽眼屏、朱红天线球 `0xD9363E`，以及工作台分口连线。
+- 首启吸入结束有 `.celebrating` 欢呼和星点；树形线与悬停/分隔线对齐；权限行无左侧图标；远景文件夹单行标题；主目录为 `~/ · 主目录`。
+- 工作台 Mac mini 上方接入 3D 机器人：左右悬停视线、状态表情、点击轻震跳跃和磨砂短句。「接着做」卡片悬停提亮。
+- 星标实心琥珀金；侧边栏移除「7 天内活跃（自动）」且分组默认折叠；费用弹层对齐；分享卡去掉「未计价」；体检可交给 Agent，提示词脱敏后可复制并唤醒 Codex / Claude / 终端。
+- `swift test --package-path macos` **525 通过、1 项既有压测跳过、0 失败**；`swift build --package-path macos` 通过。仅本地提交，未推送、未换装。
+
 ## v0.9.16 / Build 49 · 浅色红框 3D 实窗核对、打包与本地换装 · 2026-12-01
 
 - 隔离状态目录强启浅色模式实窗截屏核对（[light-mode-red-mascot.png](output/local-build49-20261201/light-mode-red-mascot.png)）：3D 机器人浅色磨砂阳极氧化红机身、深烟熏玻璃屏、红球天线与 Mac mini 接触阴影渲染正常；三档景深磨砂玻璃文件夹错落环绕，纯文字步骤胶囊、层级缩进线框、炭黑主按钮与复选框对齐。

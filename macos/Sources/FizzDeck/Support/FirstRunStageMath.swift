@@ -10,6 +10,7 @@ enum DiscoveryMascotExpression: Equatable, Sendable {
     case empty
     case needsAttention
     case delighted
+    case celebrating
 }
 
 enum FirstRunStageMath {
@@ -214,9 +215,11 @@ enum FirstRunStageMath {
         discoveredCount: Int,
         selectedCount: Int,
         hasIssues: Bool,
-        delighted: Bool
+        delighted: Bool,
+        isCelebrating: Bool = false
     ) -> DiscoveryMascotExpression {
         if isIngesting { return .ingesting }
+        if isCelebrating { return .celebrating }
         if delighted { return .delighted }
         if isScanning { return isScanLaunchWindow ? .scanStart : .looking }
         if isPlaces { return .ready }
@@ -361,5 +364,36 @@ enum FirstRunPortBus {
         let n = side.normal
         return (CGPoint(x: r.midX + x * c - y * s, y: r.midY + x * s + y * c),
                 CGVector(dx: n.dx * c - n.dy * s, dy: n.dx * s + n.dy * c))
+    }
+}
+
+enum FirstRunCelebration {
+    static let duration = 0.9
+    static let count = 11
+
+    struct Dot: Equatable {
+        var x: CGFloat
+        var y: CGFloat
+        var radius: CGFloat
+        var opacity: Double
+        var star: Bool
+    }
+
+    static func dots(elapsed: Double) -> [Dot] {
+        let t = min(1, max(0, elapsed / duration))
+        let travel = t * (2 - t)
+        let fade = t < 0.12 ? t / 0.12 : max(0, 1 - (t - 0.12) / 0.88)
+        return (0..<count).map { index in
+            let angle = (Double(index) / Double(count)) * Double.pi * 2 - Double.pi / 2
+            let distance = (22 + CGFloat(index % 4) * 8) * travel
+            let fall = 14 * t * t
+            return Dot(
+                x: CGFloat(cos(angle)) * distance,
+                y: CGFloat(sin(angle)) * distance * 0.72 + fall,
+                radius: index.isMultiple(of: 2) ? 2.2 : 1.5,
+                opacity: fade * (index.isMultiple(of: 2) ? 0.72 : 0.48),
+                star: index.isMultiple(of: 3)
+            )
+        }
     }
 }

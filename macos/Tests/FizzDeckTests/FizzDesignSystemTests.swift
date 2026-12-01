@@ -268,7 +268,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|folderGlass"
         let projects = "mauve|slate|sage|olive|ochre|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #")\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
-        let material = #"\b(?:mascot(?:Shell(?:Light)?|Screen|Ink|Rim|Antenna|Glow(?:Ready|Scan|Joy|Attention))\s*=\s*fizzHexColor|folderSpine\s*=\s*Color\(nsColor:\s*fizzHexColor)\(0x[\dA-F]{6}\)"#
+        let material = #"\b(?:mascot(?:Shell(?:Light)?|Screen(?:Light)?|Ink(?:Light)?|Studio(?:Lift)?|Rim|Antenna|Glow(?:Ready|Scan|Joy|Attention))\s*=\s*fizzHexColor|folderSpine\s*=\s*Color\(nsColor:\s*fizzHexColor)\(0x[\dA-F]{6}\)"#
         let converter = #"\bNSColor\(\s*srgbRed:\s*CGFloat\(\(hex >> 16\)"#
         try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, material, converter].joined(separator: "|")])
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
@@ -280,6 +280,11 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Views/DiscoveryMapView.swift": #"\bfocused\s*\?\s*FizzTheme\.accent\b"#,
             "Views/OverviewTabView.swift": #"\bisDropTargeted \? FizzTheme\.accent : FizzTheme\.stroke\b"#,
         ])
+    }
+
+    @MainActor func testStarFillDoesNotReuseTheOutlineAsset() {
+        XCTAssertNotNil(FizzIconAsset.image(for: "star"))
+        XCTAssertNil(FizzIconAsset.image(for: "star.fill"))
     }
 
     @MainActor func testBundledSidebarAssets() {

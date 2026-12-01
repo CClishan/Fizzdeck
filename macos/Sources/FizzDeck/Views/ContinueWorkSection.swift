@@ -33,12 +33,15 @@ struct ContinueWorkSection: View {
 }
 
 private struct ContinueWorkCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let project: RepoProject
     let item: ContinueWorkItem?
     let minimumHeight: CGFloat
     let onOpen: () -> Void
 
     @State private var showsActions = false
+    @State private var hovering = false
 
     var body: some View {
         let showActions = { showsActions = true }
@@ -72,7 +75,14 @@ private struct ContinueWorkCard: View {
                 }
                 .padding(.trailing, FizzSpacing.card)
         }
-        .fizzCard(radius: FizzRadius.card)
+        .fizzCard(radius: FizzRadius.card, fill: hovering ? FizzTheme.elevatedFill : FizzTheme.cardFill)
+        .overlay {
+            RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
+                .strokeBorder(FizzTheme.controlInk.opacity(hovering ? 0.28 : 0), lineWidth: FizzTheme.hairlineWidth)
+                .allowsHitTesting(false)
+        }
+        .onHover { hovering = $0 }
+        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering)
     }
 
     private var projectSummary: some View {

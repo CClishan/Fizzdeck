@@ -260,12 +260,16 @@ private struct ProjectHeroActions: View {
 
     var body: some View {
         HStack(spacing: FizzSpacing.row) {
-            FizzIconButton(title: starTitle, symbol: project.starred ? "star.fill" : "star", height: .compact) {
+            FizzIconButton(
+                title: starTitle,
+                symbol: project.starred ? "star.fill" : "star",
+                height: .compact,
+                iconInk: project.starred ? FizzTheme.amberInk : nil
+            ) {
                 withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
                     store.toggleStar(project)
                 }
             }
-            .foregroundStyle(project.starred ? Color.secondary : Color.primary)
 
             FizzMenuButton(title: FizzL10n.text("打开方式", "Open with"), symbol: "folder") {
                 ProjectQuickActions(project: project)

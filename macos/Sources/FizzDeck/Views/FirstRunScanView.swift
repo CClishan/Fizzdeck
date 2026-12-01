@@ -37,6 +37,7 @@ struct FirstRunScanView: View {
     @State private var selectedProjects: Set<String> = []
     @State private var addedPaths: Set<String> = []
     @State private var ingestion: FirstRunIngestion?
+    @State private var celebratedAt: ContinuousClock.Instant?
     @State private var scanTask: Task<Void, Never>?
     @State private var scanID: UUID?
     @State private var saving = false
@@ -122,7 +123,14 @@ struct FirstRunScanView: View {
             withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.standard)) {
                 stage = .permissions
                 self.ingestion = nil
+                celebratedAt = .now
             }
+        }
+        .task(id: celebratedAt) {
+            guard celebratedAt != nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            celebratedAt = nil
         }
         .onDisappear(perform: invalidateScan)
     }
@@ -147,6 +155,7 @@ struct FirstRunScanView: View {
                 scanPulseID: scanPulseID,
                 isScanLaunchWindow: isScanLaunchWindow,
                 ingestion: ingestion,
+                celebratedAt: celebratedAt,
                 compact: compact,
                 onSelectTile: handleTopologySelect,
                 onRevealInFinder: { SystemActions.reveal($0) }
@@ -289,11 +298,12 @@ struct FirstRunScanView: View {
                             )
                             .id(row.id)
                             if row.id != rows.last?.id {
-                                FizzSectionDivider().padding(.leading, 30 + CGFloat(row.depth) * 15)
+                                FizzSectionDivider().padding(.leading, CGFloat(row.depth) * 15 + 8)
                             }
                         }
                     }
                     FizzActionButton(title: FizzL10n.text("选择其他文件夹…", "Choose other folders…"), symbol: "folder.badge.plus", action: chooseFolders)
+                        .padding(.leading, 8)
                         .padding(.top, FizzSpacing.grid)
                 }
                 .padding(.horizontal, FizzSpacing.panel)
@@ -414,9 +424,9 @@ struct FirstRunScanView: View {
                 .padding(FizzSpacing.card).fizzCard(radius: FizzRadius.card)
 
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                    LocalSessionsPermissionRow(showsIcon: true)
+                    LocalSessionsPermissionRow(showsIcon: false)
                     FizzSectionDivider()
-                    ProjectNotificationPermissionRow(showsIcon: true)
+                    ProjectNotificationPermissionRow(showsIcon: false)
                 }
                 .padding(FizzSpacing.card).fizzCard(radius: FizzRadius.card)
 
@@ -605,6 +615,7 @@ struct FirstRunScanView: View {
                 ingestion = motion
             } else {
                 stage = .permissions
+                celebratedAt = .now
             }
         } catch {
             saveError = FizzL10n.text("未能保存项目。\(error.localizedDescription)", "Couldn’t save projects. \(error.localizedDescription)")
@@ -626,14 +637,15 @@ struct DiscoveryFolderRow: View {
     var body: some View {
         let hovered = hoveredID == path
         let displayPath = PathTools.displayPath(path)
+        let readablePath = displayPath == "~" ? FizzL10n.text("~/ · 主目录", "~/ · Home") : displayPath
         let rowShape = RoundedRectangle(cornerRadius: FizzRadius.control)
         return Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name.isEmpty ? displayPath : name)
+                Text(verbatim: name.isEmpty ? readablePath : name)
                     .font(FizzTypography.body(.medium))
                     .foregroundStyle(isOn ? FizzTheme.controlInk : FizzTheme.secondaryInk)
                     .lineLimit(1)
-                Text(verbatim: displayPath)
+                Text(verbatim: readablePath)
                     .font(FizzTypography.monoSmall)
                     .foregroundStyle(FizzTheme.tertiaryInk)
                     .lineLimit(1)
@@ -641,42 +653,47 @@ struct DiscoveryFolderRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
-            .padding(.trailing, FizzSpacing.row)
+            .padding(.trailing, 8)
         }
-        .toggleStyle(FizzCheckboxStyle(showsFocusRing: false, leadingInset: 7 + CGFloat(depth) * 15))
+        .toggleStyle(FizzCheckboxStyle(showsFocusRing: false, leadingInset: 8))
         .disabled(managed)
-        .accessibilityLabel(Text(verbatim: name.isEmpty ? displayPath : name))
-        .accessibilityHint(managed ? FizzL10n.text("已加入", "Already added") : displayPath)
+        .accessibilityLabel(Text(verbatim: name.isEmpty ? readablePath : name))
+        .accessibilityHint(managed ? FizzL10n.text("已加入", "Already added") : readablePath)
         .accessibilityIdentifier("discovery-row:" + path)
-        .background(alignment: .leading) {
-            if depth > 0 {
-                Canvas { context, size in
-                    var guides = Path()
-                    for level in 0..<depth {
-                        let x = CGFloat(level) * 15 + 7.5
-                        guides.move(to: CGPoint(x: x, y: 0))
-                        guides.addLine(to: CGPoint(x: x, y: size.height))
-                        if level == depth - 1 {
-                            guides.move(to: CGPoint(x: x, y: size.height / 2))
-                            guides.addLine(to: CGPoint(x: x + 7, y: size.height / 2))
-                        }
-                    }
-                    context.stroke(guides, with: .color(FizzTheme.hairline), lineWidth: FizzTheme.hairlineWidth)
-                }
-                .frame(width: CGFloat(depth) * 15)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
-        .background(highlighted ? FizzTheme.selectedFill : hovered ? FizzTheme.mutedFill : .clear,
-                    in: rowShape)
+        .background(highlighted ? FizzTheme.selectedFill : hovered ? FizzTheme.mutedFill : .clear, in: rowShape)
         .contentShape(rowShape)
         .fizzQuietFocus(radius: FizzRadius.control)
         .onHover { hovering in
             if hovering { hoveredID = path }
             else if hoveredID == path { hoveredID = nil }
         }
-        .help(displayPath)
+        .padding(.leading, 8)
+        .background(alignment: .leading) { treeGuides }
+        .padding(.leading, CGFloat(depth) * 15)
+        .help(readablePath)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovered || highlighted)
+    }
+
+    @ViewBuilder private var treeGuides: some View {
+        if depth > 0 {
+            Canvas { context, size in
+                var guides = Path()
+                let slot = size.width / CGFloat(depth)
+                for level in 0..<depth {
+                    let x = slot * (CGFloat(level) + 0.5)
+                    guides.move(to: CGPoint(x: x, y: 0))
+                    guides.addLine(to: CGPoint(x: x, y: size.height))
+                    if level == depth - 1 {
+                        guides.move(to: CGPoint(x: x, y: size.height / 2))
+                        guides.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                    }
+                }
+                context.stroke(guides, with: .color(FizzTheme.hairline), lineWidth: FizzTheme.hairlineWidth)
+            }
+            .frame(width: CGFloat(depth) * 15)
+            .offset(x: -CGFloat(depth) * 15)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }

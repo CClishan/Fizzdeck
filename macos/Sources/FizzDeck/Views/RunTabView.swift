@@ -154,6 +154,7 @@ struct ProjectRunCheckInspector: View {
             if let issue {
                 Text(issue.detail).font(FizzTypography.body).textSelection(.enabled)
                 doctorFixButton(issue: issue)
+                DoctorAgentHandoff(project: project, issue: issue)
                 if case .installDependencies(let command) = issue.fixAction,
                    let run = actions.installRun(for: project, command: command) {
                     ProjectInspectorCodeSurface(text: LogTailReader.tail(run.output), emptyText: run.script.command, height: 160)

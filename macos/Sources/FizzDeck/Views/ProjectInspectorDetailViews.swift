@@ -857,7 +857,8 @@ struct ProjectMarkInspector: View {
                                 ? FizzL10n.text("取消永久保留", "Stop keeping this checkpoint")
                                 : FizzL10n.text("永久保留", "Keep permanently"),
                             symbol: mark.pinned ? "star.fill" : "star",
-                            height: .compact
+                            height: .compact,
+                            iconInk: mark.pinned ? FizzTheme.amberInk : nil
                         ) {
                             togglePin()
                         }

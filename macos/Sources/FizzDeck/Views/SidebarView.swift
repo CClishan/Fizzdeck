@@ -20,7 +20,7 @@ struct SidebarView: View {
 
     let collapsed: Bool
 
-    @State private var collapsedGroups: Set<String> = []
+    @State private var expandedGroups: Set<String> = []
     @State private var disk: DiskCapacity?
     @Namespace private var selectionNamespace
 
@@ -266,9 +266,10 @@ struct SidebarView: View {
 
     private var projectSections: some View {
         let partition = focusPartition
+        let manualEntries = partition.focused.filter { $0.reason == .manual }
         return VStack(alignment: .leading, spacing: 12) {
-            if !partition.focused.isEmpty {
-                focusSection(partition)
+            if !manualEntries.isEmpty {
+                focusSection(manualEntries, overflow: partition.overflowActiveCount)
             }
 
             if !runningProjects.isEmpty || !activeAIProjects.isEmpty {
@@ -281,9 +282,7 @@ struct SidebarView: View {
         }
     }
 
-    private func focusSection(_ partition: FocusPartition) -> some View {
-        let manualEntries = partition.focused.filter { $0.reason == .manual }
-        let autoEntries = partition.focused.filter { $0.reason == .recentActivity }
+    private func focusSection(_ manualEntries: [FocusedProjectEntry], overflow: Int) -> some View {
         let sectionTitle = FizzCopy.focusSectionTitle(copyMode)
 
         return VStack(alignment: .leading, spacing: 1) {
@@ -295,24 +294,11 @@ struct SidebarView: View {
                 focusRow(entry.project)
             }
 
-            if !autoEntries.isEmpty {
-                Text(FizzL10n.text("7 天内活跃（自动）", "Active in the last 7 days (auto)"))
-                    .font(FizzTypography.micro(.regular))
-                    .foregroundStyle(sidebarDetailInk)
-                    .padding(.leading, 9)
-                    .padding(.top, manualEntries.isEmpty ? 2 : 5)
-                    .padding(.bottom, 1)
-
-                ForEach(autoEntries) { entry in
-                    focusRow(entry.project)
-                }
-            }
-
-            if partition.overflowActiveCount > 0 {
+            if overflow > 0 {
                 Button {
                     store.openLibrary()
                 } label: {
-                    Text(FizzL10n.text("还有 \(partition.overflowActiveCount) 个活跃项目", "\(partition.overflowActiveCount) more active \(partition.overflowActiveCount == 1 ? "project" : "projects")"))
+                    Text(FizzL10n.text("还有 \(overflow) 个活跃项目", "\(overflow) more active \(overflow == 1 ? "project" : "projects")"))
                         .font(FizzTypography.caption)
                         .foregroundStyle(sidebarLabelInk)
                         .padding(.horizontal, 9)
@@ -363,7 +349,7 @@ struct SidebarView: View {
     }
 
     private func groupSection(_ group: SidebarGroup) -> some View {
-        let isCollapsed = collapsedGroups.contains(group.name)
+        let isExpanded = expandedGroups.contains(group.name)
         let title = ProjectGrouping.title(for: group.name)
 
         return VStack(alignment: .leading, spacing: 1) {
@@ -395,13 +381,13 @@ struct SidebarView: View {
                     toggleGroup(group.name)
                 } label: {
                     FizzIcon(.xs, symbol: "chevron.right", ink: FizzTheme.secondaryInk)
-                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(FizzL10n.text("\(title) 分组", "\(title) group"))
-                .accessibilityValue(isCollapsed ? FizzL10n.text("已折叠", "Collapsed") : FizzL10n.text("已展开", "Expanded"))
+                .accessibilityValue(isExpanded ? FizzL10n.text("已展开", "Expanded") : FizzL10n.text("已折叠", "Collapsed"))
 
                 Button {
                     Task { await store.addRoot() }
@@ -415,7 +401,7 @@ struct SidebarView: View {
                 .accessibilityLabel(FizzL10n.text("添加项目目录", "Add project folder"))
             }
 
-            if !isCollapsed {
+            if isExpanded {
                 ForEach(group.items) { project in
                     projectRow(project)
                 }
@@ -540,12 +526,12 @@ struct SidebarView: View {
     }
 
     private var focusedProjects: [RepoProject] {
-        focusPartition.focused.map(\.project)
+        focusPartition.focused.filter { $0.reason == .manual }.map(\.project)
     }
 
     private var railProjects: [RepoProject] {
-        let focusedPaths = focusPartition.focusedPaths
-        return store.projects.filter { !focusedPaths.contains($0.path) }
+        let pinned = Set(focusedProjects.map(\.path))
+        return store.projects.filter { !pinned.contains($0.path) }
     }
 
     private var groups: [SidebarGroup] {
@@ -557,21 +543,20 @@ struct SidebarView: View {
 
     private func toggleGroup(_ name: String) {
         withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
-            if collapsedGroups.contains(name) {
-                collapsedGroups.remove(name)
+            if expandedGroups.contains(name) {
+                expandedGroups.remove(name)
             } else {
-                collapsedGroups.insert(name)
+                expandedGroups.insert(name)
             }
         }
     }
 
     private func revealSelection() {
-        guard let group = store.selectedProject?.group,
-              collapsedGroups.contains(group)
-        else { return }
+        guard let group = store.selectedProject?.group else { return }
+        guard !expandedGroups.contains(group) else { return }
 
         withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
-            _ = collapsedGroups.remove(group)
+            expandedGroups.insert(group)
         }
     }
 }

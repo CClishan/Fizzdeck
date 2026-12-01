@@ -212,7 +212,6 @@ private struct RecapMetricCell: View {
                         }
                         .buttonStyle(.plain)
                         .help(costCoverageTitle)
-                        .popover(isPresented: $showingCostCoverage, arrowEdge: .top) { costCoverage }
                     } else {
                         Text(verbatim: note)
                     }
@@ -236,6 +235,7 @@ private struct RecapMetricCell: View {
                 Button(costCoverageTitle) { showingCostCoverage = true }
             }
         }
+        .popover(isPresented: $showingCostCoverage, arrowEdge: .top) { costCoverage }
     }
 
     private var costCoverage: some View {

@@ -66,7 +66,7 @@ struct ScanReportView: View {
                             if let project = byPath[row.id] {
                                 candidate(project, depth: row.depth).id(row.id)
                                 if row.id != rows.last?.id {
-                                    FizzSectionDivider().padding(.leading, 30 + CGFloat(row.depth) * 15)
+                                    FizzSectionDivider().padding(.leading, CGFloat(row.depth) * 15 + 8)
                                 }
                             }
                         }
