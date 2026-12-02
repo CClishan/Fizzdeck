@@ -156,8 +156,8 @@ export function WebCompanionStage({ copy }) {
   return (
     <Stage
       width={1080}
-      height={560}
-      compact={{ below: 820, width: 358, height: 390 }}
+      height={528}
+      compact={{ below: 820, width: 358, height: 360 }}
       className="fzs-web-stage"
       fidelity="standard"
       greys="cool"
