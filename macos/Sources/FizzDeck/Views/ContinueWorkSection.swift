@@ -126,28 +126,31 @@ private struct ContinueWorkCard: View {
     }
 
     private var projectSummary: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(verbatim: project.displayName)
-                    .font(FizzTypography.cardTitle)
-                    .lineLimit(1)
-                if item?.endedWithError == true {
-                    FizzIcon(.xs, symbol: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(FizzL10n.text("报错结束", "Failed"))
-                }
-            }
-            if let date = item?.modified ?? project.recent {
+        HStack(spacing: FizzSpacing.row) {
+            ProjectIdentityIcon(project: project, size: 24, fallback: .monogram)
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    if let item {
-                        Text(verbatim: item.summary)
-                        Text("·").accessibilityHidden(true)
+                    Text(verbatim: project.displayName)
+                        .font(FizzTypography.cardTitle)
+                        .lineLimit(1)
+                    if item?.endedWithError == true {
+                        FizzIcon(.xs, symbol: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(FizzL10n.text("报错结束", "Failed"))
                     }
-                    Text(Format.relative(date)).fixedSize()
                 }
-                .font(FizzTypography.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+                if let date = item?.modified ?? project.recent {
+                    HStack(spacing: 4) {
+                        if let item {
+                            Text(verbatim: item.summary)
+                            Text("·").accessibilityHidden(true)
+                        }
+                        Text(Format.relative(date)).fixedSize()
+                    }
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

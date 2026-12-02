@@ -12,6 +12,7 @@ enum DetectedTool: String, CaseIterable, Codable, Identifiable, Hashable, Sendab
     case gemini
     case deepseek
     case agy
+    case pi
 
     var id: String { rawValue }
 
@@ -27,6 +28,7 @@ enum DetectedTool: String, CaseIterable, Codable, Identifiable, Hashable, Sendab
         case .gemini: "Gemini CLI"
         case .deepseek: "DeepSeek Harness"
         case .agy: "Antigravity (AGY)"
+        case .pi: "Pi"
         }
     }
 
@@ -36,6 +38,7 @@ enum DetectedTool: String, CaseIterable, Codable, Identifiable, Hashable, Sendab
         case .gemini: "Gemini"
         case .deepseek: "DeepSeek"
         case .agy: "AGY"
+        case .pi: "Pi"
         default: title
         }
     }
@@ -52,13 +55,14 @@ enum DetectedTool: String, CaseIterable, Codable, Identifiable, Hashable, Sendab
         case .gemini: "diamond"
         case .deepseek: "cpu"
         case .agy: "sparkles.rectangle.stack"
+        case .pi: "function"
         }
     }
 
     var supportsResume: Bool {
         switch self {
         case .codex, .claude, .grok, .gemini: true
-        case .cursor, .opencode, .trae, .windsurf, .deepseek, .agy: false
+        case .cursor, .opencode, .trae, .windsurf, .deepseek, .agy, .pi: false
         }
     }
 }
@@ -149,6 +153,7 @@ enum ToolEvidenceDetector {
         if has(".gemini") || has("GEMINI.md") { add(.gemini) }
         if has(".dsh") { add(.deepseek) }
         if has(".antigravity") { add(.agy) }
+        if has(".pi") { add(.pi) }
 
         return DetectedTool.allCases.filter { found.contains($0) }
     }

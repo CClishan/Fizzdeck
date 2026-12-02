@@ -225,7 +225,8 @@ enum HandoffCardBuilder {
         case .resume:
             let latest = selected.first
             let rawGoal = nonEmpty(latest?.lastUser) ?? latest?.primaryIntent
-            goal = rawGoal ?? FizzL10n.text("未记录，请先向交接方确认。", "Not recorded. Confirm the goal before continuing.")
+            let visibleGoal = rawGoal.flatMap { doctorFindingGoal(from: $0) } ?? rawGoal
+            goal = visibleGoal ?? FizzL10n.text("未记录，请先向交接方确认。", "Not recorded. Confirm the goal before continuing.")
             nextStep = resumeNextStep(goal: rawGoal, latestFailed: latest?.endedWithError == true, testCommand: test)
             files = recentFiles(in: selected)
             relays = selected.map { relay(for: $0, now: now) }
@@ -271,6 +272,27 @@ enum HandoffCardBuilder {
             includedSessionCount: card.includedSessionCount,
             generatedAt: now
         )
+    }
+
+    static func doctorFindingGoal(from input: String) -> String? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chinesePrefix = "请在这个本地项目里修复下面的体检问题"
+        let englishPrefix = "Fix the doctor finding below in this local project"
+        guard text.hasPrefix(chinesePrefix) || text.hasPrefix(englishPrefix) else { return nil }
+        let title = text
+            .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .lazy
+            .compactMap { line -> String? in
+                for prefix in ["问题：", "问题:", "Finding:"] where line.hasPrefix(prefix) {
+                    let value = line.dropFirst(prefix.count).trimmingCharacters(in: .whitespacesAndNewlines)
+                    return value.isEmpty ? nil : value
+                }
+                return nil
+            }
+            .first
+        guard let title else { return nil }
+        return FizzL10n.text("修复体检问题：\(title)", "Fix doctor finding: \(title)")
     }
 
     private static func resumeLines(

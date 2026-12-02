@@ -136,4 +136,142 @@ extension ListenerIdentity {
         }
         return args.joined(separator: " ")
     }
+
+    static func cwdPath(for pid: Int32) -> String? {
+        guard pid > 1, let info = bsdInfo(pid), info.pbi_uid == geteuid(), info.pbi_ruid == getuid() else {
+            return nil
+        }
+        var pathInfo = proc_vnodepathinfo()
+        let size = Int32(MemoryLayout.size(ofValue: pathInfo))
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &pathInfo, size) == size else { return nil }
+        return withUnsafePointer(to: &pathInfo.pvi_cdir.vip_path) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: Int(MAXPATHLEN)) { path in
+                let value = String(cString: path)
+                return value.isEmpty ? nil : PathTools.canonical(value)
+            }
+        }
+    }
+
+    /// Parent working directories often contain the project when npm/pnpm/vite run from a wrapper process.
+    static func ancestorCwdPaths(for pid: Int32, limit: Int = 4) -> [String] {
+        var paths: [String] = []
+        var seen = Set<String>()
+        var current = pid
+        for _ in 0..<max(0, limit) {
+            guard let info = bsdInfo(current) else { break }
+            let parent = Int32(info.pbi_ppid)
+            guard parent > 1, parent != getpid(),
+                  let parentInfo = bsdInfo(parent),
+                  parentInfo.pbi_uid == geteuid(), parentInfo.pbi_ruid == getuid(),
+                  let path = cwdPath(for: parent), seen.insert(path).inserted
+            else { break }
+            paths.append(path)
+            current = parent
+        }
+        return paths
+    }
+}
+
+struct PortAttributionProject: Equatable, Sendable {
+    let path: String
+    let port: Int?
+}
+
+struct PortAttributionListener: Equatable, Sendable {
+    let port: Int
+    let pid: Int32
+    var cwdPath: String?
+    var command: String?
+    var ancestorCwds: [String] = []
+    var managedOwnerPath: String?
+}
+
+/// Resolves a listening port to projects by process ownership, never by configuration alone.
+enum PortAttributionResolver {
+    static func resolve(
+        projects: [PortAttributionProject],
+        listeners: [PortAttributionListener]
+    ) -> [String: PortState] {
+        var states = Dictionary(uniqueKeysWithValues: projects.map { project in
+            let validPort = project.port.map { (1...65535).contains($0) } ?? false
+            return (project.path, validPort ? PortState.stopped : .noPreview)
+        })
+        let canonicalProjects = projects.map { project in
+            (project: project, canonical: PathTools.canonical(project.path))
+        }
+
+        for listener in listeners {
+            guard (1...65535).contains(listener.port) else { continue }
+            if let owner = listener.managedOwnerPath.map(PathTools.canonical),
+               let managed = canonicalProjects.first(where: { $0.canonical == owner }) {
+                states[managed.project.path] = .running
+                continue
+            }
+
+            let configured = canonicalProjects.filter { $0.project.port == listener.port }
+            guard !configured.isEmpty else { continue }
+
+            if let cwd = listener.cwdPath.map(PathTools.canonical) {
+                if let exact = configured.first(where: { $0.canonical == cwd }) {
+                    states[exact.project.path] = .running
+                    continue
+                }
+                if let descendant = deepest(
+                    configured.filter { isDescendant(cwd, of: $0.canonical) }
+                ) {
+                    states[descendant.project.path] = .running
+                    continue
+                }
+            }
+
+            var matches: [(project: PortAttributionProject, canonical: String)] = []
+            if let command = listener.command {
+                matches.append(contentsOf: configured.filter {
+                    commandContains(command, path: $0.canonical)
+                })
+            }
+            for ancestor in listener.ancestorCwds.map(PathTools.canonical) {
+                matches.append(contentsOf: configured.filter {
+                    $0.canonical == ancestor || isDescendant(ancestor, of: $0.canonical)
+                })
+            }
+            if let deepest = deepest(matches) {
+                states[deepest.project.path] = .running
+            }
+        }
+        return states
+    }
+
+    private static func deepest(
+        _ projects: [(project: PortAttributionProject, canonical: String)]
+    ) -> (project: PortAttributionProject, canonical: String)? {
+        var seen = Set<String>()
+        return projects
+            .filter { seen.insert($0.project.path).inserted }
+            .max { depth($0.canonical) < depth($1.canonical) }
+    }
+
+    private static func depth(_ path: String) -> Int {
+        path.split(separator: "/", omittingEmptySubsequences: true).count
+    }
+
+    private static func isDescendant(_ path: String, of parent: String) -> Bool {
+        path != parent && path.hasPrefix(parent.hasSuffix("/") ? parent : parent + "/")
+    }
+
+    private static func commandContains(_ command: String, path: String) -> Bool {
+        guard !path.isEmpty else { return false }
+        var searchStart = command.startIndex
+        while let range = command.range(of: path, range: searchStart..<command.endIndex) {
+            let before = range.lowerBound == command.startIndex ? nil : command[command.index(before: range.lowerBound)]
+            let after = range.upperBound == command.endIndex ? nil : command[range.upperBound]
+            let boundary = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
+            if before.map({ !boundary.contains($0.unicodeScalars.first!) }) ?? true,
+               after.map({ !boundary.contains($0.unicodeScalars.first!) }) ?? true {
+                return true
+            }
+            searchStart = command.index(after: range.lowerBound)
+        }
+        return false
+    }
 }

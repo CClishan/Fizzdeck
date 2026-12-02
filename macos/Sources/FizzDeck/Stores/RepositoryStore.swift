@@ -128,6 +128,7 @@ final class RepositoryStore {
     @ObservationIgnored private var rawDoctorReports: [String: DoctorProjectReport] = [:]
     @ObservationIgnored private var fullDoctorDates: [String: Date] = [:]
     @ObservationIgnored private var lastFullDoctorPageCheck: Date?
+    @ObservationIgnored private var pendingDoctorRechecks: Set<String> = []
     private var lastFullDoctorScope: [String: DoctorCheckScope] = [:]
     @ObservationIgnored private var checkingProjects: Set<String> = []
     private var isRefreshingSessions = false
@@ -657,7 +658,7 @@ final class RepositoryStore {
 
     func openProjectSaveVersion(project: RepoProject) {
         requestedSaveVersionForPath = project.path
-        openProject(project, tab: .version)
+        openProject(project, tab: .run)
     }
 
     @discardableResult
@@ -1000,6 +1001,9 @@ final class RepositoryStore {
 
     func refreshGit(for path: String) async {
         let directory = URL(fileURLWithPath: path)
+        let needsDoctorRecheck = rawDoctorReports[path]?.issues.contains {
+            $0.kind == .trackedSecrets || $0.kind == .notAGitRepo
+        } == true
         let git = await GitService.summary(directory)
         guard let index = projects.firstIndex(where: { $0.path == path }) else { return }
         agentSources[path, default: .init()].gitAt = Date()
@@ -1025,6 +1029,17 @@ final class RepositoryStore {
             syncFocusedChecks()
             startCommitActivityRefresh(for: projects)
         }
+        if needsDoctorRecheck {
+            let project = projects[index]
+            Task { [weak self] in
+                await self?.refreshDoctor(for: project, scope: .focused, force: true)
+            }
+        }
+    }
+
+    func markDoctorRecheckNeeded(for path: String) {
+        guard projects.contains(where: { $0.path == path }) else { return }
+        pendingDoctorRechecks.insert(path)
     }
 
     func startWatchingGit(for path: String) {
@@ -1331,13 +1346,23 @@ final class RepositoryStore {
         pendingL0Paths.remove(path)
     }
 
-    private func syncFocusedChecks() {
+    private func syncFocusedChecks(includingPendingDoctorRechecks: Bool = false) {
         let focused = ProjectFocusPolicy.partition(projects: projects).focused
         if let watcher = workspaceWatcher {
             watcher.setFocusedPaths(focused.map(\.id)) // Only the file watcher caps persistent subscriptions.
             pendingL0Paths.formIntersection(watcher.focusedPaths)
         }
         guard scannedAt != nil else { return }
+        if includingPendingDoctorRechecks {
+            let paths = pendingDoctorRechecks
+            pendingDoctorRechecks.removeAll()
+            for path in paths {
+                guard let project = projects.first(where: { $0.path == path }) else { continue }
+                Task { [weak self] in
+                    await self?.refreshDoctor(for: project, scope: .focused, force: true)
+                }
+            }
+        }
         let candidates = focused.compactMap { entry -> String? in
             let project = entry.project
             guard project.gitLoadState == .ready else { return nil }
@@ -1604,7 +1629,7 @@ final class RepositoryStore {
         guard workspaceWatcher == nil, !projects.isEmpty else { return }
         let watcher = WorkspaceWatcher(
             sessionRoots: localSessionsLinked ? WorkspaceWatchPaths.sessionRoots : [],
-            onActivation: { [weak self] in self?.syncFocusedChecks() }
+            onActivation: { [weak self] in self?.syncFocusedChecks(includingPendingDoctorRechecks: true) }
         ) { [weak self] change in
             guard let self else { return }
             switch change {

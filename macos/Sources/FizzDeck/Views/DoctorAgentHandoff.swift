@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DoctorAgentHandoff: View {
+    @Environment(RepositoryStore.self) private var store
     let project: RepoProject
     let issue: DoctorIssue
 
@@ -72,6 +73,7 @@ struct DoctorAgentHandoff: View {
                     prominence: .primary
                 ) {
                     waking = true
+                    store.markDoctorRecheckNeeded(for: project.path)
                     let text = prompt
                     Task {
                         await DoctorAgentWake.wake(project: project, prompt: text)

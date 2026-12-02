@@ -48,10 +48,27 @@ struct FirstRunScanView: View {
     @State private var filteredProjectIDs: Set<String>?
     @State private var scanPulseID: UUID?
     @State private var isScanLaunchWindow = false
+    @State private var includeAgentHistory = false
+    @State private var agentOptInInitialized = false
+    @State private var agentHistoryLoaded = false
+    @State private var loadingAgentHistory = false
+    @State private var agentHistorySummaries: [AgentHistoryProjectSummary] = []
+    @State private var selectedAgentTools: Set<DetectedTool> = []
 
     private var targets: [DiscoveryScope] { scopes.filter { selectedScopeIDs.contains($0.id) } }
     private var isAdding: Bool { saving || ingestion != nil }
     private var managedPaths: Set<String> { Set(store.projects.map(\.path)) }
+    private var detectedAgentTools: [DetectedTool] {
+        DetectedTool.allCases.filter { tool in
+            agentHistorySummaries.contains { $0.tools.contains(tool) }
+        }
+    }
+    private var selectedAgentProjects: [AgentHistoryProjectSummary] {
+        agentHistorySummaries.filter { !selectedAgentTools.isDisjoint(with: $0.tools) }
+    }
+    private var hasAgentHistorySelection: Bool {
+        includeAgentHistory && !selectedAgentTools.isEmpty
+    }
     private var graphProjects: [DiscoveredProject] {
         switch stage {
         case .places: []
@@ -112,6 +129,29 @@ struct FirstRunScanView: View {
             scopes.append(contentsOf: new)
             selectedScopeIDs.formUnion(new.filter(\.selectedByDefault).map(\.id))
             loadingPlaces = false
+            if !agentOptInInitialized {
+                agentOptInInitialized = true
+                if !store.isInitialDiscovery && store.localSessionsLinked {
+                    includeAgentHistory = true
+                }
+            }
+        }
+        .task(id: includeAgentHistory) {
+            guard includeAgentHistory, !agentHistoryLoaded, !loadingAgentHistory else { return }
+            loadingAgentHistory = true
+            let summaries = await Task.detached(priority: .userInitiated) {
+                SessionIndex.discoverAgentHistoryProjects()
+            }.value
+            guard !Task.isCancelled else {
+                loadingAgentHistory = false
+                return
+            }
+            if !agentHistoryLoaded {
+                agentHistorySummaries = summaries
+                selectedAgentTools = Set(summaries.flatMap(\.tools))
+                agentHistoryLoaded = true
+            }
+            loadingAgentHistory = false
         }
         .task(id: reduceMotion ? nil : ingestion?.startedAt) {
             guard let ingestion else { return }
@@ -143,7 +183,7 @@ struct FirstRunScanView: View {
             case .permissions: revealOrder.arrivals.filter { addedPaths.contains($0.id) }
             }
             FirstRunTopology(
-                scopes: stage == .places ? scopes : [],
+                scopes: stage == .places ? targets : [],
                 arrivals: arrivals,
                 selectedIDs: topologySelectedIDs,
                 filteredIDs: stage == .results ? filteredProjectIDs : nil,
@@ -157,6 +197,8 @@ struct FirstRunScanView: View {
                 ingestion: ingestion,
                 celebratedAt: celebratedAt,
                 compact: compact,
+                agentHistoryCount: includeAgentHistory ? selectedAgentProjects.count : 0,
+                agentHistorySelected: includeAgentHistory,
                 onSelectTile: handleTopologySelect,
                 onRevealInFinder: { SystemActions.reveal($0) }
             )
@@ -305,6 +347,9 @@ struct FirstRunScanView: View {
                     FizzActionButton(title: FizzL10n.text("选择其他文件夹…", "Choose other folders…"), symbol: "folder.badge.plus", action: chooseFolders)
                         .padding(.leading, 8)
                         .padding(.top, FizzSpacing.grid)
+
+                    agentHistoryOptIn
+                        .padding(.top, FizzSpacing.grid)
                 }
                 .padding(.horizontal, FizzSpacing.panel)
                 .padding(.bottom, FizzSpacing.panel)
@@ -314,6 +359,86 @@ struct FirstRunScanView: View {
                 withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.standard)) { proxy.scrollTo(target, anchor: .center) }
                 scrollToFolderID = nil
             }
+        }
+    }
+
+    private var agentHistoryOptIn: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Toggle(isOn: $includeAgentHistory) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(FizzL10n.text("从 AI 智能体会话发现", "Discover from AI agent history"))
+                        .font(FizzTypography.body(.medium))
+                        .foregroundStyle(FizzTheme.controlInk)
+                    Text(FizzL10n.text(
+                        "只读取会话的工作目录和更新时间，不读取消息正文。",
+                        "Reads only session working directories and timestamps, never message text."
+                    ))
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(FizzTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(FizzCheckboxStyle(showsFocusRing: false, leadingInset: 8))
+
+            if includeAgentHistory {
+                if loadingAgentHistory {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(FizzL10n.text("正在读取本地会话索引…", "Reading local session index…"))
+                            .font(FizzTypography.caption)
+                            .foregroundStyle(FizzTheme.secondaryInk)
+                    }
+                } else if detectedAgentTools.isEmpty {
+                    Text(FizzL10n.text("没有检测到可用的 AI 会话历史。", "No AI session history was detected."))
+                        .font(FizzTypography.caption)
+                        .foregroundStyle(FizzTheme.secondaryInk)
+                } else {
+                    FlowLayout(spacing: 6) {
+                        ForEach(detectedAgentTools) { tool in
+                            let selected = selectedAgentTools.contains(tool)
+                            Button {
+                                if selected { selectedAgentTools.remove(tool) }
+                                else { selectedAgentTools.insert(tool) }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    FizzStatusDot(tint: selected ? ProjectAccentColor.mauve : FizzTheme.tertiaryInk)
+                                    Text(verbatim: tool.shortTitle)
+                                    if selected { FizzIcon(.xs, symbol: "checkmark") }
+                                }
+                                .font(FizzTypography.caption(selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? FizzTheme.controlInk : FizzTheme.secondaryInk)
+                                .padding(.horizontal, 8)
+                                .frame(height: 22)
+                                .background(
+                                    selected ? FizzTheme.selectedFill : FizzTheme.cardFill,
+                                    in: Capsule()
+                                )
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .fizzKeyboardAction {
+                                if selected { selectedAgentTools.remove(tool) }
+                                else { selectedAgentTools.insert(tool) }
+                            }
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                        }
+                    }
+                    Text(FizzL10n.text(
+                        "发现 \(selectedAgentProjects.count) 个历史项目",
+                        "\(SessionSummaryText.englishCount(selectedAgentProjects.count, "project")) found"
+                    ))
+                    .font(FizzTypography.caption(.medium))
+                    .foregroundStyle(FizzTheme.secondaryInk)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                }
+            }
+        }
+        .padding(11)
+        .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
+                .strokeBorder(FizzTheme.hairline, lineWidth: FizzTheme.hairlineWidth)
+                .allowsHitTesting(false)
         }
     }
 
@@ -444,8 +569,12 @@ struct FirstRunScanView: View {
                 FizzActionButton(title: store.isInitialDiscovery ? FizzL10n.text("稍后添加", "Add later") : FizzL10n.text("取消", "Cancel"), action: skip)
                     .keyboardShortcut(.cancelAction)
                 Spacer(minLength: 0)
-                if targets.isEmpty {
+                if targets.isEmpty && !hasAgentHistorySelection {
                     primary(FizzL10n.text("选择文件夹…", "Choose folders…"), action: chooseFolders)
+                } else if targets.isEmpty {
+                    primary(FizzL10n.text("从智能体会话发现", "Discover from agent history")) { startScan() }
+                } else if hasAgentHistorySelection {
+                    primary(FizzL10n.text("扫描所选来源", "Scan selected sources")) { startScan() }
                 } else {
                     primary(FizzL10n.text("扫描 \(targets.count) 个文件夹", "Scan \(SessionSummaryText.englishCount(targets.count, "folder"))")) { startScan() }
                 }
@@ -522,9 +651,10 @@ struct FirstRunScanView: View {
         let previous = issue == nil ? nil : report
         let limit = 300 - (previous?.projects.count ?? 0)
         let scanScopes = issue.map { [$0.retryScope] } ?? targets
-        guard limit > 0, !scanScopes.isEmpty else { return }
+        let includeHistory = includeAgentHistory && !selectedAgentTools.isEmpty
+        guard limit > 0, !scanScopes.isEmpty || includeHistory else { return }
         let animateDiscovery = store.isInitialDiscovery
-        let evidence: ToolEvidenceIndex? = animateDiscovery || !store.localSessionsLinked ? .empty : nil
+        let evidence: ToolEvidenceIndex? = includeHistory || (!animateDiscovery && store.localSessionsLinked) ? nil : .empty
         invalidateScan()
         let id = UUID()
         scanID = id
@@ -537,9 +667,17 @@ struct FirstRunScanView: View {
         if previous == nil {
             revealOrder = DiscoveryRevealOrder()
             scanRoots = Dictionary(uniqueKeysWithValues: scanScopes.map { ($0.id, $0.path) })
+            if includeHistory {
+                scanRoots["agent-history"] = AppPaths.home.path
+            }
         }
         saveError = nil
-        progress = DiscoveryProgress(discoveredCount: 0, scannedFolders: 0, currentPath: scanScopes[0].path, scopeID: scanScopes[0].id)
+        progress = DiscoveryProgress(
+            discoveredCount: 0,
+            scannedFolders: 0,
+            currentPath: scanScopes.first?.path ?? FizzL10n.text("AI 智能体会话索引", "AI agent session index"),
+            scopeID: scanScopes.first?.id
+        )
         stage = .scanning
 
         Task {
@@ -549,7 +687,12 @@ struct FirstRunScanView: View {
         }
 
         scanTask = Task {
-            let update = await ProjectDiscovery.discoverStreaming(scopes: scanScopes, limit: limit, evidenceIndex: evidence) { update in
+            let update = await ProjectDiscovery.discoverStreaming(
+                scopes: scanScopes,
+                limit: limit,
+                evidenceIndex: evidence,
+                agentHistoryTools: includeHistory ? selectedAgentTools : nil
+            ) { update in
                 await MainActor.run {
                     guard scanID == id else { return }
                     progress = update
@@ -605,9 +748,14 @@ struct FirstRunScanView: View {
         guard !isAdding, !selectedProjects.isEmpty else { return }
         saving = true
         saveError = nil
+        let wasInitialDiscovery = store.isInitialDiscovery
         defer { saving = false }
         do {
             addedPaths = Set(try await store.addProjects(paths: selectedProjects.sorted()))
+            let agentPaths = Set(report?.projects.filter(\.discoveredViaAgentHistory).map(\.path) ?? [])
+            if includeAgentHistory, wasInitialDiscovery, !addedPaths.isDisjoint(with: agentPaths) {
+                store.linkLocalSessions()
+            }
             if !store.isInitialDiscovery || addedPaths.isEmpty {
                 store.finishDiscovery()
             } else if let motion = FirstRunIngestion(savedPaths: addedPaths, isInitialDiscovery: true, reduceMotion: reduceMotion) {
@@ -633,6 +781,7 @@ struct DiscoveryFolderRow: View {
     @Binding var hoveredID: String?
     var highlighted = false
     var managed = false
+    var metadata: String? = nil
 
     var body: some View {
         let hovered = hoveredID == path
@@ -650,6 +799,12 @@ struct DiscoveryFolderRow: View {
                     .foregroundStyle(FizzTheme.tertiaryInk)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if let metadata {
+                    Text(verbatim: metadata)
+                        .font(FizzTypography.caption)
+                        .foregroundStyle(FizzTheme.secondaryInk)
+                        .lineLimit(1)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)

@@ -31,13 +31,18 @@ enum DoctorInputs {
 
     // Declarations are untrusted. Refuse symlinks, FIFOs and oversized reads, including replacement races.
     static func text(_ file: URL, limit: Int, prefixOnly: Bool = false) -> String {
+        textIfReadable(file, limit: limit, prefixOnly: prefixOnly) ?? ""
+    }
+
+    static func textIfReadable(_ file: URL, limit: Int, prefixOnly: Bool = false) -> String? {
         let descriptor = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return "" }
+        guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var info = stat()
         guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              prefixOnly || info.st_size <= limit, let data = try? handle.read(upToCount: limit)
-        else { return "" }
-        return String(data: data, encoding: .utf8) ?? ""
+              prefixOnly || info.st_size <= limit
+        else { return nil }
+        guard let data = try? handle.read(upToCount: limit) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }

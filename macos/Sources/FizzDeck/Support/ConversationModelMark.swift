@@ -64,6 +64,7 @@ enum ConversationModelMark: String, CaseIterable {
         case .windsurf: self = .windsurf
         case .trae: self = .trae
         case .agy: self = .antigravity
+        case .pi: self = .opencode
         case nil: return nil
         }
     }

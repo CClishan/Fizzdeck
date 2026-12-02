@@ -29,6 +29,7 @@ struct RepoProject: Identifiable, Codable, Sendable {
     var intro: ProjectIntro
     var artwork: String?
     var customArtwork: String? = nil
+    var iconPath: String? = nil
     var test: TestCommand?
     var starred: Bool
     var color: TagColor?
@@ -66,6 +67,7 @@ struct RepoProject: Identifiable, Codable, Sendable {
         intro: ProjectIntro,
         artwork: String?,
         customArtwork: String? = nil,
+        iconPath: String? = nil,
         test: TestCommand?,
         starred: Bool,
         color: TagColor?,
@@ -97,6 +99,7 @@ struct RepoProject: Identifiable, Codable, Sendable {
         self.intro = intro
         self.artwork = artwork
         self.customArtwork = customArtwork
+        self.iconPath = iconPath
         self.test = test
         self.starred = starred
         self.color = color
@@ -401,7 +404,6 @@ struct ScanOutput: Sendable {
 enum ProjectTab: String, CaseIterable, Identifiable, Sendable {
     case progress
     case run
-    case version
     case info
 
     var id: String { rawValue }
@@ -418,7 +420,6 @@ enum ProjectTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .progress: FizzCopy.tabTitle(.progress, mode: mode)
         case .run: FizzCopy.tabTitle(.run, mode: mode)
-        case .version: FizzCopy.tabTitle(.version, mode: mode)
         case .info: FizzCopy.tabTitle(.info, mode: mode)
         }
     }
@@ -427,7 +428,6 @@ enum ProjectTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .progress: "clock.arrow.circlepath"
         case .run: "play.circle"
-        case .version: "arrow.triangle.branch"
         case .info: "info.circle"
         }
     }
@@ -435,8 +435,7 @@ enum ProjectTab: String, CaseIterable, Identifiable, Sendable {
     static func fromRoutingValue(_ raw: String) -> ProjectTab? {
         switch raw {
         case "progress", "overview", "sessions", "cleanup": .progress
-        case "run", "tests": .run
-        case "version", "git": .version
+        case "run", "tests", "version", "git": .run
         case "info", "docs": .info
         default: nil
         }

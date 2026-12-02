@@ -147,7 +147,7 @@ struct LibraryTableView: View {
         Table(rows, selection: $selectedPaths, sortOrder: $sortOrder) {
             TableColumn(FizzL10n.text("名称", "Name"), sortUsing: LibraryRowComparator(column: .name)) { row in
                 HStack(spacing: 7) {
-                    ProjectBadgeIcon(project: row.project, size: 18, framed: false)
+                    ProjectIdentityIcon(project: row.project, size: 18, fallback: .monogram)
                     Text(row.name)
                         .font(FizzTypography.body(.medium))
                         .lineLimit(1)

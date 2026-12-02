@@ -97,7 +97,6 @@ struct WeeklyRecapProjectInspector: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .fizzCard(radius: FizzRadius.panel)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
     }

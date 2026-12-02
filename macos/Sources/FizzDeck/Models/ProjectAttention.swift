@@ -46,7 +46,7 @@ enum ProjectAttentionKind: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .doctorCritical, .testFailed: .run
         case .sessionError, .cleanup, .expiringMarks: .progress
-        case .dirty, .behind, .unpushed: .version
+        case .dirty, .behind, .unpushed: .run
         }
     }
 }

@@ -73,6 +73,9 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
     var tools: [DetectedTool] = []
     var highConfidence: Bool = true
     var scopeID: String?
+    var sessionCount: Int = 0
+    var lastSessionAt: Date? = nil
+    var discoveredViaAgentHistory: Bool = false
 
     var id: String { path }
     var name: String { URL(fileURLWithPath: path).lastPathComponent }
@@ -85,7 +88,10 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
         kind: ProjectKind = .other,
         tools: [DetectedTool] = [],
         highConfidence: Bool = true,
-        scopeID: String? = nil
+        scopeID: String? = nil,
+        sessionCount: Int = 0,
+        lastSessionAt: Date? = nil,
+        discoveredViaAgentHistory: Bool = false
     ) {
         self.path = path
         self.markers = markers
@@ -93,6 +99,9 @@ struct DiscoveredProject: Identifiable, Hashable, Sendable {
         self.tools = tools
         self.highConfidence = highConfidence
         self.scopeID = scopeID
+        self.sessionCount = sessionCount
+        self.lastSessionAt = lastSessionAt
+        self.discoveredViaAgentHistory = discoveredViaAgentHistory
     }
 }
 
@@ -303,6 +312,9 @@ enum ProjectDiscovery {
         scopes: [DiscoveryScope],
         limit: Int = 300,
         evidenceIndex: ToolEvidenceIndex? = .empty,
+        homeDirectory: URL = AppPaths.home,
+        excludedCwd: URL? = AppPaths.llmWorkdir,
+        agentHistoryTools: Set<DetectedTool>? = nil,
         onProgress: @Sendable @escaping (DiscoveryProgress) async -> Void
     ) async -> DiscoveryReport {
         let (stream, updates) = AsyncStream<DiscoveryProgress>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -354,25 +366,28 @@ enum ProjectDiscovery {
                 }
             }
 
-            let sorted = results.sorted {
-                if $0.highConfidence != $1.highConfidence {
-                    return $0.highConfidence && !$1.highConfidence
-                }
-                return $0.path.localizedStandardCompare($1.path) == .orderedAscending
-            }
+            let agentProjects = agentHistoryTools.map {
+                discoverFromAgentHistory(
+                    homeDirectory: homeDirectory,
+                    excludedCwd: excludedCwd,
+                    allowedTools: $0,
+                    limit: cappedLimit
+                )
+            } ?? []
+            let merged = Array(merge(folderProjects: results, agentProjects: agentProjects).prefix(cappedLimit))
             updates.yield(DiscoveryProgress(
-                discoveredCount: sorted.count,
+                discoveredCount: merged.count,
                 scannedFolders: scannedFolders,
                 currentPath: "",
                 // The UI may only receive this snapshot when the scan fits into a single batch.
-                projects: results
+                projects: agentHistoryTools == nil ? results : merged
             ))
             var issuePaths = Set<String>()
             return DiscoveryReport(
-                projects: sorted,
+                projects: merged,
                 issues: issues.sorted { $0.path < $1.path }.filter { issuePaths.insert($0.path).inserted },
                 cancelled: Task.isCancelled,
-                reachedLimit: sorted.count >= cappedLimit,
+                reachedLimit: merged.count >= cappedLimit,
                 readScopeIDs: readScopeIDs
             )
         }
@@ -386,6 +401,107 @@ enum ProjectDiscovery {
             work.cancel()
             updates.finish()
         }
+    }
+
+    static func discoverFromAgentHistory(
+        homeDirectory: URL = AppPaths.home,
+        excludedCwd: URL? = AppPaths.llmWorkdir,
+        allowedTools: Set<DetectedTool>? = nil,
+        limit: Int = 300
+    ) -> [DiscoveredProject] {
+        let cappedLimit = max(1, limit)
+        var results: [DiscoveredProject] = []
+        for summary in SessionIndex.discoverAgentHistoryProjects(
+            homeDirectory: homeDirectory,
+            excludedCwd: excludedCwd
+        ) {
+            guard results.count < cappedLimit else { break }
+            let historyTools = allowedTools.map { tools in summary.tools.filter(tools.contains) } ?? summary.tools
+            guard !historyTools.isEmpty else { continue }
+            let directory = URL(fileURLWithPath: summary.path, isDirectory: true)
+            guard FileTools.isDirectory(directory) else { continue }
+
+            let names = Set(FileTools.childEntries(of: directory).map(\.lastPathComponent))
+            let markers = detectMarkers(in: directory, names: names)
+            let evidenceTools = ToolEvidenceDetector.detect(directory: directory, entryNames: names)
+            let tools = DetectedTool.allCases.filter {
+                historyTools.contains($0) || evidenceTools.contains($0)
+            }
+            results.append(DiscoveredProject(
+                path: summary.path,
+                markers: markers,
+                kind: ProjectKindDetector.detect(directory: directory, entryNames: names),
+                tools: tools,
+                highConfidence: hasStrongMarker(markers),
+                scopeID: "agent-history",
+                sessionCount: summary.sessionCount,
+                lastSessionAt: summary.lastActiveAt,
+                discoveredViaAgentHistory: true
+            ))
+        }
+        return results.sorted(by: projectSort)
+    }
+
+    static func merge(
+        folderProjects: [DiscoveredProject],
+        agentProjects: [DiscoveredProject]
+    ) -> [DiscoveredProject] {
+        var merged: [DiscoveredProject] = []
+        var indexByPath: [String: Int] = [:]
+
+        for project in folderProjects {
+            let key = PathTools.canonical(project.path)
+            if let index = indexByPath[key] {
+                merged[index] = merging(merged[index], with: project)
+            } else {
+                indexByPath[key] = merged.count
+                merged.append(project)
+            }
+        }
+        for project in agentProjects {
+            let key = PathTools.canonical(project.path)
+            if let index = indexByPath[key] {
+                merged[index] = merging(merged[index], with: project)
+            } else {
+                indexByPath[key] = merged.count
+                merged.append(project)
+            }
+        }
+        return merged.sorted(by: projectSort)
+    }
+
+    static func hasStrongProjectMarker(at directory: URL) -> Bool {
+        guard FileTools.isDirectory(directory) else { return false }
+        let names = Set(FileTools.childEntries(of: directory).map(\.lastPathComponent))
+        return hasStrongMarker(detectMarkers(in: directory, names: names))
+    }
+
+    private static func merging(_ current: DiscoveredProject, with incoming: DiscoveredProject) -> DiscoveredProject {
+        let markers = current.markers + incoming.markers.filter { !current.markers.contains($0) }
+        let tools = DetectedTool.allCases.filter {
+            current.tools.contains($0) || incoming.tools.contains($0)
+        }
+        return DiscoveredProject(
+            path: current.path,
+            markers: markers,
+            kind: current.kind == .other ? incoming.kind : current.kind,
+            tools: tools,
+            highConfidence: current.highConfidence || incoming.highConfidence,
+            scopeID: current.scopeID ?? incoming.scopeID,
+            sessionCount: max(current.sessionCount, incoming.sessionCount),
+            lastSessionAt: [current.lastSessionAt, incoming.lastSessionAt].compactMap { $0 }.max(),
+            discoveredViaAgentHistory: current.discoveredViaAgentHistory || incoming.discoveredViaAgentHistory
+        )
+    }
+
+    private static func projectSort(_ left: DiscoveredProject, _ right: DiscoveredProject) -> Bool {
+        if left.highConfidence != right.highConfidence {
+            return left.highConfidence && !right.highConfidence
+        }
+        if left.lastSessionAt != right.lastSessionAt {
+            return (left.lastSessionAt ?? .distantPast) > (right.lastSessionAt ?? .distantPast)
+        }
+        return left.path.localizedStandardCompare(right.path) == .orderedAscending
     }
 
     static func defaultSelection(

@@ -264,6 +264,88 @@ final class DoctorServiceTests: XCTestCase {
         XCTAssertFalse(report.issues.contains { $0.kind == .unignoredEnvFile })
     }
 
+    func testTrackedPublicEnvStaysQuietButPrivateKeysAndTokensRemainCritical() async throws {
+        let publicRepo = try await makeGitRepo(name: "public-env")
+        defer { try? FileManager.default.removeItem(at: publicRepo) }
+        let envURL = publicRepo.appendingPathComponent(".env.production")
+        try """
+        # Public build configuration
+        VITE_API_BASE=https://api.example.com
+        export NEXT_PUBLIC_SITE_URL=https://example.com
+        """.write(to: envURL, atomically: true, encoding: .utf8)
+        try await commitAll(in: publicRepo)
+
+        var issue = await trackedSecretIssue(in: publicRepo)
+        XCTAssertNil(issue)
+
+        try """
+        VITE_API_BASE=https://api.example.com
+        VITE_SECRET_KEY=not-a-real-secret-value
+        """.write(to: envURL, atomically: true, encoding: .utf8)
+        try await commitAll(in: publicRepo)
+        issue = await trackedSecretIssue(in: publicRepo)
+        XCTAssertEqual(issue?.severity, .critical)
+        XCTAssertTrue(inspectedFiles(issue).contains(".env.production"))
+
+        _ = await Shell.run("git", ["rm", "--cached", "-q", ".env.production"], cwd: publicRepo, timeout: 10)
+        issue = await trackedSecretIssue(in: publicRepo)
+        XCTAssertNil(issue)
+
+        let databaseRepo = try await makeGitRepo(name: "database-env")
+        defer { try? FileManager.default.removeItem(at: databaseRepo) }
+        try "DATABASE_URL=postgres://user:not-a-real-password@example.com/app\n"
+            .write(to: databaseRepo.appendingPathComponent(".env.staging"), atomically: true, encoding: .utf8)
+        try await commitAll(in: databaseRepo)
+        let databaseIssue = await trackedSecretIssue(in: databaseRepo)
+        XCTAssertEqual(databaseIssue?.severity, .critical)
+
+        let tokenRepo = try await makeGitRepo(name: "token-env")
+        defer { try? FileManager.default.removeItem(at: tokenRepo) }
+        try "VITE_API_BASE=sk-\(String(repeating: "a", count: 28))\n"
+            .write(to: tokenRepo.appendingPathComponent(".env.production"), atomically: true, encoding: .utf8)
+        try await commitAll(in: tokenRepo)
+        let tokenIssue = await trackedSecretIssue(in: tokenRepo)
+        XCTAssertEqual(tokenIssue?.severity, .critical)
+
+        let rootEnvRepo = try await makeGitRepo(name: "root-env")
+        defer { try? FileManager.default.removeItem(at: rootEnvRepo) }
+        try "PORT=3000\n"
+            .write(to: rootEnvRepo.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        try await commitAll(in: rootEnvRepo)
+        let rootEnvIssue = await trackedSecretIssue(in: rootEnvRepo)
+        XCTAssertEqual(rootEnvIssue?.severity, .critical)
+        XCTAssertTrue(inspectedFiles(rootEnvIssue).contains(".env"))
+    }
+
+    private func makeGitRepo(name: String) async throws -> URL {
+        let directory = try makeTempDirectory(name: name)
+        let initResult = await Shell.run("git", ["init", "-q"], cwd: directory, timeout: 10)
+        XCTAssertEqual(initResult?.succeeded, true)
+        return directory
+    }
+
+    private func commitAll(in directory: URL) async throws {
+        _ = await Shell.run("git", ["add", "-f", "-A"], cwd: directory, timeout: 10)
+        let result = await Shell.run(
+            "git",
+            ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture"],
+            cwd: directory,
+            timeout: 10
+        )
+        XCTAssertEqual(result?.succeeded, true)
+    }
+
+    private func trackedSecretIssue(in directory: URL) async -> DoctorIssue? {
+        let project = makeProject(path: directory.path)
+        let report = await DoctorService.inspectProject(project, scope: .idle, copyMode: .plain)
+        return report.issues.first { $0.kind == .trackedSecrets }
+    }
+
+    private func inspectedFiles(_ issue: DoctorIssue?) -> [String] {
+        guard case .inspectTrackedSecrets(let files)? = issue?.fixAction else { return [] }
+        return files
+    }
+
     func testSafeRepairHelpersCreateEnvInitGitAndTrashCleanupWithinRoot() async throws {
         let dir = try makeTempDirectory(name: "repairs")
         let outsideDir = try makeTempDirectory(name: "outside")

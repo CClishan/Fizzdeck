@@ -14,7 +14,11 @@ final class AppRoutingTests: XCTestCase {
 
         XCTAssertEqual(
             AppRouting.projectRequest(from: ["projectPath": "/tmp/p", "tab": "git"])?.tab,
-            .version
+            .run
+        )
+        XCTAssertEqual(
+            AppRouting.projectRequest(from: ["projectPath": "/tmp/p", "tab": "version"])?.tab,
+            .run
         )
         XCTAssertEqual(
             AppRouting.projectRequest(from: ["projectPath": "/tmp/p", "tab": "overview"])?.tab,
@@ -51,6 +55,10 @@ extension AppRoutingTests {
         var url = URLComponents()
         url.scheme = "fizzdeck"; url.host = "open"
         url.queryItems = [.init(name: "path", value: roots[0]), .init(name: "tab", value: "run")]
+        XCTAssertEqual(AppRouting.projectRequest(from: try XCTUnwrap(url.url), managedRoots: roots)?.tab, .run)
+        url.queryItems?[1] = .init(name: "tab", value: "version")
+        XCTAssertEqual(AppRouting.projectRequest(from: try XCTUnwrap(url.url), managedRoots: roots)?.tab, .run)
+        url.queryItems?[1] = .init(name: "tab", value: "git")
         XCTAssertEqual(AppRouting.projectRequest(from: try XCTUnwrap(url.url), managedRoots: roots)?.tab, .run)
         url.host = "handoff"; url.queryItems?.removeLast()
         XCTAssertEqual(AppRouting.projectRequest(from: try XCTUnwrap(url.url), managedRoots: roots)?.showHandoff, true)

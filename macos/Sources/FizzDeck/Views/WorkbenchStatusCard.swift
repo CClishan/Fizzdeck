@@ -32,7 +32,7 @@ struct WorkbenchStatusCard: View {
             switch self {
             case .services: .run
             case .agents: .progress
-            case .cloud, .changes: .version
+            case .cloud, .changes: .run
             case .cleanup, .disk: .info
             }
         }
@@ -183,13 +183,16 @@ struct WorkbenchStatusCard: View {
             Button(action: open) {
                 HStack(spacing: FizzSpacing.row) {
                     if let project = entry.project {
-                        ProjectBadgeIcon(project: project, size: 21, framed: false)
+                        ProjectIdentityIcon(project: project, size: 21, fallback: .monogram)
                             .accessibilityHidden(true)
                     } else {
                         FizzIcon(.md, symbol: category.symbol).frame(width: 21).accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: entry.title).font(FizzTypography.body(.medium)).lineLimit(2)
+                        Text(verbatim: entry.title)
+                            .font(FizzTypography.body(.medium))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         if let detail = entry.detail {
                             Text(verbatim: detail).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(2)
                         }

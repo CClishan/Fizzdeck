@@ -76,7 +76,7 @@ struct DoctorCleanupDetails: View {
     private func projectCard(_ entry: DoctorCleanupGroup.Entry) -> some View {
         VStack(alignment: .leading, spacing: FizzSpacing.row) {
             HStack(spacing: 7) {
-                ProjectBadgeIcon(project: entry.project, size: 22, framed: false)
+                ProjectIdentityIcon(project: entry.project, size: 22, fallback: .monogram)
                 Text(verbatim: entry.project.displayName).font(FizzTypography.cardTitle).lineLimit(1)
                 Spacer(minLength: 4)
                 Text(Format.bytes(entry.bytes)).font(FizzTypography.monoSmall(.semibold))

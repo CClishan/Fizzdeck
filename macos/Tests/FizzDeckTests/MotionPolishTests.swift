@@ -128,7 +128,7 @@ final class MotionPolishTests: XCTestCase {
 
     func testProjectTabDirectionCoversEveryPageAndReduceMotionDropsTheOffset() {
         let tabs = ProjectTab.allCases
-        XCTAssertEqual(tabs, [.progress, .run, .version, .info])
+        XCTAssertEqual(tabs, [.progress, .run, .info])
         for previous in tabs {
             for next in tabs {
                 let direction = ProjectTabTransitionPolicy.direction(from: previous, to: next)
@@ -147,7 +147,7 @@ final class MotionPolishTests: XCTestCase {
         }
 
         XCTAssertEqual(ProjectTabTransitionPolicy.direction(from: .progress, to: .run), 1)
-        XCTAssertEqual(ProjectTabTransitionPolicy.direction(from: .info, to: .version), -1)
+        XCTAssertEqual(ProjectTabTransitionPolicy.direction(from: .info, to: .run), -1)
         XCTAssertEqual(ProjectTabTransitionPolicy.direction(from: .run, to: .run), 0)
         XCTAssertEqual(ProjectTabTransitionPolicy.travel, 15)
         XCTAssertGreaterThanOrEqual(ProjectTabTransitionPolicy.travel, 14)

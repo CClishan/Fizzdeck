@@ -78,6 +78,21 @@ final class FirstRunStageTests: XCTestCase {
         )
     }
 
+    func testMascotEyesUseTallLogoBarsAndSquashWhenBlinking() {
+        for expression in [DiscoveryMascotExpression.ready, .found, .delighted, .celebrating] {
+            let spec = MascotEyeSpecification.spec(expression: expression, happyEyes: false, blinking: false)
+            XCTAssertGreaterThan(spec.height, spec.width * 1.8, "\(expression)")
+            XCTAssertEqual(spec.cornerRadius, 8.5, accuracy: 0.001)
+        }
+        let blink = MascotEyeSpecification.spec(expression: .ready, happyEyes: false, blinking: true)
+        XCTAssertLessThan(blink.height, blink.width * 0.35)
+        XCTAssertEqual(blink.cornerRadius, 4, accuracy: 0.001)
+
+        let attention = MascotEyeSpecification.spec(expression: .needsAttention, happyEyes: false, blinking: false)
+        XCTAssertEqual(attention.height, 58, accuracy: 0.001)
+        XCTAssertEqual(attention.width, 28, accuracy: 0.001)
+    }
+
     func testCelebrationDotsTravelOutAndFade() {
         let start = FirstRunCelebration.dots(elapsed: 0)
         XCTAssertEqual(start.count, FirstRunCelebration.count)
@@ -117,6 +132,21 @@ final class FirstRunStageTests: XCTestCase {
                 }
                 XCTAssertTrue(sizeBand.contains(folder.scale))
             }
+        }
+    }
+
+    func testEmptyPlacesLayoutKeepsMachineAndMascotWithoutFolderTiles() {
+        for (size, compact) in [
+            (CGSize(width: 928, height: 740), false),
+            (CGSize(width: 700, height: 144), true),
+        ] {
+            let scene = FirstRunStageMath.layout(in: size, paths: [], compact: compact)
+            XCTAssertTrue(scene.folders.isEmpty)
+            XCTAssertTrue(CGRect(origin: .zero, size: size).contains(scene.machineClearance))
+            XCTAssertGreaterThan(scene.machine.width, 0)
+            XCTAssertGreaterThan(scene.machine.height, 0)
+            XCTAssertGreaterThan(scene.mascotSize, 0)
+            XCTAssertFalse(scene.machine.isEmpty)
         }
     }
 

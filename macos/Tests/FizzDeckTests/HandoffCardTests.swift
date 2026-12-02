@@ -487,12 +487,50 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
         XCTAssertEqual(HandoffFullCardLayout.blockPadding, 12)
         XCTAssertEqual(HandoffFullCardLayout.blockInnerSpacing, 6)
         XCTAssertEqual(HandoffFullCardLayout.goalLineLimit, 4)
-        XCTAssertEqual(HandoffFullCardLayout.maxFileChips, 3)
+        XCTAssertEqual(
+            HandoffBadgeToken.make(branch: "main", dirtyCount: 0, portRunning: false, port: 5173),
+            [.branch("main")]
+        )
+        XCTAssertEqual(
+            HandoffBadgeToken.make(branch: "main", dirtyCount: 2, portRunning: true, port: 5173),
+            [.branch("main"), .changes(2), .port(5173)]
+        )
+    }
 
-        let stoppedMeta = HandoffFullCardLayout.metaLine(branch: "main", dirtyCount: 0, portRunning: false, port: 5173)
-        XCTAssertEqual(stoppedMeta, "main")
-        let runningMeta = HandoffFullCardLayout.metaLine(branch: "main", dirtyCount: 0, portRunning: true, port: 5173)
-        XCTAssertEqual(runningMeta, "main · :5173")
+    func testDoctorPromptBecomesAConciseVisibleGoalWithoutChangingMarkdown() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let chinesePrompt = """
+        请在这个本地项目里修复下面的体检问题。只改完成修复所需要的文件。
+
+        问题：跟踪文件命中疑似密钥
+        说明：`.env.production` 被 Git 跟踪
+        """
+        let chinese = SessionRecord(
+            tool: "codex", id: "doctor-zh", cwd: nil, startedAt: nil, modified: now,
+            lastUser: chinesePrompt
+        )
+        FizzL10n.$languageOverride.withValue(.chinese) {
+            let snapshot = HandoffCardBuilder.snapshot(project: makeProject(sessions: [chinese]), now: now)
+            XCTAssertEqual(snapshot.goal, "修复体检问题：跟踪文件命中疑似密钥")
+            XCTAssertTrue(snapshot.markdown.contains("当前目标（最近对话）：请在这个本地项目里修复下面的体检问题"))
+        }
+
+        let englishPrompt = """
+        Fix the doctor finding below in this local project. Change only the files the fix needs.
+
+        Finding: Possible secrets in tracked files
+        Detail: `.env.production` is tracked by Git
+        """
+        let english = SessionRecord(
+            tool: "claude", id: "doctor-en", cwd: nil, startedAt: nil, modified: now,
+            lastUser: englishPrompt
+        )
+        FizzL10n.$languageOverride.withValue(.english) {
+            let snapshot = HandoffCardBuilder.snapshot(project: makeProject(sessions: [english]), now: now)
+            XCTAssertEqual(snapshot.goal, "Fix doctor finding: Possible secrets in tracked files")
+            XCTAssertEqual(HandoffCardBuilder.doctorFindingGoal(from: englishPrompt), snapshot.goal)
+            XCTAssertTrue(snapshot.markdown.contains("Current goal (latest session): Fix the doctor finding below"))
+        }
     }
 
     private func makeProject(

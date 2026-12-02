@@ -67,7 +67,6 @@ struct ProjectDetailView: View {
 
     @State private var tab: ProjectTab = .progress
     @State private var tabMotion = ProjectTabTransitionPolicy.Motion.identity
-    @State private var versionEntranceProject = ""
     @State private var tabsReady = false
     @State private var detail: ProjectDetail = .empty
     @State private var loadingDetail = false
@@ -75,11 +74,17 @@ struct ProjectDetailView: View {
     @State private var showingCleanupSheet = false
     @State private var inspector: ProjectInspectorSelection?
     @State private var displayedInspector: ProjectInspectorSelection?
-    @State private var gitRefreshToken = 0
+    @State private var gitWorkspace: GitWorkspaceModel
+
+    init(project: RepoProject) {
+        self.project = project
+        _gitWorkspace = State(initialValue: GitWorkspaceModel(projectPath: project.path))
+    }
 
     var body: some View {
         workspace
         .task(id: project.path) {
+            gitWorkspace.attach(to: project.path)
             if store.requestedHandoffPath == project.path {
                 scheduleHandoff()
             } else {
@@ -156,37 +161,48 @@ struct ProjectDetailView: View {
     }
 
     @ViewBuilder private var workspace: some View {
-        if tab == .version {
-            GitTabView(project: project, detail: detail, loading: loadingDetail, inspector: $inspector,
-                       displayedInspector: $displayedInspector,
-                       refreshToken: gitRefreshToken, scrolledPastTop: scrolledPastTop,
-                       onInspectorGitChanged: refreshAfterInspectorGitChange, onSyncCompleted: {
-                await store.refreshGit(for: project.path)
-                await reloadDetail()
-            }, tabDirection: tabMotion.direction,
-               animatesTabEntrance: animatesVersionEntrance,
-               header: { hero })
-            .id(project.path)
-        } else {
-            let shown = inspector ?? displayedInspector
-            let panel = shown.map { selection in
-                ProjectInspectorPanel(project: project, detail: detail, selection: selection,
-                                      onClose: { closeInspector() }, onGitChanged: refreshAfterInspectorGitChange,
-                                      onSelect: { inspector = $0 })
-            }
-            ProjectDetailColumns(
-                scrolledPastTop: scrolledPastTop,
-                inspector: panel,
-                inspectorID: inspector?.id,
-                inspectorOriginID: shown.map(ProjectInspectorOrigin.id(for:)),
-                inspectorWidth: shown.map(ProjectInspectorLayoutPolicy.columnWidth(for:)) ?? ProjectInspectorLayoutPolicy.idealColumnWidth,
-                onInspectorDismissed: {
-                    if inspector == nil { displayedInspector = nil }
-                },
-                originFlightSuppressed: handoffMorphOwnsFlight,
-                header: { hero },
-                main: { tabContent }
+        let shown = inspector ?? displayedInspector
+        let panel = shown.map { selection in
+            ProjectInspectorPanel(
+                project: project,
+                detail: detail,
+                selection: selection,
+                onClose: { closeInspector() },
+                onGitChanged: refreshAfterInspectorGitChange,
+                onSelect: { inspector = $0 },
+                versionContent: AnyView(
+                    VersionInspectorContent(
+                        project: project,
+                        detail: detail,
+                        selection: selection,
+                        model: gitWorkspace,
+                        onClose: { closeInspector() },
+                        onGitChanged: refreshAfterInspectorGitChange
+                    )
+                )
             )
+        }
+        ProjectDetailColumns(
+            scrolledPastTop: scrolledPastTop,
+            inspector: panel,
+            inspectorID: inspector?.id,
+            inspectorOriginID: shown.map(ProjectInspectorOrigin.id(for:)),
+            inspectorWidth: shown.map(ProjectInspectorLayoutPolicy.columnWidth(for:)) ?? ProjectInspectorLayoutPolicy.idealColumnWidth,
+            onInspectorDismissed: {
+                if inspector == nil { displayedInspector = nil }
+            },
+            onInspectorDismissRequest: { inspector = nil },
+            originFlightSuppressed: handoffMorphOwnsFlight,
+            header: { hero },
+            main: { tabContent }
+        )
+        .alert(
+            item: Binding(
+                get: { gitWorkspace.confirmation },
+                set: { gitWorkspace.confirmation = $0 }
+            )
+        ) { confirmation in
+            gitWorkspace.alert(for: confirmation, afterWrite: refreshAfterInspectorGitChange)
         }
     }
 
@@ -238,19 +254,12 @@ struct ProjectDetailView: View {
         Binding(get: { tab }, set: { updateTab($0) })
     }
 
-    private var animatesVersionEntrance: Bool {
-        tabMotion.changeID != 0 && tabMotion.direction != 0 && versionEntranceProject == project.path
-    }
-
     private func updateTab(_ newTab: ProjectTab) {
         guard newTab != tab else { return }
         tabMotion = ProjectTabTransitionPolicy.Motion(
             direction: ProjectTabTransitionPolicy.direction(from: tab, to: newTab),
             changeID: tabMotion.changeID &+ 1
         )
-        if newTab == .version {
-            versionEntranceProject = project.path
-        }
         tab = newTab
     }
 
@@ -262,10 +271,15 @@ struct ProjectDetailView: View {
                 ProgressTabView(project: project, inspector: $inspector)
                     .transition(page)
             case .run:
-                RunTabView(project: project, inspector: $inspector)
+                RunVersionTabView(
+                    project: project,
+                    detail: detail,
+                    loading: loadingDetail,
+                    inspector: $inspector,
+                    model: gitWorkspace,
+                    onGitChanged: refreshAfterInspectorGitChange
+                )
                     .transition(page)
-            case .version:
-                EmptyView()
             case .info:
                 ProjectInfoTabView(project: project, docs: detail.docs, saveNote: { note in
                     try store.setNote(note, for: project)
@@ -305,7 +319,7 @@ struct ProjectDetailView: View {
     private func refreshAfterInspectorGitChange() async {
         await store.refreshGit(for: project.path)
         await reloadDetail()
-        gitRefreshToken &+= 1
+        await gitWorkspace.loadWorkspace()
     }
 }
 
@@ -366,7 +380,6 @@ private struct ProjectTabOutgoingStyle: ViewModifier, Animatable {
 }
 
 struct ProjectDetailColumns<Header: View, Main: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let scrolledPastTop: Bool
     let inspector: ProjectInspectorPanel?
     /// Requested selection. `nil` asks the mounted card to fly home before unmounting.
@@ -374,22 +387,20 @@ struct ProjectDetailColumns<Header: View, Main: View>: View {
     var inspectorOriginID: String? = nil
     var inspectorWidth: CGFloat = ProjectInspectorLayoutPolicy.idealColumnWidth
     var onInspectorDismissed: () -> Void = {}
+    var onInspectorDismissRequest: () -> Void = {}
     /// Peek-to-handoff morph is already flying, so this column must not launch a second one.
     var originFlightSuppressed = false
     @ViewBuilder var header: Header
     @ViewBuilder var main: Main
 
-    @State private var flight = ProjectInspectorFlight.closed
-    @State private var progress: CGFloat = 0
-    @State private var placement = ProjectInspectorOriginMotion.Placement.identity
-    @State private var presentedWidth = ProjectInspectorLayoutPolicy.idealColumnWidth
-    @State private var flightToken = 0
-    @State private var origins: [String: CGRect] = [:]
-
     var body: some View {
-        GeometryReader { proxy in
-            let container = CGRect(origin: .zero, size: proxy.size)
-            HStack(spacing: 0) {
+        FizzRightDrawerHost(
+            item: inspectorID,
+            width: inspectorWidth,
+            originFlightSuppressed: originFlightSuppressed,
+            onDismissRequest: onInspectorDismissRequest,
+            onDismissed: onInspectorDismissed,
+            main: {
                 VStack(spacing: 0) {
                     header
                     main
@@ -398,169 +409,14 @@ struct ProjectDetailColumns<Header: View, Main: View>: View {
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                .transaction { transaction in
-                    if flight.suppressesMainLayout { transaction.disablesAnimations = true }
-                }
-
-                if flight.keepsMounted, let inspector {
+            },
+            drawer: { _ in
+                if let inspector {
                     inspector
-                        .environment(\.fizzInspectorEntrance, entrance)
-                        .frame(width: max(0, presentedWidth - FizzSpacing.page))
-                        .modifier(InspectorCardFlight(
-                            progress: progress,
-                            dx: placement.dx,
-                            dy: placement.dy,
-                            scale: placement.scale,
-                            reduceMotion: reduceMotion,
-                            spatial: flight.spatial
-                        ))
-                        .padding([.vertical, .trailing], FizzSpacing.page)
-                }
-            }
-            .overlayPreferenceValue(ProjectInspectorOriginKey.self) { anchors in
-                GeometryReader { overlay in
-                    let frames = Dictionary(uniqueKeysWithValues: anchors.map { key, anchor in
-                        (key, overlay[anchor])
-                    })
+                } else {
                     Color.clear
-                        .allowsHitTesting(false)
-                        .onAppear { origins = frames }
-                        .onChange(of: originToken(frames)) { _, _ in origins = frames }
                 }
             }
-            .onAppear { sync(requestedID: inspectorID, container: container) }
-            .onChange(of: inspectorID) { _, id in
-                sync(requestedID: id, container: container)
-            }
-        }
-    }
-
-    private var entrance: FizzInspectorEntrance {
-        switch flight.phase {
-        case .opening: .opening
-        case .switching: .switching
-        case .closing: .closing
-        case .open, .closed: .settled
-        }
-    }
-
-    private func originToken(_ frames: [String: CGRect]) -> Int {
-        var hasher = Hasher()
-        for key in frames.keys.sorted() {
-            guard let rect = frames[key] else { continue }
-            hasher.combine(key)
-            hasher.combine(Int(rect.minX.rounded()))
-            hasher.combine(Int(rect.minY.rounded()))
-            hasher.combine(Int(rect.width.rounded()))
-            hasher.combine(Int(rect.height.rounded()))
-        }
-        return hasher.finalize()
-    }
-
-    private func sync(requestedID: String?, container: CGRect) {
-        let event: ProjectInspectorFlight.Event = if let requestedID {
-            .present(id: requestedID, originID: inspectorOriginID)
-        } else {
-            .dismiss
-        }
-        let next = ProjectInspectorFlight.reduce(flight, event: event, reduceMotion: reduceMotion)
-        if next == flight { return }
-        if requestedID == nil, inspector == nil {
-            hardDismiss()
-            return
-        }
-        switch next.phase {
-        case .opening:
-            beginOpen(next, container: container)
-        case .switching:
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                flight = next
-                progress = 1
-                presentedWidth = inspectorWidth
-            }
-        case .closing:
-            beginClose(next, container: container)
-        case .closed:
-            hardDismiss()
-        case .open:
-            flight = next
-        }
-    }
-
-    private func beginOpen(_ next: ProjectInspectorFlight, container: CGRect) {
-        if originFlightSuppressed {
-            flightToken += 1
-            let settled = ProjectInspectorFlight.reduce(next, event: .settleOpen, reduceMotion: reduceMotion)
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                flight = settled
-                progress = 1
-                placement = .identity
-                presentedWidth = inspectorWidth
-            }
-            return
-        }
-        flightToken += 1
-        let token = flightToken
-        placement = makePlacement(container: container, originID: next.originID, width: inspectorWidth)
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            flight = next
-            progress = 0
-            presentedWidth = inspectorWidth
-        }
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                guard token == flightToken else { return }
-                withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
-                    progress = 1
-                } completion: {
-                    guard token == flightToken else { return }
-                    flight = ProjectInspectorFlight.reduce(flight, event: .settleOpen, reduceMotion: reduceMotion)
-                }
-            }
-        }
-    }
-
-    private func beginClose(_ next: ProjectInspectorFlight, container: CGRect) {
-        flightToken += 1
-        let token = flightToken
-        placement = makePlacement(container: container, originID: next.originID, width: presentedWidth)
-        flight = next
-        withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
-            progress = 0
-        } completion: {
-            guard token == flightToken else { return }
-            hardDismiss()
-        }
-    }
-
-    private func hardDismiss() {
-        flightToken += 1
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            flight = .closed
-            progress = 0
-        }
-        onInspectorDismissed()
-    }
-
-    private func makePlacement(container: CGRect, originID: String?, width: CGFloat) -> ProjectInspectorOriginMotion.Placement {
-        let column = ProjectInspectorOriginMotion.columnRect(
-            container: container,
-            columnWidth: width,
-            pageInset: FizzSpacing.page
-        )
-        return ProjectInspectorOriginMotion.placement(
-            source: originID.flatMap { origins[$0] },
-            column: column,
-            container: container,
-            reduceMotion: reduceMotion
         )
     }
 }

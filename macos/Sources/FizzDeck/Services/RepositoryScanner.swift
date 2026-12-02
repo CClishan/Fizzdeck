@@ -217,6 +217,7 @@ enum RepositoryScanner {
             intro: IntroExtractor.extract(directory),
             artwork: ProjectArtwork.resolvedPath(in: directory, customArtwork: saved.customArtwork),
             customArtwork: saved.customArtwork,
+            iconPath: ProjectIconResolver.find(in: directory),
             test: RunDetector.testCommand(directory),
             starred: saved.starred,
             color: saved.color,
@@ -256,6 +257,7 @@ enum RepositoryScanner {
         if saved.customArtwork != nil {
             updated.artwork = ProjectArtwork.resolvedPath(in: directory, customArtwork: saved.customArtwork)
         }
+        updated.iconPath = ProjectIconResolver.find(in: directory)
         updated.branch = git?.branch
         updated.lastCommit = git?.lastCommit
         updated.dirtyCount = git?.changes.total ?? 0
@@ -273,20 +275,46 @@ enum RepositoryScanner {
     }
 
     private static func applyPortStates(_ projects: [RepoProject]) async -> [RepoProject] {
-        var portStates: [String: PortState] = [:]
-        await withTaskGroup(of: (String, PortState).self) { group in
-            for project in projects {
-                guard let port = project.run?.port, port > 0 else {
-                    portStates[project.path] = .noPreview
-                    continue
-                }
-                group.addTask {
-                    (project.path, PortProbe.isOpen(port) ? .running : .stopped)
+        let candidates = projects.map {
+            PortAttributionProject(path: $0.path, port: $0.run?.port)
+        }
+        let ports = Set(candidates.compactMap(\.port).filter { $0 > 0 })
+        var portStates: [String: PortState]
+
+        guard !ports.isEmpty else {
+            return projects.map { project in
+                var project = project
+                project.port = .noPreview
+                return project
+            }
+        }
+
+        do {
+            let conflicts = try await PortConflictService.snapshot(ports: ports)
+            let listeners = conflicts.flatMap { conflict in
+                conflict.occupants.map { occupant in
+                    PortAttributionListener(
+                        port: conflict.port,
+                        pid: occupant.pid,
+                        cwdPath: ListenerIdentity.cwdPath(for: occupant.pid),
+                        command: occupant.command,
+                        ancestorCwds: ListenerIdentity.ancestorCwdPaths(for: occupant.pid)
+                    )
                 }
             }
-            for await (path, state) in group {
-                portStates[path] = state
+            portStates = PortAttributionResolver.resolve(projects: candidates, listeners: listeners)
+        } catch {
+            // Without process attribution, a shared port cannot prove every project is running.
+            let owners = Dictionary(grouping: candidates.filter { ($0.port ?? 0) > 0 }, by: \.port)
+            var fallback: [String: PortState] = [:]
+            for (port, projectsOnPort) in owners {
+                guard let port, projectsOnPort.count == 1, let only = projectsOnPort.first else { continue }
+                fallback[only.path] = PortProbe.isOpen(port) ? .running : .stopped
             }
+            portStates = Dictionary(uniqueKeysWithValues: candidates.map { candidate in
+                let valid = candidate.port.map { $0 > 0 } ?? false
+                return (candidate.path, fallback[candidate.path] ?? (valid ? .stopped : .noPreview))
+            })
         }
 
         return projects.map { project in

@@ -249,13 +249,13 @@ struct MiniLogWell: View {
             if lines.isEmpty {
                 Text(FizzL10n.text("暂无输出", "No output yet"))
                     .font(FizzTypography.micro)
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(FizzTheme.tertiaryInk)
                     .lineLimit(1)
             } else {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line.text)
                         .font(FizzTypography.monoSmall)
-                        .foregroundStyle(line.highlighted ? FizzTheme.statusWarning : Color.white.opacity(0.88))
+                        .foregroundStyle(line.highlighted ? FizzTheme.statusWarning : FizzTheme.controlInk)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -265,10 +265,12 @@ struct MiniLogWell: View {
         .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
         .background {
             RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-                .fill(Color.black.opacity(0.78))
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
+                .fill(FizzTheme.recessedFill)
+                .overlay {
+                    RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+                        .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                }
         }
-        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(lines.isEmpty
             ? FizzL10n.text("暂无输出", "No output yet")

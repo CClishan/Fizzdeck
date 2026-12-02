@@ -48,13 +48,14 @@ struct ProjectListRow: View {
                     .frame(width: 16)
             }
 
-            ProjectBadgeIcon(project: project, size: 28, framed: false)
+            ProjectIdentityIcon(project: project, size: 28, fallback: .monogram)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     Text(project.displayName)
                         .font(FizzTypography.cardTitle)
                         .lineLimit(1)
+                        .truncationMode(.middle)
                     if project.starred {
                         FizzIcon(.xs, symbol: "star.fill")
                     }

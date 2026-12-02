@@ -28,15 +28,18 @@ struct DoctorWorkspaceView: View {
         let checks = DoctorCheckGroup.build(focus, reports: reports)
         let cleanups = DoctorCleanupGroup.build(store.projects)
         let pending = focus.focused.count { !store.hasCompletedFocusedDoctor($0.id) }
-        HStack(spacing: 0) {
-            overview(focus: focus, checks: checks, cleanups: cleanups, pending: pending)
-                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            if let selection {
+        FizzRightDrawerHost(
+            item: selection,
+            width: ProjectInspectorLayoutPolicy.idealColumnWidth,
+            onDismissRequest: { selection = nil },
+            main: {
+                overview(focus: focus, checks: checks, cleanups: cleanups, pending: pending)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            },
+            drawer: { selection in
                 inspector(selection, focus: focus, reports: reports, checks: checks, cleanups: cleanups, pending: pending)
-                    .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
-                    .padding([.vertical, .trailing], FizzSpacing.page)
             }
-        }
+        )
         .task { await refreshAll(force: false) }
         .alert(FizzL10n.text("首次联网安装依赖确认", "Allow the first dependency download?"), isPresented: Binding(
             get: { pendingInstallTarget != nil }, set: { if !$0 { pendingInstallTarget = nil } }
@@ -160,12 +163,6 @@ struct DoctorWorkspaceView: View {
             .id(selection)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel))
-        .overlay {
-            RoundedRectangle(cornerRadius: FizzRadius.panel)
-                .strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
-                .allowsHitTesting(false)
-        }
     }
 
     private func focusedProjects(_ focus: FocusPartition, reports: [String: DoctorProjectReport]) -> some View {
@@ -217,7 +214,7 @@ struct DoctorWorkspaceView: View {
                                     issueQuickButton(fix: fix, for: entry.project)
                                 } else if issue.kind == .cloudBehind {
                                     FizzActionButton(title: FizzL10n.text("查看版本", "View versions"), height: .compact) {
-                                        store.openProject(entry.project, tab: .version)
+                                        store.openProject(entry.project, tab: .run)
                                     }
                                 }
                             }
@@ -232,7 +229,7 @@ struct DoctorWorkspaceView: View {
 
     private func projectIdentity(_ project: RepoProject, subtitle: String) -> some View {
         HStack(spacing: FizzSpacing.row) {
-            ProjectBadgeIcon(project: project, size: 22, framed: false)
+            ProjectIdentityIcon(project: project, size: 22, fallback: .monogram)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: project.displayName).font(FizzTypography.cardTitle).lineLimit(1)
                 Text(verbatim: subtitle).font(FizzTypography.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -311,7 +308,7 @@ struct DoctorWorkspaceView: View {
             }
         case .inspectTrackedSecrets:
             FizzActionButton(title: FizzL10n.text("去处理", "Review"), height: .compact) {
-                store.openProject(project, tab: .version)
+                store.openProject(project, tab: .run)
             }
         case .copyShellCommand(let command):
             FizzActionButton(title: FizzL10n.text("复制切换命令", "Copy command"), height: .compact) {

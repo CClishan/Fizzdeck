@@ -51,11 +51,18 @@ struct ConversationsWorkspaceView: View {
         let refresh = Refresh(source: Source(count: store.projects.count, scan: store.scannedAt, revision: store.sessionIndexRevision),
                               linked: linked, scope: scope, active: scope.status == .active ? store.activeAISessionIDs : [], day: day)
         let request = request
-        HStack(spacing: 0) {
-            workspace(linked: linked, request: request)
-                .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
-            sessionDetail
-        }
+        FizzRightDrawerHost(
+            item: selectedID,
+            width: ProjectInspectorLayoutPolicy.idealColumnWidth,
+            onDismissRequest: { selectedID = nil },
+            main: {
+                workspace(linked: linked, request: request)
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+            },
+            drawer: { id in
+                sessionDetail(for: id)
+            }
+        )
         .task(id: refresh) { await reload(refresh) }
         .task(id: request) { await runSearch(request) }
         .onChange(of: page) { selectedID = nil }
@@ -105,8 +112,8 @@ struct ConversationsWorkspaceView: View {
         }
     }
 
-    @ViewBuilder private var sessionDetail: some View {
-        if let selectedID, let selection, let position = selection.positions[selectedID] {
+    @ViewBuilder private func sessionDetail(for selectedID: ConversationItem.ID) -> some View {
+        if let selection, let position = selection.positions[selectedID] {
             let item = selection.rows[position]
             if let project = store.projects.first(where: { $0.path == item.path }) {
                 ProjectInspectorPanel(
@@ -118,9 +125,11 @@ struct ConversationsWorkspaceView: View {
                     onOpenProject: { store.openProject(project, tab: .progress, sessionID: item.record.id) }
                 )
                 .id(item.id)
-                .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
-                .padding([.vertical, .trailing], FizzSpacing.page)
+            } else {
+                Color.clear
             }
+        } else {
+            Color.clear
         }
     }
 

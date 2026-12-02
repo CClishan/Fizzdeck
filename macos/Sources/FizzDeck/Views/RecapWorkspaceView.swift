@@ -36,12 +36,6 @@ struct RecapWorkspaceView: View {
     @State private var hiddenProjects = Set<String>()
     @State private var highlightedProject: String?
     @State private var detailProjectID: String?
-    @State private var displayedDetailID: String?
-    @State private var detailFlight = ProjectInspectorFlight.closed
-    @State private var detailProgress: CGFloat = 0
-    @State private var detailPlacement = ProjectInspectorOriginMotion.Placement.identity
-    @State private var detailFlightToken = 0
-    @State private var detailOrigins: [String: CGRect] = [:]
     @State private var share: WeeklyRecapShareData?
     @State private var showConsent = false
     @State private var consentFor: SummaryProviderKind?
@@ -57,54 +51,23 @@ struct RecapWorkspaceView: View {
     /// Share and polish stay disabled until the visible numbers belong to the selected period.
     private var currentRecap: WeeklyRecap? { snapshotIsCurrent ? snapshot?.recap : nil }
 
-    private var shownDetailID: String? { detailProjectID ?? displayedDetailID }
-
     var body: some View {
-        GeometryReader { proxy in
-            let container = CGRect(origin: .zero, size: proxy.size)
-            HStack(spacing: 0) {
+        FizzRightDrawerHost(
+            item: detailProjectID,
+            width: ProjectInspectorLayoutPolicy.idealColumnWidth,
+            onDismissRequest: { detailProjectID = nil },
+            main: {
                 workspace
-                    .transaction { transaction in
-                        if detailFlight.suppressesMainLayout { transaction.disablesAnimations = true }
-                    }
-                if detailFlight.keepsMounted, store.localSessionsLinked, let shownDetailID {
-                    let project = displayedSnapshot?.detailProjects.first { $0.id == shownDetailID }
-                    WeeklyRecapProjectInspector(project: project) { self.detailProjectID = nil }
-                        .id(shownDetailID)
-                        .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
-                        .modifier(InspectorCardFlight(
-                            progress: detailProgress,
-                            dx: detailPlacement.dx,
-                            dy: detailPlacement.dy,
-                            scale: detailPlacement.scale,
-                            reduceMotion: reduceMotion,
-                            spatial: detailFlight.spatial
-                        ))
-                        .padding([.vertical, .trailing], FizzSpacing.page)
-                }
-            }
-            .overlayPreferenceValue(WeeklyRecapOriginKey.self) { anchors in
-                GeometryReader { overlay in
-                    let frames = Dictionary(uniqueKeysWithValues: anchors.map { key, anchor in
-                        (key, overlay[anchor])
-                    })
+            },
+            drawer: { id in
+                if let project = displayedSnapshot?.detailProjects.first(where: { $0.id == id }) {
+                    WeeklyRecapProjectInspector(project: project) { detailProjectID = nil }
+                        .id(id)
+                } else {
                     Color.clear
-                        .allowsHitTesting(false)
-                        .onAppear { detailOrigins = frames }
-                        .onChange(of: recapOriginToken(frames)) { _, _ in detailOrigins = frames }
                 }
             }
-            .onChange(of: detailProjectID) { _, id in
-                if let id { displayedDetailID = id }
-                syncDetailFlight(requestedID: id, container: container)
-            }
-            .onAppear {
-                if let detailProjectID {
-                    displayedDetailID = detailProjectID
-                    syncDetailFlight(requestedID: detailProjectID, container: container)
-                }
-            }
-        }
+        )
         .sheet(item: $share) { WeeklyRecapShareSheet(data: $0) }
         .alert(FizzL10n.text("允许润色这份复盘？", "Send recap totals to AI?"), isPresented: $showConsent) {
             Button(FizzL10n.text("取消", "Cancel"), role: .cancel) {}
@@ -357,104 +320,4 @@ struct RecapWorkspaceView: View {
         SystemActions.copy(recap.markdown(polishedSummary: polished), feedback: FizzL10n.text("复盘已复制", "Recap copied"), microViz: .compact(state: .done))
     }
 
-    private func recapOriginToken(_ frames: [String: CGRect]) -> Int {
-        var hasher = Hasher()
-        for key in frames.keys.sorted() {
-            guard let rect = frames[key] else { continue }
-            hasher.combine(key)
-            hasher.combine(Int(rect.minX.rounded()))
-            hasher.combine(Int(rect.minY.rounded()))
-        }
-        return hasher.finalize()
-    }
-
-    private func syncDetailFlight(requestedID: String?, container: CGRect) {
-        let event: ProjectInspectorFlight.Event = if let requestedID {
-            .present(id: requestedID, originID: requestedID)
-        } else {
-            .dismiss
-        }
-        let next = ProjectInspectorFlight.reduce(detailFlight, event: event, reduceMotion: reduceMotion)
-        if next == detailFlight { return }
-        if requestedID == nil, shownDetailID == nil {
-            detailFlight = .closed
-            detailProgress = 0
-            displayedDetailID = nil
-            return
-        }
-        switch next.phase {
-        case .opening:
-            beginDetailOpen(next, container: container)
-        case .switching:
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                detailFlight = next
-                detailProgress = 1
-            }
-        case .closing:
-            beginDetailClose(next, container: container)
-        case .closed:
-            detailFlight = .closed
-            displayedDetailID = nil
-        case .open:
-            detailFlight = next
-        }
-    }
-
-    private func beginDetailOpen(_ next: ProjectInspectorFlight, container: CGRect) {
-        detailFlightToken += 1
-        let token = detailFlightToken
-        detailPlacement = detailPlacement(container: container, originID: next.originID)
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            detailFlight = next
-            detailProgress = 0
-        }
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated {
-                guard token == detailFlightToken else { return }
-                withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
-                    detailProgress = 1
-                } completion: {
-                    guard token == detailFlightToken else { return }
-                    detailFlight = ProjectInspectorFlight.reduce(detailFlight, event: .settleOpen, reduceMotion: reduceMotion)
-                }
-            }
-        }
-    }
-
-    private func beginDetailClose(_ next: ProjectInspectorFlight, container: CGRect) {
-        detailFlightToken += 1
-        let token = detailFlightToken
-        detailPlacement = detailPlacement(container: container, originID: next.originID)
-        detailFlight = next
-        withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
-            detailProgress = 0
-        } completion: {
-            guard token == detailFlightToken else { return }
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                detailFlight = .closed
-                detailProgress = 0
-                if detailProjectID == nil { displayedDetailID = nil }
-            }
-        }
-    }
-
-    private func detailPlacement(container: CGRect, originID: String?) -> ProjectInspectorOriginMotion.Placement {
-        let column = ProjectInspectorOriginMotion.columnRect(
-            container: container,
-            columnWidth: ProjectInspectorLayoutPolicy.idealColumnWidth,
-            pageInset: FizzSpacing.page
-        )
-        return ProjectInspectorOriginMotion.placement(
-            source: originID.flatMap { detailOrigins[$0] },
-            column: column,
-            container: container,
-            reduceMotion: reduceMotion
-        )
-    }
 }

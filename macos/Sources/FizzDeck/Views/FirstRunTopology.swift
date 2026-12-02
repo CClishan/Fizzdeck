@@ -17,6 +17,8 @@ struct FirstRunTopology: View {
     let ingestion: FirstRunIngestion?
     let celebratedAt: ContinuousClock.Instant?
     let compact: Bool
+    var agentHistoryCount: Int = 0
+    var agentHistorySelected: Bool = false
     let onSelectTile: (String) -> Void
     let onRevealInFinder: (String) -> Void
 
@@ -74,7 +76,16 @@ struct FirstRunTopology: View {
                         ForEach(folders) { folder in
                             folderTile(folder, startsAt: deadlines[folder.id])
                                 .zIndex(hoveredID == folder.id ? 4 : Double(folder.depthTier.rawValue + 1))
+                                .transition(
+                                    reduceMotion
+                                        ? .opacity
+                                        : .scale(scale: 0.82, anchor: .center).combined(with: .opacity)
+                                )
                         }
+                        .animation(
+                            reduceMotion ? nil : FizzMotion.standard,
+                            value: folders.map(\.id)
+                        )
                     }
                 }
                 .frame(width: size.width, height: size.height)
@@ -157,7 +168,18 @@ struct FirstRunTopology: View {
         } else if settled {
             FizzL10n.text("已加入 \(arrivals.count) 个项目", "\(arrivals.count) added")
         } else if isPlaces {
-            FizzL10n.text("已选 \(selectedIDs.count) 个位置", "\(selectedIDs.count) folders")
+            if agentHistorySelected && selectedIDs.isEmpty {
+                agentHistoryCount > 0
+                    ? FizzL10n.text("AI 历史 \(agentHistoryCount) 个项目", "\(agentHistoryCount) agent projects")
+                    : FizzL10n.text("等待读取 AI 会话", "Reading agent sessions")
+            } else if agentHistorySelected {
+                FizzL10n.text(
+                    "\(selectedIDs.count) 个位置 · AI \(agentHistoryCount)",
+                    "\(selectedIDs.count) folders · \(agentHistoryCount) agent"
+                )
+            } else {
+                FizzL10n.text("已选 \(selectedIDs.count) 个位置", "\(selectedIDs.count) folders")
+            }
         } else {
             FizzL10n.text("已选 \(count) / \(arrivals.count)", "\(count) / \(arrivals.count) selected")
         }

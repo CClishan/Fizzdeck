@@ -50,6 +50,7 @@ final class WorkbenchSnapshotMemo {
         for project in projects {
             hasher.combine(project.path)
             hasher.combine(project.displayName)
+            hasher.combine(project.iconPath)
             hasher.combine(project.recent)
             hasher.combine(project.branch)
             hasher.combine(project.dirtyCount)
@@ -178,6 +179,7 @@ struct WorkbenchDashboardView: View {
                                 attentionItems: snapshot.attentionItems, now: now, showsTabs: copyMode == .pro,
                                 brokenCount: snapshot.brokenCount
                             )
+                            WorkbenchHandoffSection(width: contentWidth)
                             activityPanels(width: contentWidth, weeklyRows: snapshot.weeklyRows)
                             WorkbenchStatusCard(
                                 runningProjects: snapshot.runningProjects,

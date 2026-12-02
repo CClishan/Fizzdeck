@@ -139,6 +139,13 @@ struct SessionRecord: Codable, Sendable, Hashable {
     }
 }
 
+struct AgentHistoryProjectSummary: Hashable, Sendable {
+    let path: String
+    let tools: [DetectedTool]
+    let sessionCount: Int
+    let lastActiveAt: Date?
+}
+
 private struct SessionCacheEntry: Codable {
     let mtime: TimeInterval
     let fileSize: Int64
@@ -171,6 +178,209 @@ enum SessionIndex {
         let candidate = PathTools.canonical(cwd)
         let excluded = PathTools.canonical(excludedCwd.path)
         return candidate == excluded || candidate.hasPrefix(excluded + "/")
+    }
+
+    static func discoverAgentHistoryProjects(
+        homeDirectory: URL = AppPaths.home,
+        excludedCwd: URL? = AppPaths.llmWorkdir
+    ) -> [AgentHistoryProjectSummary] {
+        struct Hit {
+            let path: String
+            let tool: DetectedTool
+            let date: Date?
+        }
+
+        var hits: [Hit] = []
+        let codexRoot = homeDirectory.appendingPathComponent(".codex/sessions")
+        for file in walk(codexRoot, maxDepth: 6, filter: { $0.hasPrefix("rollout-") && $0.hasSuffix(".jsonl") }) {
+            guard let cwd = lightweightCodexCwd(in: file) else { continue }
+            hits.append(Hit(path: cwd, tool: .codex, date: FileTools.modificationDate(file)))
+        }
+
+        let claudeRoot = homeDirectory.appendingPathComponent(".claude/projects")
+        for directory in FileTools.childDirectories(of: claudeRoot) {
+            for file in walk(directory, maxDepth: 6, filter: { $0.hasSuffix(".jsonl") }) {
+                guard let cwd = lightweightClaudeCwd(in: file, directoryName: directory.lastPathComponent) else { continue }
+                hits.append(Hit(path: cwd, tool: .claude, date: FileTools.modificationDate(file)))
+            }
+        }
+
+        let grokRoot = homeDirectory.appendingPathComponent(".grok/sessions")
+        for cwdDirectory in FileTools.childDirectories(of: grokRoot) {
+            guard let cwd = decodedGrokCwd(cwdDirectory.lastPathComponent) else { continue }
+            for sessionDirectory in FileTools.childDirectories(of: cwdDirectory) {
+                let chat = sessionDirectory.appendingPathComponent("chat_history.jsonl")
+                guard FileTools.exists(chat) else { continue }
+                hits.append(Hit(path: cwd, tool: .grok, date: FileTools.modificationDate(chat)))
+            }
+        }
+
+        let geminiProjects = geminiProjectsMap(homeDirectory: homeDirectory)
+        for projectRoot in geminiProjectRoots(homeDirectory: homeDirectory) {
+            let chats = projectRoot.appendingPathComponent("chats", isDirectory: true)
+            for file in walk(chats, maxDepth: 2, filter: { URL(fileURLWithPath: $0).pathExtension == "jsonl" }) {
+                guard let cwd = lightweightGeminiCwd(
+                    in: file,
+                    slug: projectRoot.lastPathComponent,
+                    projectRoot: projectRoot,
+                    projects: geminiProjects
+                ) else { continue }
+                hits.append(Hit(path: cwd, tool: .gemini, date: FileTools.modificationDate(file)))
+            }
+        }
+
+        let deepseekRoot = homeDirectory.appendingPathComponent(".dsh/storages/session_projcache/sessions")
+        for file in walk(deepseekRoot, maxDepth: 2, filter: { $0.hasSuffix(".json") }) {
+            guard let cwd = lightweightDeepSeekCwd(in: file) else { continue }
+            hits.append(Hit(path: cwd, tool: .deepseek, date: FileTools.modificationDate(file)))
+        }
+
+        for row in loadAgySummaryRows(homeDirectory: homeDirectory) {
+            hits.append(Hit(path: row.cwd, tool: .agy, date: parseAgyTimestamp(row.lastModifiedTime)))
+        }
+
+        let cursorSources = CursorSessionReader.sources(in: homeDirectory)
+        var cursorSessionPaths = Set<String>()
+        for source in cursorSources {
+            let path = PathTools.canonical(source.cwd)
+            cursorSessionPaths.insert(path)
+            hits.append(Hit(path: path, tool: .cursor, date: FileTools.modificationDate(source.url)))
+        }
+
+        let workspaceTools: [(DetectedTool, String)] = [
+            (.cursor, CursorSessionReader.workspacesPath),
+            (.trae, "Library/Application Support/Trae/User/workspaceStorage"),
+            (.windsurf, "Library/Application Support/Windsurf/User/workspaceStorage"),
+        ]
+        for (tool, relativePath) in workspaceTools {
+            let root = homeDirectory.appendingPathComponent(relativePath, isDirectory: true)
+            for workspace in FileTools.childDirectories(of: root) {
+                let metadata = workspace.appendingPathComponent("workspace.json")
+                guard let object = FileTools.json(metadata),
+                      let raw = object["folder"] as? String,
+                      let path = PathTools.localFilePath(raw)
+                else { continue }
+                let canonical = PathTools.canonical(path)
+                guard tool != .cursor || !cursorSessionPaths.contains(canonical) else { continue }
+                let state = workspace.appendingPathComponent("state.vscdb")
+                let date = FileTools.modificationDate(state) ?? FileTools.modificationDate(metadata)
+                hits.append(Hit(path: canonical, tool: tool, date: date))
+            }
+        }
+
+        let database = OpenCodeSessionReader.database(in: homeDirectory)
+        if let snapshots = OpenCodeSessionReader.read(database: database, cached: [:]) {
+            for snapshot in snapshots.values {
+                guard let record = snapshot.record, let cwd = record.cwd else { continue }
+                hits.append(Hit(path: cwd, tool: .opencode, date: record.modified))
+            }
+        }
+
+        let piRoot = homeDirectory.appendingPathComponent(".pi/agent/sessions")
+        for file in walk(piRoot, maxDepth: 5, filter: { $0.hasSuffix(".jsonl") }) {
+            guard let cwd = lightweightPiCwd(in: file) else { continue }
+            hits.append(Hit(path: cwd, tool: .pi, date: FileTools.modificationDate(file)))
+        }
+
+        struct Aggregate {
+            var tools = Set<DetectedTool>()
+            var count = 0
+            var lastActiveAt: Date?
+        }
+        var grouped: [String: Aggregate] = [:]
+        for hit in hits {
+            let path = PathTools.canonical(hit.path)
+            guard isAllowedAgentHistoryPath(path, homeDirectory: homeDirectory, excludedCwd: excludedCwd) else {
+                continue
+            }
+            grouped[path, default: Aggregate()].tools.insert(hit.tool)
+            grouped[path, default: Aggregate()].count += 1
+            if let date = hit.date {
+                grouped[path, default: Aggregate()].lastActiveAt = max(
+                    grouped[path, default: Aggregate()].lastActiveAt ?? .distantPast,
+                    date
+                )
+            }
+        }
+
+        return grouped.map { path, value in
+            AgentHistoryProjectSummary(
+                path: path,
+                tools: DetectedTool.allCases.filter { value.tools.contains($0) },
+                sessionCount: value.count,
+                lastActiveAt: value.lastActiveAt
+            )
+        }
+        .sorted {
+            if $0.lastActiveAt != $1.lastActiveAt {
+                return ($0.lastActiveAt ?? .distantPast) > ($1.lastActiveAt ?? .distantPast)
+            }
+            return $0.path.localizedStandardCompare($1.path) == .orderedAscending
+        }
+    }
+
+    private static func isAllowedAgentHistoryPath(
+        _ path: String,
+        homeDirectory: URL,
+        excludedCwd: URL?
+    ) -> Bool {
+        guard path.hasPrefix("/"),
+              FileTools.isDirectory(URL(fileURLWithPath: path, isDirectory: true)),
+              !isInternalLLMWorkdir(path, excludedCwd: excludedCwd)
+        else { return false }
+
+        let home = PathTools.canonical(homeDirectory.path)
+        if path == "/" || path == home { return false }
+        let insideHome = path.hasPrefix(home + "/")
+        let bannedExact: Set<String> = ["/tmp", "/private/tmp", "/var", "/Applications", "/Library", "/System"]
+        if bannedExact.contains(path) { return false }
+        let bannedPrefixes = ["/tmp/", "/private/tmp/", "/var/", "/Applications/", "/Library/", "/System/"]
+        if !insideHome, bannedPrefixes.contains(where: { path.hasPrefix($0) }) { return false }
+
+        let topLevelProtected = ["Desktop", "Documents", "Downloads"].map {
+            PathTools.canonical(homeDirectory.appendingPathComponent($0, isDirectory: true).path)
+        }
+        if topLevelProtected.contains(path),
+           !ProjectDiscovery.hasStrongProjectMarker(at: URL(fileURLWithPath: path, isDirectory: true)) {
+            return false
+        }
+        return true
+    }
+
+    private static func lightweightPiCwd(in file: URL) -> String? {
+        let head = FileTools.head(file, bytes: 64 * 1024)
+        for line in head.split(separator: "\n").prefix(40) {
+            guard let data = String(line).data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data),
+                  let cwd = firstCwdValue(in: object)
+            else { continue }
+            return cwd
+        }
+        return nil
+    }
+
+    private static func firstCwdValue(in value: Any, depth: Int = 0) -> String? {
+        guard depth < 4 else { return nil }
+        if let dictionary = value as? [String: Any] {
+            if let cwd = dictionary["cwd"] as? String,
+               cwd.hasPrefix("/"),
+               !cwd.utf8.contains(0) {
+                return cwd
+            }
+            for key in ["payload", "session", "metadata", "meta"] {
+                if let nested = dictionary[key], let cwd = firstCwdValue(in: nested, depth: depth + 1) {
+                    return cwd
+                }
+            }
+        }
+        if let array = value as? [Any] {
+            for item in array.prefix(4) {
+                if let cwd = firstCwdValue(in: item, depth: depth + 1) {
+                    return cwd
+                }
+            }
+        }
+        return nil
     }
 
     static func build(

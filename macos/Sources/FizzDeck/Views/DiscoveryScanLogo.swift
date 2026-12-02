@@ -489,6 +489,41 @@ private enum MascotStudioLighting {
     }
 }
 
+struct MascotEyeSpec: Equatable, Sendable {
+    let width: CGFloat
+    let height: CGFloat
+    let cornerRadius: CGFloat
+    let lift: CGFloat
+
+    var aspectRatio: CGFloat { height / max(width, 1) }
+}
+
+enum MascotEyeSpecification {
+    static func spec(
+        expression: DiscoveryMascotExpression,
+        happyEyes: Bool,
+        blinking: Bool
+    ) -> MascotEyeSpec {
+        if blinking {
+            return MascotEyeSpec(width: 30, height: 8, cornerRadius: 4, lift: 0)
+        }
+        switch expression {
+        case .found, .delighted, .celebrating, .ingesting:
+            return MascotEyeSpec(width: 29, height: 64, cornerRadius: 8.5, lift: 3)
+        case .scanStart:
+            return MascotEyeSpec(width: 29, height: 66, cornerRadius: 8.5, lift: 0)
+        case .empty:
+            return MascotEyeSpec(width: 27, height: 52, cornerRadius: 8.5, lift: 0)
+        case .needsAttention:
+            return MascotEyeSpec(width: 28, height: 58, cornerRadius: 8.5, lift: 0)
+        case .ready, .looking:
+            return happyEyes
+                ? MascotEyeSpec(width: 29, height: 64, cornerRadius: 8.5, lift: 3)
+                : MascotEyeSpec(width: 28, height: 62, cornerRadius: 8.5, lift: 0)
+        }
+    }
+}
+
 private enum MascotOLEDVisorRenderer {
     private final class Texture: NSObject {
         let image: CGImage
@@ -519,34 +554,28 @@ private enum MascotOLEDVisorRenderer {
         let inkColor = FizzTheme.mascotInk(for: colorScheme)
         let offsetX = CGFloat(stepX) * 12 / 16
         let offsetY = CGFloat(-stepY) * 11 / 16
-        let left = CGPoint(x: 76 + offsetX, y: 116 + offsetY)
-        let right = CGPoint(x: 204 + offsetX, y: 116 + offsetY)
+        let left = CGPoint(x: 86 + offsetX, y: 114 + offsetY)
+        let right = CGPoint(x: 194 + offsetX, y: 114 + offsetY)
         let ink = inkColor.cgColor
         ctx.setFillColor(ink)
         ctx.setStrokeColor(ink)
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
 
-        if blinking {
-            drawBlinkEye(center: left, in: ctx)
-            drawBlinkEye(center: right, in: ctx)
-        } else if expression == .found || expression == .ingesting || expression == .delighted
-                    || expression == .celebrating || happyEyes {
-            drawHappyArcEye(center: left, in: ctx)
-            drawHappyArcEye(center: right, in: ctx)
-        } else if expression == .needsAttention {
-            drawEye(center: left, width: 22, height: 34, in: ctx)
-            drawEye(center: right, width: 22, height: 22, in: ctx)
-        } else if expression == .scanStart {
-            drawEye(center: left, width: 25, height: 42, in: ctx)
-            drawEye(center: right, width: 25, height: 42, in: ctx)
+        let spec = MascotEyeSpecification.spec(expression: expression, happyEyes: happyEyes, blinking: blinking)
+        if expression == .needsAttention && !blinking {
+            drawLogoEye(center: CGPoint(x: left.x, y: left.y + spec.lift), width: spec.width, height: spec.height,
+                        cornerRadius: spec.cornerRadius, in: ctx)
+            drawLogoEye(center: CGPoint(x: right.x, y: right.y + spec.lift), width: spec.width, height: 42,
+                        cornerRadius: spec.cornerRadius, in: ctx)
         } else {
-            let eyeHeight: CGFloat = expression == .empty ? 32 : 38
-            drawEye(center: left, width: 23, height: eyeHeight, in: ctx)
-            drawEye(center: right, width: 23, height: eyeHeight, in: ctx)
+            drawLogoEye(center: CGPoint(x: left.x, y: left.y + spec.lift), width: spec.width, height: spec.height,
+                        cornerRadius: spec.cornerRadius, in: ctx)
+            drawLogoEye(center: CGPoint(x: right.x, y: right.y + spec.lift), width: spec.width, height: spec.height,
+                        cornerRadius: spec.cornerRadius, in: ctx)
         }
 
-        let mouth = CGPoint(x: 140, y: 66 + offsetY * 0.28)
+        let mouth = CGPoint(x: 140, y: 50 + offsetY * 0.28)
         ctx.saveGState()
         ctx.translateBy(x: mouth.x, y: mouth.y)
         ctx.scaleBy(x: 0.86, y: 0.86)
@@ -558,28 +587,18 @@ private enum MascotOLEDVisorRenderer {
         return image
     }
 
-    private static func drawEye(center: CGPoint, width: CGFloat, height: CGFloat, in ctx: CGContext) {
+    private static func drawLogoEye(
+        center: CGPoint,
+        width: CGFloat,
+        height: CGFloat,
+        cornerRadius: CGFloat,
+        in ctx: CGContext
+    ) {
         let rect = CGRect(x: center.x - width * 0.5, y: center.y - height * 0.5, width: width, height: height)
-        let path = CGPath(roundedRect: rect, cornerWidth: width * 0.48, cornerHeight: width * 0.48, transform: nil)
+        let radius = min(cornerRadius, min(width, height) * 0.5)
+        let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         ctx.addPath(path)
         ctx.fillPath()
-    }
-
-    private static func drawBlinkEye(center: CGPoint, in ctx: CGContext) {
-        ctx.setLineWidth(6.5)
-        ctx.move(to: CGPoint(x: center.x - 13, y: center.y))
-        ctx.addLine(to: CGPoint(x: center.x + 13, y: center.y))
-        ctx.strokePath()
-    }
-
-    private static func drawHappyArcEye(center: CGPoint, in ctx: CGContext) {
-        ctx.setLineWidth(7.5)
-        ctx.move(to: CGPoint(x: center.x - 14, y: center.y - 4))
-        ctx.addQuadCurve(
-            to: CGPoint(x: center.x + 14, y: center.y - 4),
-            control: CGPoint(x: center.x, y: center.y + 18)
-        )
-        ctx.strokePath()
     }
 
     private static func drawMouth(

@@ -438,7 +438,41 @@ enum DoctorService {
                                               cwd: directory, timeout: 3, outputLimit: 128 * 1024, acceptedStatuses: [0, 1])
         let tracked = await DoctorCommand.run(git, args + ["ls-files", "--cached", "-z", "--", ".env", ":(top,glob).env.*"], cwd: directory)
         let env = (tracked ?? "").split(separator: "\0").map(String.init).filter(DoctorInputs.isPrivateEnv)
-        return Set((matches ?? "").split(separator: "\0").map(String.init)).union(env).sorted()
+        // `.env` and `.env.local` may hold local runtime values and stay unconditional. Other tracked
+        // non-template env files can be public front-end configuration; inspect their keys and values.
+        let riskyEnv = env.filter { file in
+            let name = URL(fileURLWithPath: file).lastPathComponent
+            if name == ".env" || name == ".env.local" { return true }
+            let url = directory.appendingPathComponent(file)
+            guard let text = DoctorInputs.textIfReadable(url, limit: 64 * 1024) else { return true }
+            return !isPublicFrontendEnv(text)
+        }
+        return Set((matches ?? "").split(separator: "\0").map(String.init)).union(riskyEnv).sorted()
+    }
+
+    private static let publicEnvPrefixes = [
+        "VITE_", "NEXT_PUBLIC_", "NUXT_PUBLIC_", "PUBLIC_", "REACT_APP_", "EXPO_PUBLIC_",
+    ]
+    private static let privateEnvMarkers = [
+        "SECRET", "TOKEN", "PASSWORD", "PASSWD", "PRIVATE", "API_KEY", "ACCESS_KEY", "AUTH", "CREDENTIAL", "DSN",
+    ]
+
+    private static func isPublicFrontendEnv(_ text: String) -> Bool {
+        guard !SecretRedactor.containsSecret(text),
+              text.range(of: secretPattern, options: .regularExpression) == nil
+        else { return false }
+        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            if line.hasPrefix("export ") { line = String(line.dropFirst("export ".count)) }
+            guard let separator = line.firstIndex(of: "=") else { return false }
+            let key = String(line[..<separator]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            guard !key.isEmpty,
+                  publicEnvPrefixes.contains(where: { key.hasPrefix($0) }),
+                  !privateEnvMarkers.contains(where: { key.contains($0) })
+            else { return false }
+        }
+        return true
     }
 
     static func createEnvFromExample(in directory: URL) -> URL? {

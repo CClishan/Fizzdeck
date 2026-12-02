@@ -34,19 +34,6 @@ enum HandoffFullCardLayout {
     static let blockPadding: CGFloat = 12
     static let blockInnerSpacing: CGFloat = 6
     static let goalLineLimit = 4
-    static let maxFileChips = 3
-
-    static func metaLine(branch: String?, dirtyCount: Int, portRunning: Bool, port: Int?) -> String {
-        var parts: [String] = []
-        if let branch, !branch.isEmpty { parts.append(branch) }
-        if dirtyCount > 0 {
-            parts.append(FizzL10n.text("\(dirtyCount) 个改动", SessionSummaryText.englishCount(dirtyCount, "change")))
-        }
-        if let runningPort = HandoffCompactCopy.runningPortToken(portRunning: portRunning, port: port) {
-            parts.append(runningPort)
-        }
-        return parts.joined(separator: " · ")
-    }
 
     /// Removes Markdown destinations and inline code ticks from visual-only copy.
     static func cleanDisplayText(_ raw: String) -> String {
@@ -60,6 +47,66 @@ enum HandoffFullCardLayout {
         return text
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
+    }
+}
+
+enum HandoffBadgeToken: Equatable {
+    case branch(String)
+    case changes(Int)
+    case port(Int)
+
+    static func make(branch: String?, dirtyCount: Int, portRunning: Bool, port: Int?) -> [HandoffBadgeToken] {
+        var tokens: [HandoffBadgeToken] = []
+        if let branch = branch?.trimmingCharacters(in: .whitespacesAndNewlines), !branch.isEmpty {
+            tokens.append(.branch(branch))
+        }
+        if dirtyCount > 0 { tokens.append(.changes(dirtyCount)) }
+        if let port = HandoffCompactCopy.runningPortToken(portRunning: portRunning, port: port).flatMap({
+            Int($0.dropFirst())
+        }) {
+            tokens.append(.port(port))
+        }
+        return tokens
+    }
+}
+
+struct HandoffBadgeFlowLayout: Layout {
+    var spacing: CGFloat = 6
+    var lineSpacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let available = proposal.width ?? .infinity
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > available {
+                x = 0
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+        return CGSize(width: proposal.width ?? max(0, x - spacing), height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + lineSpacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }
 
@@ -87,8 +134,6 @@ struct HandoffVisualCard: View {
         }
     }
 
-    private var logoSize: CGFloat { style == .full ? 58 : 44 }
-
     var body: some View {
         if style == .compact {
             compactBody
@@ -104,21 +149,13 @@ struct HandoffVisualCard: View {
             VStack(alignment: .leading, spacing: HandoffFullCardLayout.sectionSpacing) {
                 header
                 goalBlock
-                nextStepBlock
+                if snapshot.scenario == .fixError { failureBlock }
                 if !snapshot.recentRelays.isEmpty { relayTrail }
-                context
                 footer
             }
             .padding(HandoffFullCardLayout.outerPadding)
         }
         .background { if showsSurface { shape.fill(FizzTheme.cardFill) } }
-        .overlay(alignment: .topTrailing) {
-            FizzLogo(size: logoSize)
-                .offset(x: 30, y: -22)
-                .opacity(colorScheme == .dark ? 0.08 : 0.06)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
         .clipShape(shape)
         .modifier(FizzSlottedCardOutline(shape: shape, enabled: showsSurface))
         .accessibilityElement(children: .combine)
@@ -127,9 +164,16 @@ struct HandoffVisualCard: View {
 
     /// Two quiet sections: who the project is, and what the last session was doing.
     private var compactBody: some View {
-        VStack(alignment: .leading, spacing: HandoffCompactCopy.sectionSpacing) {
+        let shape = RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
+        return VStack(alignment: .leading, spacing: HandoffCompactCopy.sectionSpacing) {
             compactHeader
             compactProgress
+        }
+        .padding(showsSurface ? FizzSpacing.card : 0)
+        .background {
+            if showsSurface {
+                shape.fill(FizzTheme.cardFill)
+            }
         }
         .overlay(alignment: .topTrailing) {
             FizzLogo(size: 48)
@@ -138,6 +182,7 @@ struct HandoffVisualCard: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+        .modifier(CompactCardSurfaceFrame(shape: shape, enabled: showsSurface))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(cardLabel)
     }
@@ -149,7 +194,7 @@ struct HandoffVisualCard: View {
     private var compactHeader: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 6) {
-                ProjectAccentDot(path: project.path)
+                ProjectIdentityIcon(project: project, size: 16, fallback: .monogram)
                 Text(verbatim: snapshot.projectName)
                     .font(FizzTypography.sectionTitle)
                     .lineLimit(1)
@@ -235,33 +280,53 @@ struct HandoffVisualCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: FizzSpacing.row) {
-            ProjectBadgeIcon(project: project, size: style == .full ? 36 : 28, framed: true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: snapshot.projectName)
-                    .font(FizzTypography.cardTitle)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if !metaLine.isEmpty {
-                    Text(verbatim: metaLine)
-                        .font(FizzTypography.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            FizzEyebrow(title: "HANDOFF")
-                .padding(.trailing, style == .full ? 42 : 30)
-        }
-    }
-
-    private var metaLine: String {
-        HandoffFullCardLayout.metaLine(
+        let badges = HandoffBadgeToken.make(
             branch: snapshot.branch,
             dirtyCount: snapshot.dirtyCount,
             portRunning: snapshot.portRunning,
             port: project.run?.port
         )
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .center, spacing: 10) {
+                ProjectIdentityIcon(project: project, size: 36, fallback: .miniFolder)
+                Text(verbatim: snapshot.projectName)
+                    .font(FizzTypography.cardTitle)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 0)
+            }
+            if !badges.isEmpty {
+                HandoffBadgeFlowLayout(spacing: 6, lineSpacing: 6) {
+                    ForEach(Array(badges.enumerated()), id: \.offset) { _, badge in
+                        badgeView(badge)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func badgeView(_ badge: HandoffBadgeToken) -> some View {
+        switch badge {
+        case .branch(let branch):
+            HandoffBadgeChip {
+                Text(verbatim: "⎇ \(branch)")
+                    .font(FizzTypography.monoSmall)
+            }
+        case .changes(let count):
+            HandoffBadgeChip {
+                Text(FizzL10n.text("\(count) 个改动", SessionSummaryText.englishCount(count, "change")))
+                    .font(FizzTypography.micro)
+            }
+        case .port(let port):
+            HandoffBadgeChip {
+                RunningPulseDot()
+                Text(verbatim: ":\(port)")
+                    .font(FizzTypography.monoSmall)
+            }
+        }
     }
 
     private var goalBlock: some View {
@@ -272,8 +337,8 @@ struct HandoffVisualCard: View {
         return VStack(alignment: .leading, spacing: HandoffFullCardLayout.blockInnerSpacing) {
             FizzEyebrow(title: notes ? FizzL10n.text("项目背景", "Background") : FizzL10n.text("当前目标", "Current goal"))
             Text(verbatim: HandoffFullCardLayout.cleanDisplayText(text))
-                .font(FizzTypography.body)
-                .lineSpacing(2.5)
+                .font(FizzTypography.caption)
+                .lineSpacing(2)
                 .lineLimit(HandoffFullCardLayout.goalLineLimit)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -282,33 +347,26 @@ struct HandoffVisualCard: View {
         .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous))
     }
 
-    private var nextStepBlock: some View {
+    private var failureBlock: some View {
         VStack(alignment: .leading, spacing: HandoffFullCardLayout.blockInnerSpacing) {
             HStack(alignment: .top, spacing: FizzSpacing.row) {
-                FizzIcon(.sm, symbol: "arrow.right")
+                FizzIcon(.sm, symbol: "exclamationmark.triangle")
                     .accessibilityHidden(true)
-                Text(verbatim: snapshot.nextStep)
-                    .font(FizzTypography.body(.medium))
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(snapshot.failureHeadline ?? FizzL10n.text("报错证据", "Error evidence"))
+                    .font(FizzTypography.caption(.medium))
+                    .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if snapshot.scenario == .fixError, let excerpt = snapshot.failureExcerpt {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let headline = snapshot.failureHeadline {
-                        Text(verbatim: headline)
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    Text(verbatim: excerpt)
-                        .font(FizzTypography.monoSmall)
-                        .lineLimit(style == .compact ? 4 : 8)
-                        .textSelection(.enabled)
-                }
-                .padding(FizzSpacing.row)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
+            if let excerpt = snapshot.failureExcerpt {
+                Text(verbatim: excerpt)
+                    .font(FizzTypography.monoSmall)
+                    .lineLimit(8)
+                    .textSelection(.enabled)
+            } else {
+                Text(FizzL10n.text("没有可核对的失败日志，先补充报错输出和复现步骤。", "No checkable failure log yet. Add the error output and steps to reproduce it."))
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(FizzTheme.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(HandoffFullCardLayout.blockPadding)
@@ -359,63 +417,6 @@ struct HandoffVisualCard: View {
         .accessibilityLabel(FizzL10n.text("\(relay.toolTitle)，\(relay.relativeTime)，\(relay.intent)", "\(relay.toolTitle), \(relay.relativeTime), \(relay.intent)"))
     }
 
-    @ViewBuilder
-    private var context: some View {
-        if !snapshot.changedFiles.isEmpty || snapshot.runCommand != nil || snapshot.testCommand != nil {
-            contextDetails
-        }
-    }
-
-    private var contextDetails: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if !snapshot.changedFiles.isEmpty {
-                fileCapsules
-            }
-            if let run = snapshot.runCommand {
-                commandLine(FizzL10n.text("启动", "Run"), run)
-            }
-            if let test = snapshot.testCommand {
-                commandLine(FizzL10n.text("测试", "Test"), test)
-            }
-        }
-    }
-
-    private var fileCapsules: some View {
-        let shown = Array(snapshot.changedFiles.prefix(HandoffFullCardLayout.maxFileChips))
-        let extra = snapshot.changedFiles.count - shown.count
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(Array(shown.enumerated()), id: \.offset) { _, path in
-                    Text(verbatim: URL(fileURLWithPath: path).lastPathComponent)
-                        .font(FizzTypography.monoSmall)
-                        .lineLimit(1)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(FizzTheme.recessedFill, in: Capsule())
-                        .help(path)
-                }
-                if extra > 0 {
-                    Text("+\(extra)")
-                        .font(FizzTypography.micro)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-    }
-
-    private func commandLine(_ title: String, _ command: String) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(FizzTypography.micro)
-                .foregroundStyle(.secondary)
-            Text(verbatim: command)
-                .font(FizzTypography.monoSmall)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .help(command)
-    }
-
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             FizzSectionDivider()
@@ -454,6 +455,46 @@ struct HandoffVisualCard: View {
 
     private var stamp: String {
         snapshot.generatedAt.formatted(.dateTime.year().month(.twoDigits).day().hour().minute().locale(FizzL10n.locale))
+    }
+}
+
+private struct HandoffBadgeChip<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            content
+        }
+        .lineLimit(1)
+        .foregroundStyle(FizzTheme.secondaryInk)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(FizzTheme.recessedFill, in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+        }
+    }
+}
+
+private struct CompactCardSurfaceFrame: ViewModifier {
+    let shape: RoundedRectangle
+    let enabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
+                }
+        } else {
+            content
+        }
     }
 }
 
@@ -497,6 +538,9 @@ enum HandoffCardImageExporter {
 
     @MainActor
     static func pngData(snapshot: HandoffCardSnapshot, project: RepoProject, colorScheme: ColorScheme) -> Data? {
+        if let iconPath = project.iconPath {
+            _ = ProjectIconThumbnail.loadSync(at: iconPath, pixelSize: 72)
+        }
         let card = renderedCard(snapshot: snapshot, project: project, colorScheme: colorScheme)
         let width = pointWidth + matte * 2
         let host = NSHostingView(rootView: card)

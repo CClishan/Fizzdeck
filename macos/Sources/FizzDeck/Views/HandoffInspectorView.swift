@@ -176,6 +176,10 @@ struct HandoffInspectorView: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.row) {
             picker(FizzL10n.text("接力场景", "Handoff type"), items: HandoffCardScenario.allCases, selection: scenarioSelection) { $0.title }
+            Text(scenarioHint)
+                .font(FizzTypography.caption)
+                .foregroundStyle(FizzTheme.secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
             if scenario == .resume {
                 HStack(spacing: FizzSpacing.row) {
                     if canUseAI {
@@ -187,6 +191,26 @@ struct HandoffInspectorView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var scenarioHint: String {
+        switch scenario {
+        case .resume:
+            FizzL10n.text(
+                "换工具接着做：带上最近目标和改动，让另一个 AI 直接继续。",
+                "Resume elsewhere: carry the latest goal and changes into another AI tool."
+            )
+        case .fixError:
+            FizzL10n.text(
+                "修报错：附上可核对的失败记录，方便 AI 定位原因。",
+                "Troubleshoot: include checkable failure evidence so AI can find the cause."
+            )
+        case .notes:
+            FizzL10n.text(
+                "交接说明：整理项目背景与启动方式，交给队友接手。",
+                "Handoff notes: summarize the project background and run steps for a teammate."
+            )
         }
     }
 

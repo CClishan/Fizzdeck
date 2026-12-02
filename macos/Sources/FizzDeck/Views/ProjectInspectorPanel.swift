@@ -3,8 +3,6 @@ import SwiftUI
 struct ProjectInspectorPanel: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.fizzInspectorEntrance) private var entrance
-    @Environment(\.handoffPeekMorph) private var handoffMorph
 
     let project: RepoProject
     let detail: ProjectDetail
@@ -14,45 +12,12 @@ struct ProjectInspectorPanel: View {
     var onOpenProject: (() -> Void)? = nil
     var onSelect: ((ProjectInspectorSelection) -> Void)? = nil
     var versionContent: AnyView? = nil
-    @State private var secondaryOpacity: Double = 1
-    @State private var secondaryGeneration = 0
+    @State private var showsHandoffHelp = false
 
     var body: some View {
         content
-            .background(FizzTheme.cardFill)
-            .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel))
-            .fizzOutline()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
-            .onChange(of: entrance, initial: true) { _, entrance in
-                revealSecondary(entrance)
-            }
-            .onChange(of: selection.id) { _, _ in
-                if entrance != .opening { secondaryOpacity = 1 }
-            }
-    }
-
-    /// Header stays put. The body waits out the first half of the opening flight, then fades in.
-    private func revealSecondary(_ entrance: FizzInspectorEntrance) {
-        secondaryGeneration += 1
-        let generation = secondaryGeneration
-        if case .handoff = selection, handoffMorph?.suppressesOriginFlight(for: project.path) == true {
-            secondaryOpacity = 1
-            return
-        }
-        guard entrance == .opening, !reduceMotion else {
-            secondaryOpacity = 1
-            return
-        }
-        secondaryOpacity = 0
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(ProjectInspectorOriginMotion.secondaryDelay))
-            guard generation == secondaryGeneration else { return }
-            withAnimation(FizzMotion.quick) {
-                guard generation == secondaryGeneration else { return }
-                secondaryOpacity = 1
-            }
-        }
     }
 
     private var content: some View {
@@ -62,19 +27,20 @@ struct ProjectInspectorPanel: View {
 
             FizzSectionDivider().padding(.horizontal, FizzSpacing.panel)
 
-            if case .handoff(let scenario) = resolvedSelection {
-                HandoffInspectorView(project: project, scenario: scenario) { onSelect?(.handoff($0)) }
-                    .opacity(secondaryOpacity)
-                    .animation(entrance == .switching ? FizzMotion.fade(reduceMotion, FizzMotion.quick) : nil, value: selection.id)
-            } else {
-                ScrollView(.vertical) {
-                    detailContent
-                        .padding(FizzSpacing.panel)
+            Group {
+                if case .handoff(let scenario) = resolvedSelection {
+                    HandoffInspectorView(project: project, scenario: scenario) { onSelect?(.handoff($0)) }
+                } else {
+                    ScrollView(.vertical) {
+                        detailContent
+                            .padding(FizzSpacing.panel)
+                    }
+                    .scrollIndicators(.hidden)
                 }
-                .scrollIndicators(.hidden)
-                .opacity(secondaryOpacity)
-                .animation(entrance == .switching ? FizzMotion.fade(reduceMotion, FizzMotion.quick) : nil, value: selection.id)
             }
+            .id(resolvedSelection.id)
+            .transition(.opacity)
+            .animation(FizzMotion.fade(reduceMotion, FizzMotion.quick), value: resolvedSelection.id)
         }
     }
 
@@ -111,6 +77,22 @@ struct ProjectInspectorPanel: View {
                     .truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .id(selection.id)
+            .transition(RightDrawerMotion.headerSwapTransition(reduceMotion: reduceMotion))
+            .animation(FizzMotion.fade(reduceMotion, FizzMotion.quick), value: selection.id)
+
+            if case .handoff = selection {
+                FizzIconButton(
+                    title: FizzL10n.text("什么是接力卡", "What is a handoff card?"),
+                    symbol: "questionmark.circle",
+                    height: .compact
+                ) {
+                    showsHandoffHelp.toggle()
+                }
+                .popover(isPresented: $showsHandoffHelp, arrowEdge: .bottom) {
+                    handoffHelp
+                }
+            }
 
             FizzIconButton(
                 title: FizzL10n.text("关闭详情", "Close details"),
@@ -120,6 +102,29 @@ struct ProjectInspectorPanel: View {
             )
             .keyboardShortcut(.cancelAction)
         }
+    }
+
+    private var handoffHelp: some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            Text(FizzL10n.text("什么是接力卡", "What is a handoff card?"))
+                .font(FizzTypography.sectionTitle)
+            Text(FizzL10n.text(
+                "它把项目进度、最近 AI 对话目标和脱敏上下文整理成一张卡，换个工具或交给队友时复制即可接着做。",
+                "It packages project progress, the latest AI goal, and redacted context into one card so you can copy it into another tool or hand it to a teammate."
+            ))
+            .font(FizzTypography.caption)
+            .foregroundStyle(FizzTheme.secondaryInk)
+            .fixedSize(horizontal: false, vertical: true)
+            Text(FizzL10n.text(
+                "换工具接着做、丢给 AI 修报错、写交接说明三种场景可选；支持复制 Markdown 或导出 PNG 图片。",
+                "Choose resume, troubleshooting, or handoff notes. Copy Markdown or export a PNG image."
+            ))
+            .font(FizzTypography.caption)
+            .foregroundStyle(FizzTheme.secondaryInk)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(FizzSpacing.panel)
+        .frame(width: 300, alignment: .leading)
     }
 
     @ViewBuilder

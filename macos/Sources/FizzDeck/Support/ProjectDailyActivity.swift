@@ -89,3 +89,208 @@ struct ProjectActivityDay: Identifiable, Equatable {
         }
     }
 }
+
+struct ProjectProgressActivityStats: Equatable, Sendable {
+    struct Day: Identifiable, Equatable, Sendable {
+        let date: Date
+        let agentTimeSeconds: Int
+        let sessionCount: Int
+        let intensity: Int
+
+        var id: Date { date }
+        var isActive: Bool { sessionCount > 0 }
+    }
+
+    let days: [Day]
+    let activeDays: Int
+    let activePercentage: Int
+    let currentStreak: Int
+    let longestStreak: Int
+    let busiestDay: Day?
+    let longestSessionSeconds: Int?
+    let averageSessionSeconds: Double?
+    let averageCostPerSession: Double?
+
+    static func build(
+        sessions: [SessionRecord],
+        days: Int = 84,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Self {
+        let dayCount = max(1, days)
+        let today = calendar.startOfDay(for: now)
+        guard let start = calendar.date(byAdding: .day, value: 1 - dayCount, to: today) else {
+            return empty
+        }
+
+        struct Bucket {
+            var seconds = 0
+            var sessionCount = 0
+        }
+        var buckets: [Date: Bucket] = [:]
+        var cost = SessionCostTotal()
+        var longestSessionSeconds = 0
+        var timedSessions = 0
+        var timedSeconds = 0
+
+        for session in sessions where session.kind == .conversation {
+            let day = calendar.startOfDay(for: session.modified)
+            guard day >= start, day <= today else { continue }
+            let seconds = effectiveSeconds(session)
+            buckets[day, default: Bucket()].seconds += seconds
+            buckets[day, default: Bucket()].sessionCount += 1
+            cost.add(session)
+            if seconds > 0 {
+                timedSessions += 1
+                timedSeconds += seconds
+                longestSessionSeconds = max(longestSessionSeconds, seconds)
+            }
+        }
+
+        let maxSeconds = buckets.values.map(\.seconds).max() ?? 0
+        let maxSessions = buckets.values.map(\.sessionCount).max() ?? 0
+        var output: [Day] = []
+        output.reserveCapacity(dayCount)
+        for offset in 0..<dayCount {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
+            let bucket = buckets[date] ?? Bucket()
+            output.append(Day(
+                date: date,
+                agentTimeSeconds: bucket.seconds,
+                sessionCount: bucket.sessionCount,
+                intensity: intensity(
+                    agentTimeSeconds: bucket.seconds,
+                    sessionCount: bucket.sessionCount,
+                    maxAgentTimeSeconds: maxSeconds,
+                    maxSessionCount: maxSessions
+                )
+            ))
+        }
+
+        let activeDays = output.filter(\.isActive).count
+        return Self(
+            days: output,
+            activeDays: activeDays,
+            activePercentage: Int((Double(activeDays) / Double(max(1, output.count)) * 100).rounded()),
+            currentStreak: currentStreak(in: output, calendar: calendar),
+            longestStreak: longestStreak(in: output),
+            busiestDay: output
+                .filter(\.isActive)
+                .max {
+                    if $0.agentTimeSeconds != $1.agentTimeSeconds {
+                        return $0.agentTimeSeconds < $1.agentTimeSeconds
+                    }
+                    if $0.sessionCount != $1.sessionCount {
+                        return $0.sessionCount < $1.sessionCount
+                    }
+                    return $0.date < $1.date
+                },
+            longestSessionSeconds: longestSessionSeconds > 0 ? longestSessionSeconds : nil,
+            averageSessionSeconds: timedSessions > 0 ? Double(timedSeconds) / Double(timedSessions) : nil,
+            averageCostPerSession: cost.priced > 0 ? cost.subtotal / Double(cost.priced) : nil
+        )
+    }
+
+    static func effectiveSeconds(_ session: SessionRecord) -> Int {
+        if let seconds = session.agentTimeSeconds, seconds > 0 { return seconds }
+        if let minutes = session.durationMinutes, minutes > 0 { return minutes * 60 }
+        return 0
+    }
+
+    static func intensity(
+        agentTimeSeconds: Int,
+        sessionCount: Int,
+        maxAgentTimeSeconds: Int,
+        maxSessionCount: Int
+    ) -> Int {
+        guard sessionCount > 0 else { return 0 }
+        let metric = agentTimeSeconds > 0 ? Double(agentTimeSeconds) : Double(sessionCount)
+        let maximum = maxAgentTimeSeconds > 0 ? Double(maxAgentTimeSeconds) : Double(maxSessionCount)
+        guard maximum > 0 else { return 0 }
+        let ratio = metric / maximum
+        if ratio <= 0.25 { return 1 }
+        if ratio <= 0.5 { return 2 }
+        if ratio <= 0.75 { return 3 }
+        return 4
+    }
+
+    static func durationLabel(_ seconds: Int?) -> String {
+        guard let seconds, seconds > 0 else { return "—" }
+        let hours = seconds / 3_600
+        let minutes = (seconds % 3_600) / 60
+        let remainder = seconds % 60
+        if hours > 0 {
+            return minutes > 0
+                ? FizzL10n.text("\(hours) 小时 \(minutes) 分", "\(hours)h \(minutes)m")
+                : FizzL10n.text("\(hours) 小时", "\(hours)h")
+        }
+        if minutes > 0 {
+            return remainder > 0
+                ? FizzL10n.text("\(minutes) 分 \(remainder) 秒", "\(minutes)m \(remainder)s")
+                : FizzL10n.text("\(minutes) 分钟", "\(minutes)m")
+        }
+        return FizzL10n.text("\(remainder) 秒", "\(remainder)s")
+    }
+
+    private static let empty = ProjectProgressActivityStats(
+        days: [],
+        activeDays: 0,
+        activePercentage: 0,
+        currentStreak: 0,
+        longestStreak: 0,
+        busiestDay: nil,
+        longestSessionSeconds: nil,
+        averageSessionSeconds: nil,
+        averageCostPerSession: nil
+    )
+
+    private static func currentStreak(in days: [Day], calendar: Calendar) -> Int {
+        guard let today = days.last?.date else { return 0 }
+        let byDay = Dictionary(uniqueKeysWithValues: days.map { ($0.date, $0) })
+        var cursor = today
+        if byDay[cursor]?.isActive != true,
+           let yesterday = calendar.date(byAdding: .day, value: -1, to: cursor) {
+            cursor = yesterday
+        }
+        var count = 0
+        while byDay[cursor]?.isActive == true {
+            count += 1
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = previous
+        }
+        return count
+    }
+
+    private static func longestStreak(in days: [Day]) -> Int {
+        var best = 0
+        var current = 0
+        for day in days {
+            if day.isActive {
+                current += 1
+                best = max(best, current)
+            } else {
+                current = 0
+            }
+        }
+        return best
+    }
+}
+
+struct ProjectProgressHeatmapCell: Identifiable, Equatable {
+    let day: ProjectProgressActivityStats.Day
+    let column: Int
+    let row: Int
+
+    var id: Date { day.date }
+}
+
+enum ProjectHexHeatmap {
+    static let columns = 12
+    static let rows = 7
+
+    static func cells(for days: [ProjectProgressActivityStats.Day]) -> [ProjectProgressHeatmapCell] {
+        Array(days.suffix(columns * rows)).enumerated().map { index, day in
+            ProjectProgressHeatmapCell(day: day, column: index / rows, row: index % rows)
+        }
+    }
+}

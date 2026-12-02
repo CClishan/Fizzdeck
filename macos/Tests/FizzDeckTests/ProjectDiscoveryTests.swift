@@ -315,6 +315,166 @@ final class ProjectDiscoveryTests: XCTestCase {
         XCTAssertTrue(report.readScopeIDs.isEmpty)
     }
 
+    func testAgentHistoryReadsSessionHeadersAndFiltersUnsafePaths() throws {
+        let home = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let projects = try makeDirectory("Projects", in: home)
+        let app = try makeDirectory("alpha", in: projects)
+        try createFile("package.json", in: app)
+        try FileManager.default.createDirectory(
+            at: app.appendingPathComponent(".codex", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let documents = try makeDirectory("Documents", in: home)
+        let review = try makeDirectory("notes-app", in: documents)
+        let internalDirectory = try makeDirectory("internal", in: projects)
+        let missing = projects.appendingPathComponent("missing", isDirectory: true)
+
+        let codexRoot = home.appendingPathComponent(".codex/sessions/2026/01/01", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexRoot, withIntermediateDirectories: true)
+        try writeCodexSession("app-1", cwd: app.path, in: codexRoot)
+        try writeCodexSession("app-2", cwd: app.path, in: codexRoot)
+        try writeCodexSession("home", cwd: home.path, in: codexRoot)
+        try writeCodexSession("documents", cwd: documents.path, in: codexRoot)
+        try writeCodexSession("internal", cwd: internalDirectory.path, in: codexRoot)
+        try writeCodexSession("missing", cwd: missing.path, in: codexRoot)
+
+        let claudeRoot = home.appendingPathComponent(".claude/projects/review", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeRoot, withIntermediateDirectories: true)
+        try #"{"cwd":"\#(review.path)"}"#.write(
+            to: claudeRoot.appendingPathComponent("session.jsonl"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let piRoot = home.appendingPathComponent(".pi/agent/sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: piRoot, withIntermediateDirectories: true)
+        try #"{"type":"session","cwd":"\#(review.path)"}"#.write(
+            to: piRoot.appendingPathComponent("session.jsonl"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let summaries = SessionIndex.discoverAgentHistoryProjects(
+            homeDirectory: home,
+            excludedCwd: internalDirectory
+        )
+        XCTAssertEqual(Set(summaries.map(\.path)), Set([app.path, review.path]))
+        let appSummary = try XCTUnwrap(summaries.first { $0.path == app.path })
+        XCTAssertEqual(appSummary.sessionCount, 2)
+        XCTAssertEqual(appSummary.tools, [.codex])
+        let reviewSummary = try XCTUnwrap(summaries.first { $0.path == review.path })
+        XCTAssertEqual(reviewSummary.tools, [.claude, .pi])
+        XCTAssertFalse(summaries.contains { $0.path == home.path || $0.path == documents.path })
+        XCTAssertFalse(summaries.contains { $0.path == internalDirectory.path || $0.path == missing.path })
+
+        let historyProjects = ProjectDiscovery.discoverFromAgentHistory(
+            homeDirectory: home,
+            excludedCwd: internalDirectory
+        )
+        let appProject = try XCTUnwrap(historyProjects.first { $0.path == app.path })
+        XCTAssertTrue(appProject.highConfidence)
+        XCTAssertEqual(appProject.group, .project)
+        XCTAssertEqual(appProject.tools, [.codex])
+        XCTAssertEqual(appProject.sessionCount, 2)
+        XCTAssertTrue(appProject.discoveredViaAgentHistory)
+        let reviewProject = try XCTUnwrap(historyProjects.first { $0.path == review.path })
+        XCTAssertFalse(reviewProject.highConfidence)
+        XCTAssertEqual(reviewProject.group, .unconfirmed)
+        XCTAssertEqual(reviewProject.tools, [.claude, .pi])
+
+        let piOnly = ProjectDiscovery.discoverFromAgentHistory(
+            homeDirectory: home,
+            excludedCwd: internalDirectory,
+            allowedTools: [.pi]
+        )
+        XCTAssertEqual(piOnly.map(\.path), [review.path])
+    }
+
+    func testStreamingAgentHistoryWorksWithoutFoldersAndDeduplicatesFolderProjects() async throws {
+        let home = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let projects = try makeDirectory("Projects", in: home)
+        let app = try makeDirectory("alpha", in: projects)
+        try createFile("package.json", in: app)
+        let codexRoot = home.appendingPathComponent(".codex/sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexRoot, withIntermediateDirectories: true)
+        try writeCodexSession("agent-1", cwd: app.path, in: codexRoot)
+        try writeCodexSession("agent-2", cwd: app.path, in: codexRoot)
+
+        let historyOnly = await ProjectDiscovery.discoverStreaming(
+            scopes: [],
+            evidenceIndex: .empty,
+            homeDirectory: home,
+            agentHistoryTools: [.codex]
+        ) { _ in }
+        XCTAssertEqual(historyOnly.projects.map(\.path), [app.path])
+        XCTAssertEqual(historyOnly.projects.first?.sessionCount, 2)
+
+        let scope = DiscoveryScope(
+            id: "projects",
+            title: "Projects",
+            path: projects.path,
+            maxDepth: 2,
+            category: .custom,
+            selectedByDefault: true
+        )
+        let merged = await ProjectDiscovery.discoverStreaming(
+            scopes: [scope],
+            evidenceIndex: .empty,
+            homeDirectory: home,
+            agentHistoryTools: [.codex]
+        ) { _ in }
+        XCTAssertEqual(merged.projects.filter { $0.path == app.path }.count, 1)
+        XCTAssertEqual(merged.projects.first?.sessionCount, 2)
+        XCTAssertTrue(merged.projects.first?.discoveredViaAgentHistory == true)
+    }
+
+    func testMergeAgentAndFolderProjectsUnionsToolsAndSessionMetadata() {
+        let date = Date(timeIntervalSince1970: 1_777_777_777)
+        let folder = DiscoveredProject(
+            path: "/work/app",
+            markers: ["package.json"],
+            kind: .web,
+            tools: [.cursor],
+            scopeID: "folder"
+        )
+        let agent = DiscoveredProject(
+            path: "/work/app",
+            markers: [".git"],
+            kind: .other,
+            tools: [.codex, .cursor],
+            highConfidence: true,
+            scopeID: "agent-history",
+            sessionCount: 6,
+            lastSessionAt: date,
+            discoveredViaAgentHistory: true
+        )
+        let other = DiscoveredProject(
+            path: "/work/review",
+            markers: [],
+            highConfidence: false,
+            scopeID: "agent-history",
+            sessionCount: 2,
+            lastSessionAt: date.addingTimeInterval(-60),
+            discoveredViaAgentHistory: true
+        )
+
+        let merged = ProjectDiscovery.merge(folderProjects: [folder], agentProjects: [agent, other])
+
+        XCTAssertEqual(merged.map(\.path), ["/work/app", "/work/review"])
+        XCTAssertEqual(merged[0].markers, ["package.json", ".git"])
+        XCTAssertEqual(merged[0].tools, [.codex, .cursor])
+        XCTAssertEqual(merged[0].kind, .web)
+        XCTAssertEqual(merged[0].scopeID, "folder")
+        XCTAssertEqual(merged[0].sessionCount, 6)
+        XCTAssertEqual(merged[0].lastSessionAt, date)
+        XCTAssertTrue(merged[0].discoveredViaAgentHistory)
+        XCTAssertEqual(merged[1].group, .unconfirmed)
+    }
+
     private func makeTemporaryDirectory() throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("FizzDeckDiscoveryTests-\(UUID().uuidString)")
@@ -331,6 +491,15 @@ final class ProjectDiscoveryTests: XCTestCase {
     private func createFile(_ name: String, in directory: URL) throws {
         try "test".write(
             to: directory.appendingPathComponent(name),
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
+    private func writeCodexSession(_ id: String, cwd: String, in directory: URL) throws {
+        let line = #"{"timestamp":"2026-01-01T00:00:00Z","type":"session_meta","payload":{"id":"\#(id)","cwd":"\#(cwd)"}}"#
+        try (line + "\n").write(
+            to: directory.appendingPathComponent("rollout-\(id).jsonl"),
             atomically: true,
             encoding: .utf8
         )

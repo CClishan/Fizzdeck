@@ -39,7 +39,6 @@ enum CopyModePreferences {
 enum MergedProjectTabKey: String, CaseIterable, Identifiable, Sendable {
     case progress
     case run
-    case version
     case info
 
     var id: String { rawValue }
@@ -61,10 +60,8 @@ enum FizzCopy {
         switch (tab, mode) {
         case (.progress, .plain): FizzL10n.text("进度", "Progress")
         case (.progress, .pro): FizzL10n.text("概览", "Overview")
-        case (.run, .plain): FizzL10n.text("运行", "Run")
-        case (.run, .pro): FizzL10n.text("运行与测试", "Run & Test")
-        case (.version, .plain): FizzL10n.text("版本", "Version")
-        case (.version, .pro): "Git"
+        case (.run, .plain): FizzL10n.text("运行与版本", "Run & Version")
+        case (.run, .pro): FizzL10n.text("运行与 Git", "Run & Git")
         case (.info, _): FizzL10n.text("项目信息", "Info")
         }
     }

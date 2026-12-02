@@ -1,6 +1,86 @@
 import CoreGraphics
 import SwiftUI
 
+enum RightDrawerMotion {
+    static let enterResponse: Double = 0.34
+    static let enterDamping: Double = 0.88
+    static let exitDuration: Double = 0.22
+    static let flingResponse: Double = 0.26
+    static let flingDamping: Double = 0.84
+    static let dismissFraction: CGFloat = 1.0 / 3.0
+    static let shadowFadeStart: CGFloat = 0.65
+    static let trailingExtra: CGFloat = 16
+    static let rubberBandCoefficient: CGFloat = 3
+
+    static func offscreenOffset(drawerWidth: CGFloat, trailingInset: CGFloat) -> CGFloat {
+        max(0, drawerWidth) + max(0, trailingInset) + trailingExtra
+    }
+
+    static func dragOffset(_ translation: CGFloat) -> CGFloat {
+        translation >= 0 ? translation : -sqrt(-translation) * rubberBandCoefficient
+    }
+
+    static func shouldDismiss(
+        translation: CGFloat,
+        predictedEndTranslation: CGFloat,
+        drawerWidth: CGFloat
+    ) -> Bool {
+        let threshold = max(1, drawerWidth) * dismissFraction
+        return translation >= threshold || predictedEndTranslation >= threshold
+    }
+
+    static func shadowOpacity(offset: CGFloat, offscreen: CGFloat) -> Double {
+        guard offscreen > 0 else { return 1 }
+        let progress = min(1, max(0, offset / offscreen))
+        guard progress > shadowFadeStart else { return 1 }
+        return Double(1 - (progress - shadowFadeStart) / (1 - shadowFadeStart))
+    }
+
+    static func enterAnimation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? FizzMotion.reducedFade : .spring(response: enterResponse, dampingFraction: enterDamping)
+    }
+
+    /// Retargeting an in-flight close uses the same spring as a fresh open.
+    static func retargetAnimation(reduceMotion: Bool) -> Animation {
+        enterAnimation(reduceMotion: reduceMotion)
+    }
+
+    static func exitAnimation(reduceMotion: Bool, flung: Bool = false) -> Animation {
+        if reduceMotion { return FizzMotion.reducedFade }
+        if flung { return .spring(response: flingResponse, dampingFraction: flingDamping) }
+        return .timingCurve(0.25, 0.1, 0.25, 1.0, duration: exitDuration)
+    }
+
+    static func springBackAnimation() -> Animation {
+        .spring(response: flingResponse, dampingFraction: flingDamping)
+    }
+
+    static func visualOffset(
+        offset: CGFloat,
+        offscreen: CGFloat,
+        reduceMotion: Bool,
+        originFlightSuppressed: Bool
+    ) -> CGFloat {
+        if reduceMotion { return 0 }
+        if originFlightSuppressed { return min(max(0, offset), offscreen) }
+        return min(max(0, offset), offscreen)
+    }
+
+    static func contentOpacity(isPresent: Bool, reduceMotion: Bool, explicitOpacity: Double) -> Double {
+        reduceMotion ? explicitOpacity : (isPresent ? 1 : 0)
+    }
+
+    static func headerSwapTransition(reduceMotion: Bool) -> AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 5)),
+            removal: .opacity.combined(with: .offset(y: -4))
+        )
+    }
+}
+
 /// How far the inspector has to travel from the control that opened it.
 struct ProjectInspectorOriginMotion {
     /// Subtle scale so the card reads as the same surface, not a shrinking clone of the row.

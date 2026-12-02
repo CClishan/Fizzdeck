@@ -9,16 +9,10 @@ struct ProgressTabView: View {
 
         var title: String {
             switch self {
-            case .timeline: FizzL10n.text("进度时间线", "Timeline")
+            case .timeline: FizzL10n.text("进度", "Progress")
             case .allSessions: FizzL10n.text("全部会话", "All sessions")
             }
         }
-    }
-
-    private struct DayGroup: Identifiable {
-        let id: String
-        let title: String
-        let sessions: [SessionRecord]
     }
 
     private struct ProjectShare: Identifiable {
@@ -27,7 +21,6 @@ struct ProgressTabView: View {
     }
 
     @Environment(RepositoryStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @AppStorage(SummaryPreferences.enabledKey) private var aiSummaryEnabled = false
 
@@ -36,49 +29,18 @@ struct ProgressTabView: View {
 
     @State private var summaryEngine = SummaryEngine.shared
     @State private var viewMode: ViewMode = .timeline
-    @State private var highlightedSessionID: String?
     @State private var markAvailability = SessionMarkAvailabilityCheck.Results()
     @State private var requestedSharePath: String?
     @State private var projectShare: ProjectShare?
     @State private var isCreatingMark = false
     @State private var isRefreshingAISummary = false
+    @State private var contentWidth: CGFloat = 0
+    @State private var activityPanelHeight: CGFloat = 468
 
     private var conversations: [SessionRecord] {
         project.sessions.recentSessions
             .filter { $0.kind == .conversation }
             .sorted { $0.modified > $1.modified }
-    }
-
-    private var dayGroups: [DayGroup] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today)
-        let formatter = DateFormatter()
-        formatter.locale = FizzL10n.locale
-        formatter.dateFormat = FizzL10n.text("M 月 d 日 EEEE", "EEEE, MMM d")
-
-        var grouped: [(key: String, title: String, sessions: [SessionRecord])] = []
-        var indexByKey: [String: Int] = [:]
-
-        for session in conversations {
-            let day = calendar.startOfDay(for: session.modified)
-            let key = String(Int(day.timeIntervalSince1970))
-            if let index = indexByKey[key] {
-                grouped[index].sessions.append(session)
-            } else {
-                let title: String
-                if calendar.isDate(day, inSameDayAs: today) {
-                    title = FizzL10n.text("今天", "Today")
-                } else if let yesterday, calendar.isDate(day, inSameDayAs: yesterday) {
-                    title = FizzL10n.text("昨天", "Yesterday")
-                } else {
-                    title = formatter.string(from: day)
-                }
-                indexByKey[key] = grouped.count
-                grouped.append((key: key, title: title, sessions: [session]))
-            }
-        }
-        return grouped.map { DayGroup(id: $0.key, title: $0.title, sessions: $0.sessions) }
     }
 
     var body: some View {
@@ -92,7 +54,6 @@ struct ProgressTabView: View {
             }
         }
         .onChange(of: project.path) {
-            highlightedSessionID = nil
             markAvailability = .init()
             requestedSharePath = nil
             projectShare = nil
@@ -116,6 +77,9 @@ struct ProgressTabView: View {
         .onChange(of: store.requestedMarkIDForDiff, initial: true) {
             applyRequestedMarkDiff()
         }
+        .onChange(of: store.requestedSessionID) { _, requested in
+            if requested != nil { viewMode = .timeline }
+        }
         .sheet(item: $projectShare) { share in
             WeeklyRecapShareSheet(data: share.data, title: FizzL10n.text("项目战报", "Project recap"))
         }
@@ -129,7 +93,7 @@ struct ProgressTabView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            FizzActionButton(title: FizzL10n.text("分享项目战报", "Share recap"), symbol: "photo.on.rectangle", keyboardNavigation: true) {
+            FizzActionButton(title: FizzL10n.text("分享项目", "Share project"), symbol: "photo.on.rectangle", keyboardNavigation: true) {
                 requestedSharePath = project.path
             }
             .disabled(requestedSharePath != nil)
@@ -144,27 +108,53 @@ struct ProgressTabView: View {
     }
 
     private var timelineScrollView: some View {
-        ScrollViewReader { scrollProxy in
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                    ProjectBentoGrid {
-                        whereWeLeftOffCard
-                        ProjectActivityPanel(project: project).id(project.path)
-                    }
-                    TimelineView(.everyMinute) { clock in
-                        timelineSection(now: clock.date)
-                    }
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                whereWeLeftOffCard
+                progressPanels
+            }
+            .projectBentoInsets()
+        }
+        .scrollIndicators(.hidden)
+        .fizzTracksScrollPastTop()
+    }
+
+    private var progressPanels: some View {
+        Group {
+            if contentWidth >= 780 {
+                let spacing = FizzSpacing.grid
+                let available = max(0, contentWidth - spacing)
+                HStack(alignment: .top, spacing: spacing) {
+                    ProjectSessionsPanel(
+                        project: project,
+                        inspector: $inspector,
+                        markAvailability: markAvailability
+                    )
+                    .frame(width: available * 0.62, height: activityPanelHeight)
+                    ProjectHexActivityPanel(project: project)
+                        .frame(width: available * 0.38)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            if height > 0 { activityPanelHeight = max(440, height) }
+                        }
                 }
-                .projectBentoInsets()
+            } else {
+                VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+                    ProjectSessionsPanel(
+                        project: project,
+                        inspector: $inspector,
+                        markAvailability: markAvailability
+                    )
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 420)
+                    ProjectHexActivityPanel(project: project)
+                        .frame(maxWidth: .infinity)
+                }
             }
-            .scrollIndicators(.hidden)
-            .fizzTracksScrollPastTop()
-            .onAppear {
-                applyRequestedSession(proxy: scrollProxy)
-            }
-            .onChange(of: store.requestedSessionID) {
-                applyRequestedSession(proxy: scrollProxy)
-            }
+        }
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.width
+        } action: { width in
+            contentWidth = width
         }
     }
 
@@ -288,175 +278,6 @@ struct ProgressTabView: View {
         .fizzInspectorOrigin(ProjectInspectorSelection.session(session).id)
     }
 
-    @ViewBuilder
-    private func timelineSection(now: Date) -> some View {
-        let projectMarks = store.marks(for: project.path)
-        let marksBySession = associatedMarksBySession(in: projectMarks)
-        let attachedIDs = Set(marksBySession.values.map(\.id))
-        let groups = dayGroups
-        if !groups.isEmpty || !projectMarks.isEmpty {
-            Panel(title: ViewMode.timeline.title, symbol: "clock.arrow.circlepath") {
-                LazyVStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                    ForEach(projectMarks.filter { !attachedIDs.contains($0.id) }) { mark in
-                        markNodeRow(mark, now: now, standalone: true)
-                    }
-                    ForEach(groups) { group in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(group.title)
-                                .font(FizzTypography.caption(.semibold)).foregroundStyle(.secondary)
-                                .accessibilityAddTraits(.isHeader)
-                                .padding(.leading, FizzSpacing.row)
-                            ForEach(group.sessions, id: \.stableID) { session in
-                                if let mark = marksBySession[session.stableID] {
-                                    markNodeRow(mark, now: now)
-                                }
-                                sessionTimelineRow(session).id(session.id)
-                                if session.stableID != group.sessions.last?.stableID {
-                                    FizzSectionDivider()
-                                        .padding(.horizontal, FizzSpacing.row)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func markNodeRow(_ mark: SessionMark, now: Date, standalone: Bool = false) -> some View {
-        let isSnapshot = mark.kind == .gitSnapshot
-        let available = markAvailability.byID[mark.id] == true
-        let expiry = SessionMarkExpiryPolicy.state(
-            for: mark,
-            now: now,
-            available: available
-        )
-        let expiringDays: Int? = if case .expiring(let days) = expiry {
-            days
-        } else {
-            nil
-        }
-        let formatter = DateFormatter()
-        formatter.locale = FizzL10n.locale
-        formatter.dateFormat = standalone ? FizzL10n.text("M 月 d 日 HH:mm", "MMM d, HH:mm") : "HH:mm"
-        let timeText = formatter.string(from: mark.createdAt)
-        let selected = inspector?.isSameSelection(as: .mark(mark)) == true
-
-        return Button {
-            inspector = .mark(mark)
-        } label: {
-            HStack(spacing: 8) {
-                FizzIcon(.xs, symbol: isSnapshot ? "diamond.fill" : "diamond")
-                    .opacity(available ? 1 : 0.65)
-
-                Text("\(mark.projectCheckpointTitle) · \(timeText)")
-                    .font(FizzTypography.caption(.medium))
-                    .foregroundStyle(available ? .primary : .secondary)
-                    .lineLimit(1)
-
-                if !isSnapshot {
-                    Text(FizzL10n.text("仅记录，无法还原", "Record only; cannot restore"))
-                        .font(FizzTypography.micro)
-                        .foregroundStyle(.tertiary)
-                } else if markAvailability.byID[mark.id] == false {
-                    Text(FizzL10n.text("快照不可用", "Snapshot unavailable"))
-                        .font(FizzTypography.micro)
-                        .foregroundStyle(.tertiary)
-                }
-
-                if let expiringDays {
-                    TagChip(
-                        text: FizzL10n.text("约 \(expiringDays) 天后过期", "Expires in ~\(expiringDays) \(expiringDays == 1 ? "day" : "days")"),
-                        tint: FizzTheme.statusWarning,
-                        compact: true
-                    )
-                    .fixedSize()
-                }
-
-                Spacer(minLength: 8)
-
-                FizzIcon(.xs, symbol: "chevron.right")
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(
-            selected ? FizzTheme.selectedFill : Color.clear,
-            in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
-        )
-        .fizzQuietFocus()
-        .accessibilityLabel(FizzL10n.text("查看标记：\(mark.projectCheckpointTitle)", "Inspect checkpoint: \(mark.projectCheckpointTitle)"))
-        .accessibilityHint(FizzCopy.openInspectorHint)
-        .fizzInspectorOrigin(ProjectInspectorSelection.mark(mark).id)
-    }
-
-    private func sessionTimelineRow(_ session: SessionRecord) -> some View {
-        let tool = HomeDashboardModel.toolTitle(session.tool)
-        let title = session.primaryIntent ?? FizzL10n.text("\(tool) 会话", "\(tool) session")
-        let live = store.activeAISessionIDs.contains(session.stableID)
-        let highlighted = highlightedSessionID == session.id
-        let selected = inspector?.isSameSelection(as: .session(session)) == true
-        let status = live ? FizzL10n.text("进行中", "In progress") : session.endedWithError ? FizzL10n.text("报错结束", "Ended with an error") : nil
-        let duration = session.durationMinutes.flatMap { $0 > 0 ? FizzL10n.text("\($0) 分钟", "\($0) min") : nil }
-        let cost = Format.cost(session.costUSD, estimated: session.costIsEstimate ?? false)
-        let fileCount = session.touchedFiles.isEmpty ? nil : FizzL10n.text("\(session.touchedFiles.count) 个文件", SessionSummaryText.englishCount(session.touchedFiles.count, "file"))
-        let metadata = ([tool, duration, cost, fileCount, status] as [String?]).compactMap { $0 }.joined(separator: " · ")
-
-        return Button {
-            inspector = .session(session)
-        } label: {
-            HStack(alignment: .top, spacing: FizzSpacing.row) {
-                ConversationSessionIcon(record: session)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        if status != nil {
-                            FizzStatusDot(tint: live ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
-                        }
-                        Text(verbatim: title).font(FizzTypography.body(.medium)).lineLimit(1)
-                    }
-                    Text(verbatim: metadata).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Format.relative(session.modified)).font(FizzTypography.caption).foregroundStyle(.secondary).fixedSize()
-                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
-                    .padding(.top, 3)
-            }
-            .padding(.horizontal, FizzSpacing.row).padding(.vertical, 5)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(selected || highlighted ? FizzTheme.selectedFill : .clear, in: RoundedRectangle(cornerRadius: FizzRadius.control))
-        .fizzQuietFocus()
-        .accessibilityLabel(FizzL10n.text("\(tool) 会话：\(title)", "\(tool) session: \(title)"))
-        .accessibilityValue([metadata, session.model, Format.relative(session.modified)].compactMap { $0 }.joined(separator: " · "))
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(FizzCopy.openInspectorHint)
-        .fizzInspectorOrigin(ProjectInspectorSelection.session(session).id)
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: highlighted || selected)
-    }
-
-    private func applyRequestedSession(proxy: ScrollViewProxy) {
-        guard let target = store.requestedSessionID, !target.isEmpty else { return }
-        highlightedSessionID = target
-        withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
-            proxy.scrollTo(target, anchor: .center)
-        }
-        Task { @MainActor in
-            await Task.yield()
-            if store.requestedSessionID == target {
-                store.requestedSessionID = nil
-            }
-            try? await Task.sleep(for: .seconds(3))
-            if highlightedSessionID == target {
-                highlightedSessionID = nil
-            }
-        }
-    }
-
     private func loadSummaries() async {
         guard aiSummaryEnabled else { return }
         _ = await summaryEngine.summarizeProjectStatusIfNeeded(project, copyMode: copyMode)
@@ -487,28 +308,4 @@ struct ProgressTabView: View {
         store.requestedMarkIDForDiff = nil
     }
 
-    private func associatedMarksBySession(in projectMarks: [SessionMark]) -> [String: SessionMark] {
-        var usedMarkIDs: Set<String> = []
-        var result: [String: SessionMark] = [:]
-
-        for session in conversations {
-            if let exact = projectMarks.first(where: { $0.sessionStableID == session.stableID }) {
-                result[session.stableID] = exact
-                usedMarkIDs.insert(exact.id)
-            }
-        }
-
-        for session in conversations where result[session.stableID] == nil {
-            let anchor = session.startedAt ?? session.modified
-            if let candidate = projectMarks.first(where: { mark in
-                guard !mark.isProtectionBaseline, !usedMarkIDs.contains(mark.id) else { return false }
-                let delta = anchor.timeIntervalSince(mark.createdAt)
-                return delta >= -120 && delta <= 900
-            }) {
-                result[session.stableID] = candidate
-                usedMarkIDs.insert(candidate.id)
-            }
-        }
-        return result
-    }
 }

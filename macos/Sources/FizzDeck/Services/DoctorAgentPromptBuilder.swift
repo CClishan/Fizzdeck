@@ -90,6 +90,10 @@ enum DoctorAgentPromptBuilder {
                 "真实密钥移入项目根目录的 .env，代码改为读取环境变量，并把 .env 写入 .gitignore。测试样例可以保留，但要标明它不是真实凭证。",
                 "Move real secrets into .env at the project root, read them from the environment, and add .env to .gitignore. Test fixtures can stay if you mark that they are not real credentials."
             ))
+            lines.append(FizzL10n.text(
+                "如果像 `.env.production` 这样的文件只含公开前端地址或公开变量、没有真实凭证，不要为了消除体检而把它复制到 `.env`，以免覆盖本地开发配置。若它本就不应被 Git 跟踪，用 `git rm --cached <文件>` 移出跟踪，并确认 `.gitignore` 规则覆盖它。",
+                "If a file such as `.env.production` only contains public front-end URLs or public variables and no real credentials, do not copy it into `.env` just to clear the check; that can overwrite local development settings. If it should not be tracked, use `git rm --cached <file>` and confirm the `.gitignore` rule covers it."
+            ))
             return lines
         case .installDependencies(let command):
             return [FizzL10n.text(

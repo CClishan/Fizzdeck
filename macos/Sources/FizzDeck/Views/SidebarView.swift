@@ -701,12 +701,12 @@ private struct SidebarProjectRow: View {
     var body: some View {
         HoverPeekButton(target: .project(project.path), action: action) {
             HStack(spacing: 7) {
-                ProjectAccentDot(path: project.path)
+                ProjectIdentityIcon(project: project, size: 18, fallback: .monogram)
 
                 Text(project.displayName)
                     .font(FizzTypography.body(selected ? .medium : .regular))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
 
                 Spacer(minLength: 4)
 
@@ -717,12 +717,14 @@ private struct SidebarProjectRow: View {
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(FizzTheme.mutedFill, in: Capsule())
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 if let portText {
                     Text(portText)
                         .font(FizzTypography.monoSmall)
                         .foregroundStyle(sidebarDetailInk)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 dotIndicator
@@ -730,7 +732,7 @@ private struct SidebarProjectRow: View {
             .foregroundStyle(selected ? FizzTheme.controlInk : sidebarLabelInk)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .frame(minHeight: 27)
+            .frame(height: 27)
             .background {
                 if selected {
                     RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
@@ -852,11 +854,8 @@ private struct SidebarRailProjectButton: View {
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .topTrailing) {
-                ProjectBadgeIcon(project: project, size: 20, framed: false)
+                ProjectIdentityIcon(project: project, size: 22, fallback: .monogram)
                     .frame(width: 34, height: 28)
-                    .overlay(alignment: .bottomLeading) {
-                        ProjectAccentDot(path: project.path).padding(2)
-                    }
                     .background {
                         if selected {
                             RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)

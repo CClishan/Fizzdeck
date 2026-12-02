@@ -54,11 +54,11 @@ final class GlassSelectionTests: XCTestCase {
             get: { state.tab }, set: { state.tab = $0 }
         ), height: .compact) { item, _ in Text(verbatim: item.rawValue) })
         func buttons() -> [AXNode] { tree(host).filter { $0.role == .button } }
-        XCTAssertEqual(buttons().count, 4)
+        XCTAssertEqual(buttons().count, 3)
         XCTAssertEqual(buttons().filter(\.selected).map(\.name), ["progress"])
-        XCTAssertTrue(try XCTUnwrap(buttons().first { $0.name == "version" }).press())
-        XCTAssertEqual(state.tab, .version)
-        XCTAssertEqual(buttons().filter(\.selected).map(\.name), ["version"])
+        XCTAssertTrue(try XCTUnwrap(buttons().first { $0.name == "run" }).press())
+        XCTAssertEqual(state.tab, .run)
+        XCTAssertEqual(buttons().filter(\.selected).map(\.name), ["run"])
         state.tab = .info
         XCTAssertEqual(buttons().filter(\.selected).map(\.name), ["info"])
     }

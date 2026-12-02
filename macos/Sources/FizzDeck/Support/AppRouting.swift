@@ -44,8 +44,9 @@ enum AppRouting {
               let path = items.first(where: { $0.name == "path" })?.value,
               path.hasPrefix("/"), managedRoots.contains(path) else { return nil }
         let tab = items.first(where: { $0.name == "tab" })
-        if let tab, ProjectTab(rawValue: tab.value ?? "") == nil { return nil }
-        return ProjectRequest(path: path, tab: tab?.value.flatMap(ProjectTab.init(rawValue:)), showHandoff: action == "handoff")
+        let resolvedTab = tab?.value.flatMap(ProjectTab.fromRoutingValue)
+        if tab != nil, resolvedTab == nil { return nil }
+        return ProjectRequest(path: path, tab: resolvedTab, showHandoff: action == "handoff")
     }
 
     static func presentMainWindow() {

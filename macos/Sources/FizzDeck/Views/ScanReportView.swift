@@ -234,6 +234,14 @@ struct ScanReportView: View {
 
     private func candidate(_ project: DiscoveredProject, depth: Int) -> some View {
         let managed = managedPaths.contains(project.path)
+        let agentTools = project.tools.prefix(2).map(\.shortTitle).joined(separator: " · ")
+        let metadata: String? = if project.discoveredViaAgentHistory || project.sessionCount > 0 {
+            [agentTools, FizzL10n.text("\(project.sessionCount) 次会话", "\(project.sessionCount) sessions")]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+        } else {
+            nil
+        }
         return DiscoveryFolderRow(
             name: project.name, path: project.path, depth: depth,
             isOn: Binding(
@@ -244,7 +252,8 @@ struct ScanReportView: View {
                     else { selected.remove(project.path) }
                 }
             ),
-            hoveredID: hoveredID, highlighted: highlightedID == project.path, managed: managed
+            hoveredID: hoveredID, highlighted: highlightedID == project.path, managed: managed,
+            metadata: metadata
         )
     }
 

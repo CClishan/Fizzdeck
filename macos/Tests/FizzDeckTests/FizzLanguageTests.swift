@@ -92,8 +92,8 @@ final class FizzLanguageTests: XCTestCase {
             XCTAssertEqual(FizzCopy.pullAction(.pro).text, "Pull")
             XCTAssertEqual(FizzCopy.stashAction(.pro).text, "Stash")
             XCTAssertNil(FizzCopy.commitAction(.pro).proHint)
-            XCTAssertEqual(FizzCopy.tabTitle(.version, mode: .plain), "Version")
-            XCTAssertEqual(FizzCopy.tabTitle(.version, mode: .pro), "Git")
+            XCTAssertEqual(FizzCopy.tabTitle(.run, mode: .plain), "Run & Version")
+            XCTAssertEqual(FizzCopy.tabTitle(.run, mode: .pro), "Run & Git")
         }
     }
 }

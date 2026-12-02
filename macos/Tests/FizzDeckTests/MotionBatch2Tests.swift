@@ -4,6 +4,77 @@ import XCTest
 @testable import FizzDeck
 
 final class MotionBatch2Tests: XCTestCase {
+    func testRightDrawerMotionUsesASpatialSpringAndGuardedExitMath() {
+        let width: CGFloat = 348
+        let inset: CGFloat = 24
+        let offscreen = RightDrawerMotion.offscreenOffset(drawerWidth: width, trailingInset: inset)
+        XCTAssertEqual(offscreen, 388, accuracy: 0.001)
+
+        XCTAssertEqual(RightDrawerMotion.dragOffset(42), 42)
+        XCTAssertEqual(RightDrawerMotion.dragOffset(-16), -12, accuracy: 0.001)
+        XCTAssertEqual(RightDrawerMotion.dragOffset(0), 0)
+
+        XCTAssertFalse(RightDrawerMotion.shouldDismiss(
+            translation: 80, predictedEndTranslation: 80, drawerWidth: 360
+        ))
+        XCTAssertTrue(RightDrawerMotion.shouldDismiss(
+            translation: 120, predictedEndTranslation: 120, drawerWidth: 360
+        ))
+        XCTAssertTrue(RightDrawerMotion.shouldDismiss(
+            translation: 40, predictedEndTranslation: 140, drawerWidth: 360
+        ))
+
+        XCTAssertEqual(RightDrawerMotion.shadowOpacity(offset: 0, offscreen: offscreen), 1)
+        XCTAssertEqual(
+            RightDrawerMotion.shadowOpacity(offset: offscreen * 0.65, offscreen: offscreen),
+            1,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.shadowOpacity(offset: offscreen * 0.825, offscreen: offscreen),
+            0.5,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(RightDrawerMotion.shadowOpacity(offset: offscreen, offscreen: offscreen), 0)
+
+        XCTAssertEqual(
+            RightDrawerMotion.enterAnimation(reduceMotion: false),
+            .spring(response: 0.34, dampingFraction: 0.88)
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.retargetAnimation(reduceMotion: false),
+            RightDrawerMotion.enterAnimation(reduceMotion: false)
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.exitAnimation(reduceMotion: false),
+            .timingCurve(0.25, 0.1, 0.25, 1.0, duration: 0.22)
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.exitAnimation(reduceMotion: false, flung: true),
+            .spring(response: 0.26, dampingFraction: 0.84)
+        )
+        XCTAssertEqual(RightDrawerMotion.enterAnimation(reduceMotion: true), FizzMotion.reducedFade)
+        XCTAssertEqual(RightDrawerMotion.exitAnimation(reduceMotion: true), FizzMotion.reducedFade)
+        XCTAssertEqual(
+            RightDrawerMotion.visualOffset(
+                offset: 90, offscreen: offscreen, reduceMotion: true, originFlightSuppressed: false
+            ),
+            0
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.visualOffset(
+                offset: 90, offscreen: offscreen, reduceMotion: false, originFlightSuppressed: false
+            ),
+            90
+        )
+        XCTAssertEqual(
+            RightDrawerMotion.contentOpacity(isPresent: false, reduceMotion: true, explicitOpacity: 0.4),
+            0.4,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(RightDrawerMotion.contentOpacity(isPresent: false, reduceMotion: false, explicitOpacity: 1), 0)
+    }
+
     func testInspectorOriginClampsToTheContainerAndFallsBackWhenTheAnchorIsGone() {
         let container = CGRect(x: 0, y: 0, width: 1000, height: 700)
         let column = ProjectInspectorOriginMotion.columnRect(container: container, columnWidth: 336, pageInset: 24)

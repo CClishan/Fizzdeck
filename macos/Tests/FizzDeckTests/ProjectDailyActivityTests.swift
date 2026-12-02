@@ -53,4 +53,77 @@ final class ProjectDailyActivityTests: ChineseInterfaceTestCase {
         let counts = await GitService.dailyCommitCounts(dir, days: 30, now: now, calendar: cal)
         XCTAssertEqual(counts, ["2026-10-29": 1, "2026-11-27": 2])
     }
+
+    func testProgressActivityBucketsEightyFourDaysAndComputesStreaksAndAverages() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-29T08:00:00Z"))
+        let today = calendar.startOfDay(for: now)
+        func session(
+            _ offset: Int,
+            seconds: Int? = nil,
+            minutes: Int? = nil,
+            cost: Double? = nil
+        ) -> SessionRecord {
+            SessionRecord(
+                tool: "codex",
+                id: UUID().uuidString,
+                cwd: nil,
+                startedAt: nil,
+                modified: calendar.date(byAdding: .day, value: offset, to: today)!,
+                costUSD: cost,
+                durationMinutes: minutes,
+                agentTimeSeconds: seconds
+            )
+        }
+
+        let sessions = [
+            session(0, seconds: 3_600, cost: 1),
+            session(-1, seconds: 1_800, cost: 3),
+            session(-2, minutes: 30),
+            session(-5, seconds: 900, cost: 5),
+            session(-5, seconds: 300, cost: 5),
+            session(-10),
+            session(-84, seconds: 9_999, cost: 99),
+        ]
+        let stats = ProjectProgressActivityStats.build(sessions: sessions, now: now, calendar: calendar)
+
+        XCTAssertEqual(stats.days.count, 84)
+        XCTAssertEqual(stats.days.first?.date, calendar.date(byAdding: .day, value: -83, to: today))
+        XCTAssertEqual(stats.days.last?.date, today)
+        XCTAssertEqual(stats.activeDays, 5)
+        XCTAssertEqual(stats.activePercentage, 6)
+        XCTAssertEqual(stats.currentStreak, 3)
+        XCTAssertEqual(stats.longestStreak, 3)
+        XCTAssertEqual(stats.busiestDay?.date, today)
+        XCTAssertEqual(stats.busiestDay?.agentTimeSeconds, 3_600)
+        XCTAssertEqual(stats.longestSessionSeconds, 3_600)
+        XCTAssertEqual(stats.averageSessionSeconds, 1_680)
+        XCTAssertEqual(try XCTUnwrap(stats.averageCostPerSession), 3.5, accuracy: 0.001)
+        XCTAssertEqual(stats.days.last?.intensity, 4)
+        XCTAssertEqual(stats.days.first?.sessionCount, 0)
+        XCTAssertFalse(stats.days.contains { $0.agentTimeSeconds == 9_999 })
+    }
+
+    func testProgressActivityIntensityCoversAllFiveLevels() {
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 0, sessionCount: 0, maxAgentTimeSeconds: 100, maxSessionCount: 4
+        ), 0)
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 20, sessionCount: 1, maxAgentTimeSeconds: 100, maxSessionCount: 4
+        ), 1)
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 50, sessionCount: 1, maxAgentTimeSeconds: 100, maxSessionCount: 4
+        ), 2)
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 75, sessionCount: 1, maxAgentTimeSeconds: 100, maxSessionCount: 4
+        ), 3)
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 100, sessionCount: 1, maxAgentTimeSeconds: 100, maxSessionCount: 4
+        ), 4)
+        XCTAssertEqual(ProjectProgressActivityStats.intensity(
+            agentTimeSeconds: 0, sessionCount: 4, maxAgentTimeSeconds: 0, maxSessionCount: 4
+        ), 4)
+        XCTAssertEqual(ProjectHexHeatmap.cells(for: ProjectProgressActivityStats.build(sessions: []).days).count, 84)
+    }
 }
