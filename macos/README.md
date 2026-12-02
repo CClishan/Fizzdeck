@@ -12,7 +12,7 @@ The bundled MCP helper can list shared projects, find redacted sessions, and sho
 
 **Since v0.8.0 (Build 16).** Doctor rechecks a focused project when its dependency or environment files change. See which process owns a development port, run a build or test on demand, and review 14 or 30 days of estimated AI costs and commits.
 
-**[v0.9.17 (Build 57)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.17)** ([Release notes](../docs/releases/v0.9.17.md)). First-run discovery adds frosted depth folders and the 3D Cube mascot; Workbench adds live topology wires, snapshot memoization, and slimmer 26-week heatmap rows; Library adds unified-height frosted folder cards with Spacebar Quick Look and Cards/Table morphing; hover peeks morph into visual handoff cards with Markdown/PNG export; project stacks group by capability; and Doctor adds verified port ownership, one-click Agent handoff, Magpie pricing reconciliation, quiet keyboard-only focus rings, and ~15 MB dead-stripped Release binaries.
+**[v0.9.18 (Build 58)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.18)** ([Release notes](../docs/releases/v0.9.18.md)). Project detail now groups progress, runs, versions, and project information more clearly, with project icons, a right-hand drawer, verified local port ownership, and one-click Agent handoff. The browser companion adopts four focused tabs, native dialogs and popovers, IME-safe submit, read-only Git commands, and copy-only cleanup. The landing page adds a browser companion showcase.
 
 System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](../docs/SYSTEM_INTEGRATION.md).
 
@@ -81,10 +81,10 @@ Build, launch, and verify:
 ./script/build_and_run.sh --verify
 ```
 
-The default source build is `0.9.17`, Build `57`. Override these values as needed:
+The default source build is `0.9.18`, Build `58`. Override these values as needed:
 
 ```sh
-VERSION=0.9.17 BUILD_NUM=57 ./script/build_and_run.sh --build-only
+VERSION=0.9.18 BUILD_NUM=58 ./script/build_and_run.sh --build-only
 ```
 
 Run the Swift tests:
@@ -119,8 +119,8 @@ Default ad-hoc package:
 Output:
 
 ```text
-dist/FizzDeck-0.9.17-arm64.dmg
-dist/FizzDeck-0.9.17-arm64.dmg.sha256
+dist/FizzDeck-0.9.18-arm64.dmg
+dist/FizzDeck-0.9.18-arm64.dmg.sha256
 ```
 
 The checksum file uses standard `shasum -a 256` output: the SHA-256 digest and the DMG filename without a directory path. You can set the version, build number, and output path:
@@ -191,7 +191,7 @@ spctl -a -vvv -t open --context context:primary-signature "$OUTPUT_DMG"
 
 ## Release verification
 
-Start each command block in this section from the repository root. Steps 1 and 2 use the v0.9.17 release checkout. Steps 3 to 5 retain the v0.8.0 verification examples.
+Start each command block in this section from the repository root. Steps 1 and 2 use the v0.9.18 release checkout. Steps 3 to 5 retain the v0.8.0 verification examples.
 
 ### 1. Local preflight
 
@@ -212,17 +212,17 @@ npm run build
 
 ```sh
 ./macos/script/package_dmg.sh
-hdiutil verify macos/dist/FizzDeck-0.9.17-arm64.dmg
+hdiutil verify macos/dist/FizzDeck-0.9.18-arm64.dmg
 mkdir -p /tmp/fizzdeck-verify
-hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.17-arm64.dmg
+hdiutil attach -nobrowse -readonly -mountpoint /tmp/fizzdeck-verify macos/dist/FizzDeck-0.9.18-arm64.dmg
 /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' /tmp/fizzdeck-verify/FizzDeck.app/Contents/Info.plist
 codesign --verify --deep --strict /tmp/fizzdeck-verify/FizzDeck.app
 hdiutil detach /tmp/fizzdeck-verify
-cd macos/dist && shasum -a 256 -c FizzDeck-0.9.17-arm64.dmg.sha256
+cd macos/dist && shasum -a 256 -c FizzDeck-0.9.18-arm64.dmg.sha256
 ```
 
-Expected values: version `0.9.17`, build `57`.
+Expected values: version `0.9.18`, build `58`.
 
 ### 3. In-app update: v0.5.3 or v0.7.4 → v0.8.0
 

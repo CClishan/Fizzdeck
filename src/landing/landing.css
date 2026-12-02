@@ -422,6 +422,37 @@ button:not(:where(.ss-stage *)) {
   letter-spacing: -0.01em;
 }
 
+/* Browser companion */
+.companion-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 32px;
+}
+
+.companion-kicker {
+  margin-bottom: 14px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.companion-note {
+  padding-bottom: 5px;
+  color: var(--ink-muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.companion-stage {
+  margin-top: 44px;
+}
+
 /* Borderless 4x3 Feature Grid */
 .bento-features {
   margin-top: 48px;
@@ -659,6 +690,17 @@ button:not(:where(.ss-stage *)) {
   .footer-brand-col {
     grid-column: 1 / -1;
   }
+
+  .companion-head {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .companion-note {
+    padding-bottom: 0;
+    text-align: left;
+    white-space: normal;
+  }
 }
 
 @media (max-width: 600px) {
@@ -707,6 +749,10 @@ button:not(:where(.ss-stage *)) {
   .bento-features {
     grid-template-columns: 1fr;
     gap: 32px;
+  }
+
+  .companion-stage {
+    margin-top: 30px;
   }
 
   .faq-answer {

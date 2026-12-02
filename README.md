@@ -12,7 +12,7 @@ No account, no telemetry, and no FizzDeck-hosted backend. Project metadata, sess
 
 [中文说明](README.zh-CN.md)
 
-**[v0.9.17 (Build 57)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.17).** First-run discovery adds frosted depth folders and the 3D Cube mascot; Workbench adds live topology and snapshot memoization; Library adds unified-height frosted folder cards with Spacebar Quick Look and Cards/Table morphing; hover peeks morph into visual handoff cards with Markdown/PNG export; and stacks group by capability alongside Doctor port ownership and one-click Agent handoff. [MCP setup](docs/AGENT_CONTEXT_MCP.md) · [Release notes](docs/releases/v0.9.17.md).
+**[v0.9.18 (Build 58)](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.18).** Project detail now groups progress, runs, versions, and project information more clearly, with project icons, a right-hand drawer, verified local port ownership, and one-click Agent handoff. The browser companion adopts four focused tabs, native dialogs and popovers, IME-safe submit, read-only Git commands, and copy-only cleanup. The landing page adds a browser companion showcase. [MCP setup](docs/AGENT_CONTEXT_MCP.md) · [Release notes](docs/releases/v0.9.18.md).
 
 System Shortcuts require a build signed with an Apple Team ID. The default ad-hoc DMG has none. You can still open projects, copy handoff cards, and check project health in FizzDeck. See [verification details](docs/SYSTEM_INTEGRATION.md).
 
@@ -63,7 +63,7 @@ System Shortcuts require a build signed with an Apple Team ID. The default ad-ho
 
 The repository's default package uses an ad-hoc signature and has no Apple notarization. Verify the download before installing:
 
-1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.17-arm64.dmg.sha256` and check for `OK`.
+1. Download the DMG and its `.sha256` file from the same GitHub release. In the download directory, run `shasum -a 256 -c FizzDeck-0.9.18-arm64.dmg.sha256` and check for `OK`.
 2. Open the DMG, drag FizzDeck to Applications, then try opening the app.
 3. If macOS blocks it and you trust the download, open **System Settings → Privacy & Security** and choose **Open Anyway** for FizzDeck.
 
@@ -105,10 +105,10 @@ Build, launch, and verify the process:
 ./macos/script/build_and_run.sh --verify
 ```
 
-The default source build is `0.9.17`, Build `57`. Override it when needed:
+The default source build is `0.9.18`, Build `58`. Override it when needed:
 
 ```sh
-VERSION=0.9.17 BUILD_NUM=57 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.18 BUILD_NUM=58 ./macos/script/build_and_run.sh --build-only
 ```
 
 The app bundle is written to `macos/dist/FizzDeck.app`. To work in Xcode, open `macos/Package.swift`.
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-The default output is `macos/dist/FizzDeck-0.9.17-arm64.dmg`, plus a matching `FizzDeck-0.9.17-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
+The default output is `macos/dist/FizzDeck-0.9.18-arm64.dmg`, plus a matching `FizzDeck-0.9.18-arm64.dmg.sha256`. The checksum is standard `shasum -a 256` output for in-app updates and GitHub Releases.
 
 ### Local web UI
 

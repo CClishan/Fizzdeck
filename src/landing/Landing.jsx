@@ -22,6 +22,7 @@ import trialIcon from '../assets/fizzdeck-icons/trial.svg';
 import { COPY, DMG_URL, REPO_URL } from './i18n.js';
 import { HeroStage } from './stages/HeroStage.jsx';
 import { SHOWCASE_STAGES } from './stages/ShowcaseStages.jsx';
+import { WebCompanionStage } from './stages/WebCompanionStage.jsx';
 import './landing.css';
 
 const STORAGE_KEY = 'fizzdeck.landing.lang';
@@ -122,6 +123,7 @@ function FloatingPillNav({ t, onToggleLang, docsHref }) {
         </a>
         <nav className="pill-links" aria-label={t.nav.label}>
           <a href="#views">{t.nav.views}</a>
+          <a href="#web">{t.nav.web}</a>
           <a href="#features">{t.nav.features}</a>
           <a href="#shortcut">{t.nav.shortcut}</a>
           <a href="#faq">{t.nav.faq}</a>
@@ -342,6 +344,26 @@ function FeatureGrid({ t }) {
   );
 }
 
+function WebCompanion({ t }) {
+  return (
+    <section className="section container companion-section" id="web">
+      <div className="companion-head">
+        <div>
+          <p className="companion-kicker">{t.companion.kicker}</p>
+          <h2 className="two-tone-h2">
+            <span className="ink-strong">{t.companion.lead}</span>{' '}
+            <span className="ink-faint">{t.companion.rest}</span>
+          </h2>
+        </div>
+        <p className="companion-note">{t.companion.note}</p>
+      </div>
+      <div className="companion-stage" role="img" aria-label={t.companion.stageAlt}>
+        <WebCompanionStage copy={t.companion.stage} />
+      </div>
+    </section>
+  );
+}
+
 function ShortcutCallout({ t }) {
   return (
     <section className="section container" id="shortcut">
@@ -469,6 +491,7 @@ export function Landing() {
       <main id="main" tabIndex={-1}>
         <Hero t={t} onToggleLang={toggleLang} docsHref={docsHref} />
         <Showcase t={t} />
+        <WebCompanion t={t} />
         <FeatureGrid t={t} />
         <ShortcutCallout t={t} />
         <FAQ t={t} />
