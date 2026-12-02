@@ -17,16 +17,18 @@ struct ProjectInfoTabView: View {
                 if !hasGitRepository {
                     nonGitGuidePanel
                 }
-                ProjectBentoGrid {
+                ProjectBentoGrid(infoRow: true) {
                     ProjectInfoNotePanel(project: project, saveNote: saveNote)
                         .id(project.path)
-                    stackAndSizePanel
+                    storagePanel
+                    stackPanel
                 }
                 AgentAccessPanel(project: project.path)
                 documentsListPanel
             }
             .projectBentoInsets()
         }
+        .scrollIndicators(.hidden)
         .fizzTracksScrollPastTop()
     }
 
@@ -41,8 +43,8 @@ struct ProjectInfoTabView: View {
         }
     }
 
-    private var stackAndSizePanel: some View {
-        Panel(title: FizzL10n.text("储存与技术栈", "Storage and stack"), symbol: "internaldrive", fillHeight: true) {
+    private var storagePanel: some View {
+        Panel(title: FizzL10n.text("储存空间", "Storage"), symbol: "internaldrive", fillHeight: true) {
             VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                 let ready = project.sizeLoadState == .ready
                 HStack(alignment: .top, spacing: FizzSpacing.grid) {
@@ -56,20 +58,6 @@ struct ProjectInfoTabView: View {
                         .tint(.secondary).controlSize(.small)
                         .accessibilityLabel(FizzL10n.text("可清理空间占比", "Reclaimable share of disk usage"))
                 }
-
-                let stackItems = project.stacks.flatMap(\.displayItems)
-                if stackItems.isEmpty {
-                    Text(FizzL10n.text("暂未识别到主要技术栈标签", "No technology stack identified yet"))
-                        .font(FizzTypography.body)
-                        .foregroundStyle(.secondary)
-                } else {
-                    FlowLayout(spacing: 6) {
-                        ForEach(stackItems, id: \.self) { item in
-                            TagChip(text: item, tint: .secondary, compact: true)
-                        }
-                    }
-                }
-
             }
         } accessory: {
             FizzIconButton(
@@ -78,6 +66,33 @@ struct ProjectInfoTabView: View {
                 height: .compact,
                 action: onShowCleanup
             )
+        }
+    }
+
+    private var stackPanel: some View {
+        let stackGroups = StackDetector.organize(project.stacks)
+        return Panel(title: FizzL10n.text("技术栈", "Stack"), symbol: "square.stack.3d.up", fillHeight: true) {
+            if stackGroups.isEmpty {
+                Text(FizzL10n.text("尚未识别技术栈", "No stack identified yet"))
+                    .font(FizzTypography.body)
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 11) {
+                    ForEach(stackGroups) { group in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(group.displayTitle)
+                                .font(FizzTypography.micro(.medium))
+                                .foregroundStyle(FizzTheme.secondaryInk)
+                            FlowLayout(spacing: 6) {
+                                ForEach(group.displayItems, id: \.self) { item in
+                                    TagChip(text: item, tint: .secondary, compact: true)
+                                }
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
         }
     }
 
@@ -126,6 +141,7 @@ struct ProjectInfoTabView: View {
                             .fizzQuietFocus()
                             .accessibilityAddTraits(inspector?.isSameSelection(as: .document(doc)) == true ? .isSelected : [])
                             .accessibilityHint(FizzCopy.openInspectorHint)
+                            .fizzInspectorOrigin(ProjectInspectorSelection.document(doc).id)
 
                             FizzIconButton(title: FizzL10n.text("复制 \(doc.file) 路径", "Copy path to \(doc.file)"), symbol: "doc.on.doc", height: .compact) {
                                 SystemActions.copy("\(project.path)/\(doc.file)", feedback: nil)

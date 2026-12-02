@@ -37,7 +37,6 @@ struct DoctorWorkspaceView: View {
                     .padding([.vertical, .trailing], FizzSpacing.page)
             }
         }
-        .padding(.top, FizzSpacing.row)
         .task { await refreshAll(force: false) }
         .alert(FizzL10n.text("首次联网安装依赖确认", "Allow the first dependency download?"), isPresented: Binding(
             get: { pendingInstallTarget != nil }, set: { if !$0 { pendingInstallTarget = nil } }
@@ -77,6 +76,7 @@ struct DoctorWorkspaceView: View {
                     }
                     .padding(FizzSpacing.page)
                 }
+                .scrollIndicators(.hidden)
                 .fizzTracksScrollPastTop()
                 .overlay(alignment: .top) { FizzScrollTopHairline(visible: scrolledPastTop) }
             }
@@ -155,6 +155,7 @@ struct DoctorWorkspaceView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(FizzSpacing.panel)
             }
+            .scrollIndicators(.hidden)
             .defaultScrollAnchor(.top, for: .sizeChanges)
             .id(selection)
         }
@@ -202,19 +203,24 @@ struct DoctorWorkspaceView: View {
                 DoctorExemptionMenu(project: entry.project)
             }
             ForEach(entry.issues) { issue in
-                FizzSectionDivider()
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        FizzIcon(.sm, symbol: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle",
-                                 ink: severityColor(issue.severity)).accessibilityHidden(true)
-                        Text(issue.title(for: copyMode)).font(FizzTypography.body(.medium))
-                    }
-                    Text(issue.detail).font(FizzTypography.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    if let fix = issue.fixAction {
-                        issueQuickButton(fix: fix, for: entry.project)
-                    } else if issue.kind == .cloudBehind {
-                        FizzActionButton(title: FizzL10n.text("查看版本", "View versions"), height: .compact) {
-                            store.openProject(entry.project, tab: .version)
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                    FizzReceiptSlot(trigger: issue.id) {
+                        DiagnosticSlip(severity: issue.severity, fileCount: issue.matchedFileCount) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                    FizzIcon(.sm, symbol: issue.severity == .critical ? "exclamationmark.circle.fill" : "exclamationmark.triangle",
+                                             ink: severityColor(issue.severity)).accessibilityHidden(true)
+                                    Text(issue.title(for: copyMode)).font(FizzTypography.body(.medium))
+                                }
+                                Text(issue.detail).font(FizzTypography.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                if let fix = issue.fixAction {
+                                    issueQuickButton(fix: fix, for: entry.project)
+                                } else if issue.kind == .cloudBehind {
+                                    FizzActionButton(title: FizzL10n.text("查看版本", "View versions"), height: .compact) {
+                                        store.openProject(entry.project, tab: .version)
+                                    }
+                                }
+                            }
                         }
                     }
                     DoctorAgentHandoff(project: entry.project, issue: issue)
@@ -319,6 +325,59 @@ struct DoctorWorkspaceView: View {
         }
     }
 
+}
+
+private struct DiagnosticSlip<Content: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.fizzInReceiptSlot) private var inReceiptSlot
+    let severity: DoctorSeverity
+    let fileCount: Int
+    let content: Content
+
+    init(severity: DoctorSeverity, fileCount: Int, @ViewBuilder content: () -> Content) {
+        self.severity = severity
+        self.fileCount = fileCount
+        self.content = content()
+    }
+
+    private var stripe: Color {
+        switch severity {
+        case .critical: FizzTheme.statusDanger
+        case .warning: FizzTheme.statusWarning
+        case .healthy: FizzTheme.statusSuccess
+        }
+    }
+
+    var body: some View {
+        let shape = FizzSlottedCardShape(inReceiptSlot: inReceiptSlot)
+        VStack(alignment: .leading, spacing: 0) {
+            stripe.frame(height: 2)
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                if fileCount > 0 {
+                    Text(FizzL10n.text(
+                        "命中 \(fileCount) 个文件",
+                        SessionSummaryText.englishCount(fileCount, "file")
+                    ))
+                    .font(FizzTypography.micro)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .padding(.trailing, 28)
+                }
+                content
+            }
+            .padding(FizzSpacing.card)
+        }
+        .background(FizzTheme.cardFill, in: shape)
+        .overlay(alignment: .topTrailing) {
+            FizzLogo(size: 32)
+                .offset(x: 10, y: -8)
+                .opacity(colorScheme == .dark ? 0.11 : 0.08)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .clipShape(shape)
+        .modifier(FizzSlottedCardOutline(shape: shape))
+    }
 }
 
 struct DoctorOverviewRow: View {

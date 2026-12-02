@@ -1,6 +1,13 @@
 # FizzDeck 交接文档
 
-更新：2026-12-01。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-12-02。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## v0.9.17 / Build 57 · 能力分组技术栈、网站文案同步与 Release 筹备 · 2026-12-02
+
+- 项目技术栈按能力分组整理（框架与界面 Frameworks / 语言与构建 Languages & Build / 数据与存储 Data & Storage / 部署与运行 Deploy & Infra / 业务与能力 Capabilities），同步官网与 README 文案，发布 GitHub `v0.9.17`（Build 57）。
+- 汇总 Build 50–56 原生性能、体积与交互打磨：工作台新增 `WorkbenchSnapshotMemo` 快照缓存与更紧凑的 26 周热力图行距，Release 构建启用 `-Xlinker -dead_strip` 与 `strip -x` 维持约 15 MB 轻量体积；项目库等高磨砂玻璃文件夹支持空格键 Quick Look 预览及卡片/表格平滑变形切换；悬停速览可展开为右侧可视化接力卡（支持脱敏 Markdown 与 2x PNG 导出）；`⌘K` 支持双栏预览，键盘焦点框仅在键盘导航时显示，并移除外部工具栏冗余搜索按钮。
+- 官网文案更新（[src/landing/i18n.js](src/landing/i18n.js)、[landing.html](landing.html)）：仅更新文本、不调整配图/舞台数据/图标键；Hero 版本行统一为 `Apple Silicon · macOS 26+`（按 [REHEARSAL.md](/Users/a003/Documents/ChatGPT/koroo-blog/app/fizzdeck/REHEARSAL.md) 规则），移除旧 `v0.7` 徽标并同步 12 项核心能力与 FAQ。
+- 版本脚本与文档对齐至 `0.9.17 / Build 57`：[build_and_run.sh](macos/script/build_and_run.sh)、[package_dmg.sh](macos/script/package_dmg.sh)、[v0.9.17 发行说明](docs/releases/v0.9.17.md)、[README.md](README.md)、[README.zh-CN.md](README.zh-CN.md)、[macos/README.md](macos/README.md)。未改动 `koroo-blog`，未 git commit；待与 `v0.9.17` 源码校验一并打标签发布。
 
 ## 厚立体 Cube、工作台互动与原生细节 · `02992dc` 之后 · 已实窗复核，仅本地提交
 

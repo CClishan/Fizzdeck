@@ -2,6 +2,9 @@ import SwiftUI
 
 struct ProjectInspectorPanel: View {
     @Environment(RepositoryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.fizzInspectorEntrance) private var entrance
+    @Environment(\.handoffPeekMorph) private var handoffMorph
 
     let project: RepoProject
     let detail: ProjectDetail
@@ -11,6 +14,8 @@ struct ProjectInspectorPanel: View {
     var onOpenProject: (() -> Void)? = nil
     var onSelect: ((ProjectInspectorSelection) -> Void)? = nil
     var versionContent: AnyView? = nil
+    @State private var secondaryOpacity: Double = 1
+    @State private var secondaryGeneration = 0
 
     var body: some View {
         content
@@ -19,6 +24,35 @@ struct ProjectInspectorPanel: View {
             .fizzOutline()
             .accessibilityElement(children: .contain)
             .accessibilityLabel(FizzL10n.text("右侧详情", "Details"))
+            .onChange(of: entrance, initial: true) { _, entrance in
+                revealSecondary(entrance)
+            }
+            .onChange(of: selection.id) { _, _ in
+                if entrance != .opening { secondaryOpacity = 1 }
+            }
+    }
+
+    /// Header stays put. The body waits out the first half of the opening flight, then fades in.
+    private func revealSecondary(_ entrance: FizzInspectorEntrance) {
+        secondaryGeneration += 1
+        let generation = secondaryGeneration
+        if case .handoff = selection, handoffMorph?.suppressesOriginFlight(for: project.path) == true {
+            secondaryOpacity = 1
+            return
+        }
+        guard entrance == .opening, !reduceMotion else {
+            secondaryOpacity = 1
+            return
+        }
+        secondaryOpacity = 0
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(ProjectInspectorOriginMotion.secondaryDelay))
+            guard generation == secondaryGeneration else { return }
+            withAnimation(FizzMotion.quick) {
+                guard generation == secondaryGeneration else { return }
+                secondaryOpacity = 1
+            }
+        }
     }
 
     private var content: some View {
@@ -28,11 +62,19 @@ struct ProjectInspectorPanel: View {
 
             FizzSectionDivider().padding(.horizontal, FizzSpacing.panel)
 
-            ScrollView(.vertical) {
-                detailContent
-                    .padding(FizzSpacing.panel)
+            if case .handoff(let scenario) = resolvedSelection {
+                HandoffInspectorView(project: project, scenario: scenario) { onSelect?(.handoff($0)) }
+                    .opacity(secondaryOpacity)
+                    .animation(entrance == .switching ? FizzMotion.fade(reduceMotion, FizzMotion.quick) : nil, value: selection.id)
+            } else {
+                ScrollView(.vertical) {
+                    detailContent
+                        .padding(FizzSpacing.panel)
+                }
+                .scrollIndicators(.hidden)
+                .opacity(secondaryOpacity)
+                .animation(entrance == .switching ? FizzMotion.fade(reduceMotion, FizzMotion.quick) : nil, value: selection.id)
             }
-            .scrollIndicators(.automatic)
         }
     }
 
@@ -113,7 +155,8 @@ struct ProjectInspectorPanel: View {
                 project: project,
                 session: session,
                 onGitChanged: onGitChanged,
-                onOpenProject: onOpenProject
+                onOpenProject: onOpenProject,
+                onSelect: onSelect
             )
             .id(session.stableID)
 
@@ -136,6 +179,9 @@ struct ProjectInspectorPanel: View {
 
         case .version:
             versionContent.id(selection.id)
+
+        case .handoff:
+            EmptyView()
         }
     }
 
@@ -150,28 +196,40 @@ struct ProjectInspectorPanel: View {
 }
 
 struct ProjectInspectRow<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var selected = false
+    var originID: String? = nil
     let action: () -> Void
     @ViewBuilder var content: Content
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 content
                 Spacer(minLength: 0)
-                FizzIcon(.xs, symbol: "chevron.right").foregroundStyle(.tertiary).accessibilityHidden(true)
+                FizzIcon(.xs, symbol: "chevron.right")
+                    .foregroundStyle(.tertiary)
+                    .offset(x: hovering ? 2 : 0)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
             .frame(minHeight: FizzControlHeight.standard.rawValue)
             .contentShape(Rectangle())
-            .background(selected ? FizzTheme.selectedFill : .clear, in: RoundedRectangle(cornerRadius: FizzRadius.control))
+            .background(
+                selected ? FizzTheme.selectedFill : (hovering ? FizzTheme.selectedFill.opacity(0.55) : .clear),
+                in: RoundedRectangle(cornerRadius: FizzRadius.control)
+            )
         }
         .buttonStyle(.plain)
         .fizzKeyboardAction(action: action)
         .fizzQuietFocus()
+        .onHover { hovering = $0 }
+        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(FizzCopy.openInspectorHint)
+        .fizzInspectorOrigin(originID)
     }
 }
 
@@ -264,6 +322,7 @@ struct ProjectInspectorCodeSurface: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(9)
         }
+        .scrollIndicators(.hidden)
         .frame(height: height)
         .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill)
     }
@@ -304,6 +363,8 @@ extension ProjectInspectorSelection {
             "square.and.pencil"
         case .version(.worktrees):
             "rectangle.stack"
+        case .handoff:
+            "doc.on.clipboard"
         }
     }
 
@@ -350,6 +411,8 @@ extension ProjectInspectorSelection {
             FizzL10n.text("并行工作区", "Git worktrees")
         case .version(.protection):
             FizzL10n.text("版本保护", "Version protection")
+        case .handoff:
+            FizzL10n.text("接力卡", "Handoff card")
         }
     }
 
@@ -375,6 +438,8 @@ extension ProjectInspectorSelection {
             script.command
         case .service, .version:
             project.displayName
+        case .handoff(let scenario):
+            scenario.title
         }
     }
 }

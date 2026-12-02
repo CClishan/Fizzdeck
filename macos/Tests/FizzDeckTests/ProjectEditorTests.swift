@@ -5,6 +5,7 @@ final class ProjectEditorTests: XCTestCase {
     private var root: URL!
 
     override func setUpWithError() throws {
+        ProjectEditor.resetCache()
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("fizzdeck-editor-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -14,6 +15,7 @@ final class ProjectEditorTests: XCTestCase {
         if let root {
             try? FileManager.default.removeItem(at: root)
         }
+        ProjectEditor.resetCache()
     }
 
     func testFindsNestedWorkspace() throws {
@@ -120,5 +122,27 @@ final class ProjectEditorTests: XCTestCase {
         for editor in [ProjectEditor.cursor, .trae, .windsurf] {
             XCTAssertEqual(editor.target(for: root.path)?.path, root.path)
         }
+    }
+
+    func testAvailabilityWarmsAReusableCache() {
+        XCTAssertNil(ProjectEditor.cachedAvailable(for: root.path))
+        let first = ProjectEditor.available(for: root.path)
+        let cached = ProjectEditor.cachedAvailable(for: root.path)
+        XCTAssertEqual(cached, first)
+        XCTAssertEqual(ProjectEditor.available(for: root.path), first)
+    }
+
+    func testSearchSkipsGeneratedAndDependencyFolders() throws {
+        for name in ["node_modules", ".build", "output", ".next", "Pods"] {
+            let parent = root.appendingPathComponent("case-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: parent.appendingPathComponent("\(name)/Ignored.xcodeproj", isDirectory: true),
+                withIntermediateDirectories: true
+            )
+            XCTAssertNil(ProjectEditor.xcodeTarget(in: parent), name)
+        }
+        XCTAssertTrue(ProjectEditor.skippedDirectoryNames.contains("node_modules"))
+        XCTAssertTrue(ProjectEditor.skippedDirectoryNames.contains(".build"))
+        XCTAssertTrue(ProjectEditor.skippedDirectoryNames.contains("output"))
     }
 }

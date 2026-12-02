@@ -12,10 +12,30 @@ enum SidebarLayout {
 private let sidebarLabelInk = FizzTheme.controlInk.opacity(0.78)
 private let sidebarDetailInk = FizzTheme.controlInk.opacity(0.64)
 
+enum SidebarProjectStatusMark: Equatable {
+    case equalizer
+    case broken
+    case dirtyCount(Int)
+    case none
+
+    static func resolve(_ status: ProjectStatusDot, dirtyCount: Int) -> SidebarProjectStatusMark {
+        switch status {
+        case .aiWorking: .equalizer
+        case .broken: .broken
+        case .unsaved: dirtyCount > 0 ? .dirtyCount(dirtyCount) : .none
+        case .none: .none
+        }
+    }
+}
+
 struct SidebarView: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(ProjectActions.self) private var actions
+    @Environment(\.projectNavigationFlight) private var navigationFlight
+    @Environment(\.handoffPeekMorph) private var handoffMorph
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
 
     let collapsed: Bool
@@ -34,11 +54,7 @@ struct SidebarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: SidebarLayout.cornerRadius, style: .continuous))
-        .glassEffect(
-            .regular,
-            in: .rect(cornerRadius: SidebarLayout.cornerRadius, style: .continuous)
-        )
-        .fizzOutline(radius: SidebarLayout.cornerRadius)
+        .modifier(SidebarChrome(colorScheme: colorScheme, displayScale: displayScale))
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.standard), value: collapsed)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: store.destination)
         .task {
@@ -97,7 +113,7 @@ struct SidebarView: View {
                     indicator: runningCount > 0 ? .pulse : nil,
                     selectionNamespace: selectionNamespace
                 ) {
-                    store.openDashboard()
+                    leaveProject(to: .workbench) { store.openDashboard() }
                 }
 
                 SidebarRailButton(
@@ -117,7 +133,7 @@ struct SidebarView: View {
                     indicator: nil,
                     selectionNamespace: selectionNamespace
                 ) {
-                    store.openLibrary()
+                    leaveProject(to: .library) { store.openLibrary() }
                 }
 
                 SidebarRailButton(
@@ -149,7 +165,7 @@ struct SidebarView: View {
                             selected: store.selectedPath == project.path,
                             selectionNamespace: selectionNamespace
                         ) {
-                            store.selectedPath = project.path
+                            openSidebarProject(project)
                         }
                         .contextMenu {
                             projectMenu(project)
@@ -168,7 +184,7 @@ struct SidebarView: View {
                             selected: store.selectedPath == project.path,
                             selectionNamespace: selectionNamespace
                         ) {
-                            store.selectedPath = project.path
+                            openSidebarProject(project)
                         }
                         .contextMenu {
                             projectMenu(project)
@@ -221,7 +237,7 @@ struct SidebarView: View {
                 selected: store.destination.isDashboard,
                 selectionNamespace: selectionNamespace
             ) {
-                store.openDashboard()
+                leaveProject(to: .workbench) { store.openDashboard() }
             }
 
             SidebarSignalRow(
@@ -241,7 +257,7 @@ struct SidebarView: View {
                 selected: store.destination.isLibrary,
                 selectionNamespace: selectionNamespace
             ) {
-                store.openLibrary()
+                leaveProject(to: .library) { store.openLibrary() }
             }
 
             SidebarSignalRow(
@@ -409,6 +425,32 @@ struct SidebarView: View {
         }
     }
 
+    private func openSidebarProject(_ project: RepoProject) {
+        if handoffMorph?.isFlying == true { handoffMorph?.cancel() }
+        let origin: ProjectNavigationTransition.Origin = store.destination.isLibrary ? .library : .workbench
+        navigationFlight?.beginEnter(
+            projectPath: project.path,
+            title: project.displayName,
+            kind: .sidebarRow,
+            origin: origin,
+            reduceMotion: reduceMotion,
+            handoffMorphActive: false
+        )
+        store.selectedPath = project.path
+    }
+
+    private func leaveProject(to origin: ProjectNavigationTransition.Origin, navigate: () -> Void) {
+        let morphing = handoffMorph?.isFlying == true
+        if morphing { handoffMorph?.cancel() }
+        navigationFlight?.beginReturn(
+            projectPath: store.destination.projectPath,
+            to: origin,
+            reduceMotion: reduceMotion,
+            handoffMorphActive: morphing
+        )
+        navigate()
+    }
+
     private func projectRow(
         _ project: RepoProject,
         portText: String? = nil,
@@ -424,7 +466,7 @@ struct SidebarView: View {
             copyMode: copyMode,
             selectionNamespace: selectionNamespace
         ) {
-            store.selectedPath = project.path
+            openSidebarProject(project)
         }
         .contextMenu {
             projectMenu(project)
@@ -556,7 +598,7 @@ struct SidebarView: View {
         guard !expandedGroups.contains(group) else { return }
 
         withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
-            expandedGroups.insert(group)
+            _ = expandedGroups.insert(group)
         }
     }
 }
@@ -705,6 +747,9 @@ private struct SidebarProjectRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background {
+            ProjectNavigationAnchorProbe(kind: .sidebarRow, projectPath: project.path)
+        }
         .onHover { hovering = $0 }
         .help([project.displayName, statusText].compactMap { $0 }.joined(separator: " · "))
         .accessibilityLabel(project.displayName)
@@ -715,13 +760,17 @@ private struct SidebarProjectRow: View {
 
     @ViewBuilder
     private var dotIndicator: some View {
-        switch statusDot {
-        case .aiWorking:
+        switch SidebarProjectStatusMark.resolve(statusDot, dirtyCount: project.dirtyCount) {
+        case .equalizer:
             AIWorkingEqualizer()
         case .broken:
-            FizzStatusDot(tint: FizzTheme.statusDanger)
-        case .unsaved:
-            FizzStatusDot(tint: FizzTheme.statusWarning)
+            FizzIcon(.xs, symbol: "exclamationmark.triangle", ink: FizzTheme.statusDanger)
+                .accessibilityHidden(true)
+        case .dirtyCount(let count):
+            Text("\(count)")
+                .font(FizzTypography.micro)
+                .foregroundStyle(sidebarDetailInk)
+                .accessibilityHidden(true)
         case .none:
             EmptyView()
         }
@@ -829,6 +878,9 @@ private struct SidebarRailProjectButton: View {
             }
             .frame(width: 38, height: 30)
             .contentShape(Rectangle())
+            .background {
+                ProjectNavigationAnchorProbe(kind: .sidebarRow, projectPath: project.path)
+            }
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -894,6 +946,38 @@ private struct SidebarRailSettingsButton: View {
         .onHover { hovering = $0 }
         .help(FizzL10n.text("打开设置（⌘,）", "Open Settings (⌘,)"))
         .accessibilityLabel(FizzL10n.text("设置", "Settings"))
+    }
+}
+
+private struct SidebarChrome: ViewModifier {
+    let colorScheme: ColorScheme
+    let displayScale: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: SidebarLayout.cornerRadius, style: .continuous)
+        if colorScheme == .dark {
+            content
+                .glassEffect(
+                    .regular,
+                    in: .rect(cornerRadius: SidebarLayout.cornerRadius, style: .continuous)
+                )
+                .overlay {
+                    shape.strokeBorder(FizzTheme.stroke, lineWidth: 1 / max(displayScale, 1))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        } else {
+            content
+                .background {
+                    shape.fill(FizzTheme.cardFill)
+                        .shadow(color: FizzTheme.shadowInk.opacity(0.05), radius: 10, y: 2)
+                }
+                .overlay {
+                    shape.strokeBorder(FizzTheme.stroke.opacity(0.32), lineWidth: 1 / max(displayScale, 1))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+        }
     }
 }
 

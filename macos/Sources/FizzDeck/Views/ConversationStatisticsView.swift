@@ -102,6 +102,7 @@ struct ConversationStatisticsView: View {
                         .frame(maxWidth: .infinity, minHeight: 160)
                 }
             }
+            .scrollIndicators(.hidden)
             .task(id: selection.id) {
                 let task = Task.detached(priority: .userInitiated) { try ConversationStatistics(selection) }
                 let result = try? await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }

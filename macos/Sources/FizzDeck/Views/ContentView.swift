@@ -8,6 +8,8 @@ struct ContentView: View {
 
     @State private var pendingRoute: AppRouting.ProjectRequest?
     @State private var handoff: RepoProject?
+    @State private var navigationFlight = ProjectNavigationFlightController()
+    @State private var handoffMorph = HandoffPeekMorphController()
     private static let routeLog = Logger(subsystem: "com.a003.fizzdeck", category: "routing")
 
     var body: some View {
@@ -31,7 +33,15 @@ struct ContentView: View {
 
                         detail
                     }
+                    .overlay {
+                        ProjectNavigationFlightOverlay()
+                            .allowsHitTesting(false)
+                            .zIndex(2)
+                    }
                     .fizzHoverPeekHost()
+                    .environment(\.projectNavigationFlight, navigationFlight)
+                    .environment(\.handoffPeekMorph, handoffMorph)
+                    .coordinateSpace(name: ProjectNavigationSpace.name)
                     .animation(
                         FizzMotion.resolved(reduceMotion, FizzMotion.standard),
                         value: sidebarCollapsed
@@ -55,14 +65,16 @@ struct ContentView: View {
                     } label: {
                         FizzIcon(.md, symbol: "sidebar.left", navigation: true)
                     }
+                    .fizzToolbarChrome()
                     .help(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
                     .accessibilityLabel(sidebarCollapsed ? FizzL10n.text("展开侧栏", "Show sidebar") : FizzL10n.text("折叠侧栏", "Hide sidebar"))
                     if let project = store.selectedProject {
                         Button {
-                            store.openDashboard()
+                            leaveProject(to: .workbench) { store.openDashboard() }
                         } label: {
                             FizzIcon(.md, symbol: "chevron.left", navigation: true)
                         }
+                        .fizzToolbarChrome()
                         .help(FizzL10n.text("返回工作台", "Back to Workbench"))
                         .accessibilityLabel(FizzL10n.text("返回工作台", "Back to Workbench"))
 
@@ -79,6 +91,7 @@ struct ContentView: View {
                                     isActive: store.phase == .scanning && !reduceMotion
                                 )
                         }
+                        .fizzToolbarChrome()
                         .help(FizzL10n.text("重新扫描 \(project.displayName)", "Rescan \(project.displayName)"))
                         .accessibilityLabel(FizzL10n.text("重新扫描项目", "Rescan projects"))
                         .disabled(store.phase == .scanning)
@@ -100,6 +113,7 @@ struct ContentView: View {
                                     )
                             }
                         }
+                        .fizzToolbarChrome()
                         .help(FizzL10n.text("重新扫描已添加的文件夹", "Rescan added folders"))
                         .disabled(store.phase == .scanning)
 
@@ -112,27 +126,17 @@ struct ContentView: View {
                                 FizzIcon(.md, symbol: "folder", navigation: true)
                             }
                         }
+                        .fizzToolbarChrome()
                         .help(FizzL10n.text("查看已加入文件夹，或扫描新目录", "View added folders or scan a new one"))
                     }
                 }
             }
 
-            ToolbarItem(placement: .primaryAction) {
-                if !store.isFirstRunPresented {
-                    Button {
-                        store.toggleCommandPalette()
-                    } label: {
-                        FizzIcon(.md, symbol: "magnifyingglass", navigation: true)
-                    }
-                    .help(FizzL10n.text("搜索项目、分支、远程或动作（⌘K）", "Search projects, branches, remotes, or actions (⌘K)"))
-                    .accessibilityLabel(FizzL10n.text("搜索", "Search"))
-                }
-            }
         }
         .overlay {
             if store.isCommandPalettePresented {
                 CommandPaletteView()
-                    .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
+                    .transition(.opacity)
                     .zIndex(10)
             }
         }
@@ -161,24 +165,44 @@ struct ContentView: View {
         .onChange(of: store.phase) { applyProjectRequest() }
         .sheet(item: $handoff) { HandoffCardSheet(project: $0) }
         .animation(
-            FizzMotion.resolved(reduceMotion, FizzMotion.panel),
+            FizzMotion.fade(reduceMotion, FizzMotion.panel),
             value: store.isCommandPalettePresented
         )
         .animation(
             FizzMotion.resolved(reduceMotion, FizzMotion.panel),
             value: store.isFolderManagerPresented
         )
+        .focusEffectDisabled()
     }
 
     private var detail: some View {
         ZStack {
             detailContent
                 .id(store.destination)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.992)))
+                .transition(.opacity)
         }
         .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, FizzSpacing.row)
         .clipped()
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: store.destination)
+        .animation(FizzMotion.fade(reduceMotion, FizzMotion.standard), value: store.destination)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .named(ProjectNavigationSpace.name)).minX
+        } action: { minX in
+            navigationFlight.noteDetailMinX(minX)
+        }
+    }
+
+    /// Back to a workspace. A peek morph still in flight is cancelled so it does not race the return.
+    private func leaveProject(to origin: ProjectNavigationTransition.Origin, navigate: () -> Void) {
+        let morphing = handoffMorph.isFlying
+        if morphing { handoffMorph.cancel() }
+        navigationFlight.beginReturn(
+            projectPath: store.destination.projectPath,
+            to: origin,
+            reduceMotion: reduceMotion,
+            handoffMorphActive: morphing
+        )
+        navigate()
     }
 
     @ViewBuilder
@@ -248,6 +272,93 @@ struct ContentView: View {
         store.requestedTab = request.tab
         store.isCommandPalettePresented = false
         Self.routeLog.info("Applied project route: handoff=\(request.showHandoff, privacy: .public), tab=\(request.tab?.rawValue ?? "default", privacy: .public)")
+    }
+}
+
+/// Horizontal identity token. This is the only view that reads `flight`, so anchor updates never redraw Workbench.
+private struct ProjectNavigationFlightOverlay: View {
+    @Environment(\.projectNavigationFlight) private var navigationFlight
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let flight = navigationFlight?.flight, flight.active {
+                ProjectNavigationFlightToken(
+                    flight: flight,
+                    viewport: proxy.frame(in: .named(ProjectNavigationSpace.name))
+                )
+                .id(flight.token)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ProjectNavigationFlightToken: View {
+    let flight: ProjectNavigationFlightController.Flight
+    let viewport: CGRect
+    @Environment(\.projectNavigationFlight) private var navigationFlight
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        ProjectNavigationAnimatedToken(
+            flight: flight,
+            viewport: viewport,
+            progress: progress
+        )
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear(perform: launch)
+    }
+
+    private func launch() {
+        let token = flight.token
+        let navigationFlight = navigationFlight
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard navigationFlight?.flight?.token == token else { return }
+                withAnimation(FizzMotion.standard) {
+                    progress = 1
+                } completion: {
+                    guard navigationFlight?.flight?.token == token else { return }
+                    navigationFlight?.finish(token: token)
+                }
+            }
+        }
+    }
+}
+
+private struct ProjectNavigationAnimatedToken: View, Animatable {
+    let flight: ProjectNavigationFlightController.Flight
+    let viewport: CGRect
+    var progress: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let named = ProjectNavigationTransition.frame(
+            source: flight.sourceFrame,
+            heroX: flight.heroX,
+            progress: progress,
+            direction: flight.direction
+        )
+        let rect = named.offsetBy(dx: -viewport.minX, dy: -viewport.minY)
+        HStack(spacing: 6) {
+            ProjectAccentDot(path: flight.projectPath)
+            Text(verbatim: flight.title)
+                .font(FizzTypography.cardTitle)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(width: max(rect.width, 1), height: max(rect.height, 1), alignment: .leading)
+        .background(FizzTheme.cardFill, in: RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous))
+        .fizzOutline(radius: FizzRadius.card)
+        .position(x: rect.midX, y: rect.midY)
+        .opacity(ProjectNavigationTransition.overlayOpacity(progress: progress, direction: flight.direction))
     }
 }
 

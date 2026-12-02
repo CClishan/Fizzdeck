@@ -1,11 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import {
-  Archive, ChevronDown, ChevronRight, House, LayoutGrid, PanelLeftClose, PanelLeftOpen,
-  Plus, Search, Settings, Star,
-} from 'lucide-react';
-import fizzLogo from '@/assets/fizzdeck-logo.png';
+import { Archive, ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import fizzLogo from '@/assets/fizzdeck-logo-light.svg';
+import homeIcon from '../../macos/Resources/Icons/Product/home.svg';
+import libraryIcon from '../../macos/Resources/Icons/Product/grid.svg';
+import searchIcon from '../../macos/Resources/Icons/Product/search.svg';
+import settingsIcon from '../../macos/Resources/Icons/Product/settings.svg';
+import starIcon from '../../macos/Resources/Icons/Product/star.svg';
 import { BadgeIcon } from '@/components/Fizz.jsx';
 import { fmtBytes } from '@/lib/format.js';
+
+function SidebarIcon({ src, size }) {
+  return <span aria-hidden="true" className="fizz-sidebar-icon" style={{ width: size, height: size, maskImage: `url("${src}")` }} />;
+}
 
 function SidebarProjectRow({ project, selected, running, port, onOpen }) {
   return (
@@ -62,16 +68,16 @@ export function Sidebar({
               <PanelLeftOpen size={15} />
             </button>
             <button type="button" className="fizz-rail-btn" title="搜索项目和操作（⌘K）" onClick={onPalette}>
-              <Search size={15} />
+              <SidebarIcon src={searchIcon} size={15} />
             </button>
             <div className="fizz-rail-scroll">
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                 <button type="button" className={`fizz-rail-btn${view === 'workbench' ? ' is-active' : ''}`} title="工作台" onClick={() => onView('workbench')}>
-                  <House size={15} />
+                  <SidebarIcon src={homeIcon} size={15} />
                   {runningProjects.length ? <span className="dot" /> : null}
                 </button>
                 <button type="button" className={`fizz-rail-btn${view === 'library' ? ' is-active' : ''}`} title="项目库" onClick={() => onView('library')}>
-                  <LayoutGrid size={15} />
+                  <SidebarIcon src={libraryIcon} size={15} />
                 </button>
                 <button type="button" className={`fizz-rail-btn${view === 'cleanup' ? ' is-active' : ''}`} title={`可清理 ${fmtBytes(cleanupBytes)}`} onClick={() => onView('cleanup')}>
                   <Archive size={15} />
@@ -108,7 +114,7 @@ export function Sidebar({
               </div>
             </div>
             <button type="button" className="fizz-rail-btn" title="设置" onClick={onSettings}>
-              <Settings size={15} />
+              <SidebarIcon src={settingsIcon} size={15} />
             </button>
           </div>
         </div>
@@ -120,7 +126,7 @@ export function Sidebar({
     <aside className="fizz-sidebar">
       <div className="fizz-sidebar-scroll">
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 4px 10px' }}>
-          <img src={fizzLogo} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+          <img src={fizzLogo} alt="" width={24} height={24} className="fizz-sidebar-logo" />
           <div style={{ fontSize: 13, fontWeight: 600, letterSpacing: '-0.01em' }}>FizzDeck</div>
           <span className="fizz-spacer" />
           <button type="button" className="fizz-icon-btn plain" title="收起侧栏" onClick={onToggleCollapsed} style={{ width: 24, height: 24 }}>
@@ -129,21 +135,21 @@ export function Sidebar({
         </div>
 
         <button type="button" className="fizz-search" onClick={onPalette}>
-          <Search size={13} />
+          <SidebarIcon src={searchIcon} size={13} />
           <span>搜索</span>
           <span className="fizz-kbd">⌘K</span>
         </button>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 1, marginTop: 10 }}>
           <button type="button" className={`fizz-nav-row${view === 'workbench' ? ' is-active' : ''}`} onClick={() => onView('workbench')}>
-            <House size={14} />
+            <SidebarIcon src={homeIcon} size={14} />
             <span>工作台</span>
             <span className={`fizz-nav-detail${runningProjects.length ? ' is-green' : ''}`}>
               {runningProjects.length ? `${runningProjects.length} 个运行中` : ''}
             </span>
           </button>
           <button type="button" className={`fizz-nav-row${view === 'library' ? ' is-active' : ''}`} onClick={() => onView('library')}>
-            <LayoutGrid size={14} />
+            <SidebarIcon src={libraryIcon} size={14} />
             <span>项目库</span>
             <span className="fizz-nav-detail">{projects.length}</span>
           </button>
@@ -157,7 +163,7 @@ export function Sidebar({
         <div className="fizz-side-section">
           {starred.length ? (
             <>
-              <SectionHeader icon={<Star size={10} fill="var(--fizz-gold)" stroke="none" />} title="星标" />
+              <SectionHeader icon={<SidebarIcon src={starIcon} size={10} />} title="星标" />
               {starred.map((project) => (
                 <SidebarProjectRow
                   key={project.path}
@@ -234,7 +240,7 @@ export function Sidebar({
           </div>
         ) : null}
         <button type="button" className="fizz-settings-row" onClick={onSettings}>
-          <Settings size={14} />
+          <SidebarIcon src={settingsIcon} size={14} />
           <span>设置</span>
           <span className="fizz-spacer" />
           <span className="fizz-kbd">⌘,</span>

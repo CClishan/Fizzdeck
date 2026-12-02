@@ -151,14 +151,19 @@ struct DeveloperPortList: View {
     private func listenerRow(_ row: DeveloperListener) -> some View {
         HStack(spacing: FizzSpacing.grid) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: ":\(row.conflict.port) · \(row.label)")
-                    .font(FizzTypography.body(.medium))
+                Text(verbatim: ":\(row.conflict.port)")
+                    .font(FizzTypography.body(.semibold))
+                Text(verbatim: row.label)
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Text(verbatim: FizzL10n.text("PID \(row.process.pid) · UID \(row.process.uid.map(String.init) ?? "未知")", "PID \(row.process.pid) · UID \(row.process.uid.map(String.init) ?? "unknown")"))
+                    .font(FizzTypography.monoSmall)
                 Text(verbatim: row.process.displayCommand)
+                    .font(FizzTypography.monoSmall)
                     .lineLimit(2)
                     .help(row.process.displayCommand)
             }
-            .font(FizzTypography.monoSmall)
             .textSelection(.enabled)
 
             Spacer(minLength: FizzSpacing.row)
@@ -198,5 +203,151 @@ struct DeveloperPortList: View {
 
     private func show(_ result: PortTerminationResult) {
         ToastCenter.shared.show(result.message, symbol: result.succeeded ? "checkmark.circle" : "exclamationmark.triangle", tint: result.succeeded ? FizzTheme.statusSuccess : FizzTheme.statusWarning)
+    }
+}
+
+enum PortInstrumentPhase: Equatable, Sendable {
+    case running, starting, failed, idle
+}
+
+enum PortInstrumentLog {
+    static let lineCount = 4
+    static let maxLineLength = 160
+
+    struct Line: Equatable, Sendable {
+        var text: String
+        var highlighted: Bool
+    }
+
+    /// Last few lines already held in memory. Highlight uses the full line, then the visible text is clipped.
+    static func tail(_ output: String) -> [Line] {
+        let normalized = output
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+        guard normalized.contains(where: { !$0.isWhitespace }) else { return [] }
+        var rows = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if rows.last?.isEmpty == true { rows.removeLast() }
+        rows = rows.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return rows.suffix(lineCount).map(line)
+    }
+
+    private static func line(_ raw: String) -> Line {
+        let folded = raw.lowercased()
+        let highlighted = folded.contains("error") || folded.contains("failed") || folded.contains("exception")
+        let text = raw.count > maxLineLength ? String(raw.prefix(maxLineLength)) + "…" : raw
+        return Line(text: text, highlighted: highlighted)
+    }
+}
+
+struct MiniLogWell: View {
+    let output: String
+
+    private var lines: [PortInstrumentLog.Line] { PortInstrumentLog.tail(output) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if lines.isEmpty {
+                Text(FizzL10n.text("暂无输出", "No output yet"))
+                    .font(FizzTypography.micro)
+                    .foregroundStyle(Color.white.opacity(0.55))
+                    .lineLimit(1)
+            } else {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line.text)
+                        .font(FizzTypography.monoSmall)
+                        .foregroundStyle(line.highlighted ? FizzTheme.statusWarning : Color.white.opacity(0.88))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
+        .background {
+            RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
+                .fill(Color.black.opacity(0.78))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(lines.isEmpty
+            ? FizzL10n.text("暂无输出", "No output yet")
+            : lines.map(\.text).joined(separator: ", "))
+    }
+}
+
+struct PortInstrumentCard: View {
+    let portLabel: String
+    let phase: PortInstrumentPhase
+    let statusTitle: String
+    let command: String
+    let output: String
+    var previewEnabled = false
+    var controlEnabled = true
+    let controlTitle: String
+    let controlSymbol: String
+    let onPreview: () -> Void
+    let onCopy: () -> Void
+    let onControl: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.row) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(verbatim: portLabel)
+                    .font(FizzTypography.pageTitle)
+                    .lineLimit(1)
+                statusMark
+                Text(verbatim: statusTitle)
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+            }
+            Text(verbatim: command)
+                .font(FizzTypography.monoSmall)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(command)
+            MiniLogWell(output: output)
+            HStack(spacing: 6) {
+                FizzActionButton(
+                    title: FizzL10n.text("打开预览", "Open preview"),
+                    symbol: "safari",
+                    height: .compact,
+                    prominence: previewEnabled ? .primary : .secondary,
+                    action: onPreview
+                )
+                .disabled(!previewEnabled)
+                FizzActionButton(
+                    title: FizzL10n.text("复制地址", "Copy address"),
+                    symbol: "doc.on.doc",
+                    height: .compact,
+                    action: onCopy
+                )
+                FizzActionButton(
+                    title: controlTitle,
+                    symbol: controlSymbol,
+                    height: .compact,
+                    action: onControl
+                )
+                .disabled(!controlEnabled)
+            }
+        }
+        .padding(FizzSpacing.card)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fizzCard(radius: FizzRadius.card)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private var statusMark: some View {
+        switch phase {
+        case .running, .starting:
+            RunningPulseDot()
+        case .failed:
+            FizzStatusDot(tint: FizzTheme.statusDanger)
+        case .idle:
+            FizzStatusDot(tint: FizzTheme.tertiaryInk)
+        }
     }
 }

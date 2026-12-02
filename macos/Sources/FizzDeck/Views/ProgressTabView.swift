@@ -28,7 +28,6 @@ struct ProgressTabView: View {
 
     @Environment(RepositoryStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openSettings) private var openSettings
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @AppStorage(SummaryPreferences.enabledKey) private var aiSummaryEnabled = false
 
@@ -158,6 +157,7 @@ struct ProgressTabView: View {
                 }
                 .projectBentoInsets()
             }
+            .scrollIndicators(.hidden)
             .fizzTracksScrollPastTop()
             .onAppear {
                 applyRequestedSession(proxy: scrollProxy)
@@ -235,10 +235,6 @@ struct ProgressTabView: View {
                     }
                     .disabled(isRefreshingAISummary)
                     .accessibilityValue(isRefreshingAISummary ? FizzL10n.text("重新生成中", "Regenerating") : "")
-                } else if !aiSummaryEnabled {
-                    FizzIconButton(title: FizzL10n.text("开启 AI 总结", "Enable AI summaries"), symbol: "sparkles", height: .compact) {
-                        openSettings()
-                    }
                 }
 
                 if latest != nil, project.dirtyCount > 0 {
@@ -289,6 +285,7 @@ struct ProgressTabView: View {
         .accessibilityValue([tool, session.model, activity].compactMap { $0 }.joined(separator: " · "))
         .accessibilityHint(FizzCopy.openInspectorHint)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .fizzInspectorOrigin(ProjectInspectorSelection.session(session).id)
     }
 
     @ViewBuilder
@@ -393,6 +390,7 @@ struct ProgressTabView: View {
         .fizzQuietFocus()
         .accessibilityLabel(FizzL10n.text("查看标记：\(mark.projectCheckpointTitle)", "Inspect checkpoint: \(mark.projectCheckpointTitle)"))
         .accessibilityHint(FizzCopy.openInspectorHint)
+        .fizzInspectorOrigin(ProjectInspectorSelection.mark(mark).id)
     }
 
     private func sessionTimelineRow(_ session: SessionRecord) -> some View {
@@ -437,6 +435,7 @@ struct ProgressTabView: View {
         .accessibilityValue([metadata, session.model, Format.relative(session.modified)].compactMap { $0 }.joined(separator: " · "))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityHint(FizzCopy.openInspectorHint)
+        .fizzInspectorOrigin(ProjectInspectorSelection.session(session).id)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: highlighted || selected)
     }
 

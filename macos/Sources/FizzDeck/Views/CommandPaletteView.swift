@@ -10,6 +10,7 @@ struct CommandPaletteView: View {
 
     @State private var query = ""
     @State private var selection = 0
+    @State private var cardShown = false
     @State private var editorChoices: (path: String, editors: [ProjectEditor])?
     @State private var returnMonitor: Any?
     @State private var sessionSearchResults: [WorkbenchSearchHit] = []
@@ -370,7 +371,8 @@ struct CommandPaletteView: View {
                 symbol: "folder.fill",
                 tint: project.color?.color ?? ProjectGrouping.color(for: project.group),
                 shortcut: nil,
-                keywords: projectKeywords(project)
+                keywords: projectKeywords(project),
+                previewTarget: .project(project.path)
             ) {
                 store.openProject(project)
             }
@@ -530,7 +532,14 @@ struct CommandPaletteView: View {
         let entries = groups.flatMap(\.entries)
         let index = selectedIndex(in: entries)
 
-        ZStack(alignment: .top) {
+        GeometryReader { proxy in
+            let selected = entries.indices.contains(index) ? entries[index] : nil
+            let hasPreview = selected?.previewTarget != nil
+            let wideEnough = proxy.size.width >= CommandPaletteLayout.dualColumnMinimumWidth
+            let dual = CommandPaletteLayout.showsDualColumn(availableWidth: proxy.size.width, hasPreview: hasPreview)
+            let listHeight = CommandPaletteLayout.resultsHeight(groupSizes: groups.map(\.entries.count))
+            let entrance = CommandPaletteMotion.entrance(progress: cardShown ? 1 : 0, reduceMotion: reduceMotion)
+            ZStack(alignment: .top) {
             Color.black.opacity(colorScheme == .dark ? 0.55 : 0.30)
                 .ignoresSafeArea()
                 .onTapGesture(perform: dismiss)
@@ -540,17 +549,50 @@ struct CommandPaletteView: View {
 
                 FizzSectionDivider()
 
-                if entries.isEmpty {
-                    emptyState
-                } else {
-                    results(entries, groupSizes: groups.map(\.entries.count))
+                HStack(alignment: .top, spacing: 0) {
+                    Group {
+                        if entries.isEmpty {
+                            emptyState
+                        } else {
+                            results(entries, groupSizes: groups.map(\.entries.count))
+                        }
+                    }
+                    .frame(width: CommandPaletteLayout.singleColumnWidth, alignment: .top)
+
+                    if dual, let target = selected?.previewTarget {
+                        ScrollView {
+                            palettePreview(target)
+                                .id(target)
+                                .transition(.opacity)
+                                .padding(FizzSpacing.card)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .animation(FizzMotion.fade(reduceMotion, FizzMotion.quick), value: target)
+                        }
+                        .frame(width: CommandPaletteLayout.previewWidth, height: listHeight)
+                        .transition(CommandPaletteMotion.previewTransition(reduceMotion: reduceMotion))
+                    }
+                }
+                .overlay(alignment: .leading) {
+                    if dual {
+                        FizzSectionDivider(axis: .vertical)
+                            .padding(.leading, CommandPaletteLayout.singleColumnWidth)
+                    }
                 }
 
                 FizzSectionDivider()
 
                 footer(canExecute: entries.indices.contains(index) && entries[index].isEnabled)
             }
-            .frame(width: 620)
+            .frame(width: CommandPaletteLayout.panelWidth(availableWidth: proxy.size.width, hasPreview: hasPreview))
+            .animation(
+                CommandPaletteMotion.layoutAnimation(
+                    hasPreviewChanged: true,
+                    wideEnoughChanged: false,
+                    wideEnough: wideEnough,
+                    reduceMotion: reduceMotion
+                ),
+                value: hasPreview
+            )
             .background(
                 FizzTheme.elevatedFill.opacity(colorScheme == .dark ? 0.97 : 0.92),
                 in: RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous)
@@ -561,6 +603,13 @@ struct CommandPaletteView: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: FizzRadius.frame, style: .continuous))
             .fizzOutline(radius: FizzRadius.frame)
+            .scaleEffect(entrance.scale, anchor: .top)
+            .offset(y: entrance.offsetY)
+            .onAppear {
+                withAnimation(FizzMotion.fade(reduceMotion, FizzMotion.panel)) {
+                    cardShown = true
+                }
+            }
             .padding(.top, 88)
         }
         .onAppear {
@@ -614,6 +663,7 @@ struct CommandPaletteView: View {
             guard !Task.isCancelled else { return }
             sessionSearchResults = WorkbenchSearchHit.make(hits, query: trimmed)
         }
+        }
     }
 
     private var sessionEntries: [PaletteEntry] {
@@ -639,9 +689,45 @@ struct CommandPaletteView: View {
                 symbol: result.endedWithError ? "exclamationmark.triangle" : "bubble.left.and.bubble.right",
                 tint: result.endedWithError ? FizzTheme.statusWarning : Color.secondary,
                 shortcut: nil,
-                keywords: "\(result.projectName) \(result.primaryIntent) \(result.touchedFilesText)"
+                keywords: "\(result.projectName) \(result.primaryIntent) \(result.touchedFilesText)",
+                previewTarget: .session(projectPath: result.projectPath, sessionID: result.sessionStableID)
             ) {
                 store.openProject(project, tab: .progress, sessionID: result.sessionID)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func palettePreview(_ target: PalettePreviewTarget) -> some View {
+        switch target {
+        case .project(let path):
+            if let project = store.projects.first(where: { $0.path == path }) {
+                HandoffVisualCard(
+                    snapshot: HandoffCardBuilder.snapshot(project: project, copyMode: copyMode),
+                    project: project,
+                    style: .compact,
+                    showsSurface: false
+                )
+            } else {
+                Text(FizzL10n.text("项目不在库中", "Project is not in the library"))
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .session(let path, let sessionID):
+            if let project = store.projects.first(where: { $0.path == path }),
+               let ticket = SessionTicket.make(
+                project: project,
+                sessionID: sessionID,
+                summaries: SummaryEngine.shared.sessionSummaries,
+                activeSessionIDs: store.activeAISessionIDs
+               ) {
+                SessionTicketPreview(ticket: ticket)
+            } else {
+                Text(FizzL10n.text("这条对话不在最近列表里", "This conversation is not in the recent list"))
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -930,13 +1016,18 @@ struct CommandPaletteView: View {
     }
 }
 
+enum PalettePreviewTarget: Equatable, Hashable {
+    case project(String)
+    case session(projectPath: String, sessionID: String)
+}
+
 private struct PaletteGroup: Identifiable {
     let id: String
     let title: String
     let entries: [PaletteEntry]
 }
 
-private struct PaletteEntry: Identifiable {
+struct PaletteEntry: Identifiable {
     let id: String
     let group: String
     let title: String
@@ -947,6 +1038,7 @@ private struct PaletteEntry: Identifiable {
     let keywords: String
     var isEnabled = true
     var pinned = false
+    var previewTarget: PalettePreviewTarget? = nil
     let action: () -> Void
 
     func matchScore(_ query: String) -> Int? {
@@ -972,6 +1064,7 @@ private struct PaletteEntry: Identifiable {
             keywords: keywords,
             isEnabled: isEnabled,
             pinned: pinned,
+            previewTarget: previewTarget,
             action: action
         )
     }

@@ -17,8 +17,6 @@ struct RecapMetricBand: View {
                 row([.cost, .tokens])
             }
         }
-        .id(range)
-        .transaction { $0.animation = nil }
     }
 
     private func row(_ metrics: [WeeklyRecapMetric]) -> some View {
@@ -141,6 +139,7 @@ struct RecapMetricReading {
 }
 
 private struct RecapMetricCell: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let reading: RecapMetricReading
     let magpieBusy: Bool
     let magpieFeedback: String?
@@ -168,6 +167,7 @@ private struct RecapMetricCell: View {
             content
                 .focusable(true, interactions: .edit)
                 .focused($focused)
+                .focusEffectDisabled()
                 .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) { key in
                     guard key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
                     move(key.key == .leftArrow ? -1 : 1)
@@ -183,6 +183,10 @@ private struct RecapMetricCell: View {
                 }
                 .accessibilityHint(FizzL10n.text("左右方向键逐段查看数值。", "Use the left and right arrow keys to inspect each interval."))
                 .onChange(of: focused || accessibilityFocused) { if !focused && !accessibilityFocused { cursor = nil } }
+                .onChange(of: reading.range) { _, _ in
+                    hover = nil
+                    cursor = nil
+                }
         } else {
             content
         }
@@ -293,6 +297,8 @@ private struct RecapMetricCell: View {
                 .font(FizzTypography.codeFont(30, weight: .semibold))
                 .tracking(FizzTypography.heroTracking)
                 .minimumScaleFactor(0.7)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .animation(WeeklyRecapTransition.numericAnimation(reduceMotion: reduceMotion), value: number)
             if !unit.isEmpty {
                 Text(verbatim: unit)
                     .font(FizzTypography.body(.medium))

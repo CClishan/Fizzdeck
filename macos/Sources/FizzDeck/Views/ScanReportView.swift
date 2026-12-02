@@ -227,6 +227,7 @@ struct ScanReportView: View {
             }
             .font(FizzTypography.caption(.medium))
         }
+        .focusEffectDisabled()
         .padding(9)
         .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.inset))
     }

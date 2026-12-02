@@ -27,6 +27,7 @@ final class DoctorAgentPromptBuilderTests: XCTestCase {
             XCTAssertTrue(prompt.contains("分支：main"))
             XCTAssertTrue(prompt.contains("- src/config.ts"))
             XCTAssertTrue(prompt.contains("- app/.env.example"))
+            XCTAssertEqual(issue.matchedFileCount, 3)
             XCTAssertTrue(prompt.contains("- keys.txt"))
             XCTAssertFalse(prompt.contains("/tmp/outside/keys.txt"))
             XCTAssertTrue(prompt.contains(".env"))
@@ -135,6 +136,28 @@ final class DoctorAgentPromptBuilderTests: XCTestCase {
             DoctorAgentWake.choice(for: project, codexCLI: false, claudeCLI: false),
             .openTerminal
         )
+    }
+
+    func testChannelPreviewNamesTheResumeCLIOrTerminal() {
+        FizzL10n.$languageOverride.withValue(.chinese) {
+            let resume = DoctorAgentChannel.preview(.resume(tool: "codex", command: "codex resume codex1"))
+            XCTAssertEqual(resume.mark, .conversation(tool: "codex"))
+            XCTAssertEqual(resume.title, "继续 Codex 对话")
+            let cli = DoctorAgentChannel.preview(.startCLI(tool: "claude"))
+            XCTAssertEqual(cli.mark, .conversation(tool: "claude"))
+            XCTAssertEqual(cli.title, "打开 Claude Code")
+            let terminal = DoctorAgentChannel.preview(.openTerminal)
+            XCTAssertEqual(terminal.mark, .terminal)
+            XCTAssertEqual(terminal.title, "打开终端")
+        }
+        FizzL10n.$languageOverride.withValue(.english) {
+            XCTAssertEqual(
+                DoctorAgentChannel.preview(.resume(tool: "claude", command: "claude --resume id")).title,
+                "Resume Claude Code"
+            )
+            XCTAssertEqual(DoctorAgentChannel.preview(.startCLI(tool: "codex")).title, "Open Codex")
+            XCTAssertEqual(DoctorAgentChannel.preview(.openTerminal).title, "Open Terminal")
+        }
     }
 
     private func makeProject(path: String, branch: String?) -> RepoProject {

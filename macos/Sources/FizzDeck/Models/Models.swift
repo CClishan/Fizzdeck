@@ -142,13 +142,14 @@ struct StackGroup: Identifiable, Codable, Sendable, Hashable {
     let items: [String]
 
     var displayTitle: String {
-        guard FizzL10n.isEnglish else { return label }
         switch key {
-        case "framework": return "Framework"
-        case "language": return "Language"
-        case "infra": return "Infrastructure"
-        case "feature": return "Features"
-        default: return label
+        case "framework": FizzL10n.text("框架与界面", "Frameworks")
+        case "language": FizzL10n.text("语言与构建", "Languages & Build")
+        case "data": FizzL10n.text("数据与存储", "Data & Storage")
+        case "infra": FizzL10n.text("部署与运行", "Deploy & Infra")
+        case "feature": FizzL10n.text("业务与能力", "Capabilities")
+        case "other": FizzL10n.text("其他", "Other")
+        default: label
         }
     }
 

@@ -265,7 +265,7 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
             "Support/TagColor+UI.swift": #"\bcase\s+\.(?:red|green|blue)\s*:"#,
         ])
         let rawColor = #"(?i)\b0x[0-9a-f]{6,8}\b|#colorLiteral\b|\b(?:Color|NSColor)\s*\(\s*(?:(?:\.\w+\s*,\s*)?(?:red|srgbRed|deviceRed|calibratedRed|displayP3Red|hue|hex|white)\s*:|\")"#
-        let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|folderGlass"
+        let surfaces = "page|sidebar|cardFill|recessedFill|elevatedFill|controlInk|secondaryInk|tertiaryInk|folderGlass|folderBackTop|folderBackBottom|folderPocketFrost"
         let projects = "mauve|slate|sage|olive|ochre|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #")\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
         let material = #"\b(?:mascot(?:Shell(?:Light)?|Screen(?:Light)?|Ink(?:Light)?|Studio(?:Lift)?|Rim|Antenna|Glow(?:Ready|Scan|Joy|Attention))\s*=\s*fizzHexColor|folderSpine\s*=\s*Color\(nsColor:\s*fizzHexColor)\(0x[\dA-F]{6}\)"#
@@ -301,6 +301,121 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         XCTAssertEqual(PortStatusBadge.displayLabel(for: .running, port: 5173), ":5173")
         XCTAssertEqual(PortStatusBadge.displayLabel(for: .running, port: nil), "端口运行中")
         XCTAssertEqual(PortStatusBadge.displayLabel(for: .stopped, port: 5173), "端口未启动")
+    }
+
+    func testCompactFoldersKeepCrispCornersAndColumnPitch() {
+        XCTAssertEqual(GlassFolderChrome.cornerRadius(width: 220, height: 160), 16)
+        XCTAssertEqual(GlassFolderChrome.cornerRadius(width: 184, height: 142), 16)
+        XCTAssertEqual(GlassFolderChrome.cornerRadius(width: 56, height: 44), 5.5)
+        XCTAssertEqual(GlassFolderChrome.cornerRadius(width: 48, height: 80), 6)
+        XCTAssertEqual(GlassFolderChrome.cornerRadius(width: 0, height: 40), 0)
+        XCTAssertLessThan(GlassFolderChrome.cornerRadius(width: 200, height: 160), min(200, 160) * 0.18)
+
+        let library = CGRect(x: 0, y: 0, width: 200, height: 160)
+        let back = GlassFolderBackShape().path(in: library)
+        XCTAssertFalse(back.isEmpty)
+        XCTAssertFalse(GlassFolderFrontShape().path(in: library).isEmpty)
+        XCTAssertFalse(back.contains(CGPoint(x: 0.4, y: 0.4)))
+        XCTAssertTrue(back.contains(CGPoint(x: library.midX, y: library.midY)))
+        XCTAssertFalse(GlassFolderBackShape().path(in: CGRect(x: 0, y: 0, width: 56, height: 44)).isEmpty)
+
+        XCTAssertEqual(LibraryFolderGrid.minimumWidth, 164)
+        XCTAssertEqual(LibraryFolderGrid.maximumWidth, 196)
+        XCTAssertEqual(LibraryFolderGrid.spacing, 16)
+        XCTAssertEqual(LibraryFolderGrid.estimatedColumnCount(for: 960), 5)
+        XCTAssertEqual(LibraryFolderGrid.estimatedColumnCount(for: 400), 2)
+        XCTAssertEqual(LibraryFolderGrid.estimatedColumnCount(for: 180), 1)
+        XCTAssertEqual(ProjectFolderCardMetrics.minHeight(showsCoverPreview: true), 148)
+        XCTAssertEqual(ProjectFolderCardMetrics.minHeight(showsCoverPreview: false), 148)
+        XCTAssertEqual(ProjectHeroCoverMetrics.size, CGSize(width: 54, height: 42))
+        XCTAssertEqual(GlassFolderChrome.pocketRimWidth(colorScheme: .dark, card: true), FizzTheme.hairlineWidth)
+        XCTAssertEqual(GlassFolderChrome.pocketRimWidth(colorScheme: .dark, card: false), FizzTheme.hairlineWidth)
+        XCTAssertEqual(GlassFolderChrome.pocketRimWidth(colorScheme: .light, card: true), FizzTheme.hairlineWidth)
+        XCTAssertEqual(GlassFolderChrome.pocketRimWidth(colorScheme: .light, card: false), FizzTheme.hairlineWidth)
+    }
+
+    func testLightFolderGlassStaysCoolAndReadableWhileDarkBackStaysInk() {
+        var light = EnvironmentValues()
+        light.colorScheme = .light
+        var dark = EnvironmentValues()
+        dark.colorScheme = .dark
+
+        let glass = FizzTheme.folderGlass.resolve(in: light)
+        XCTAssertLessThan(luminance(glass), luminance(FizzTheme.page.resolve(in: light)))
+        XCTAssertGreaterThan(luminance(glass), 0.55)
+        XCTAssertLessThan(luminance(glass), 0.84)
+        XCTAssertGreaterThanOrEqual(glass.blue, glass.red)
+
+        func contrast(_ foreground: Color, on background: Color, in environment: EnvironmentValues) -> Float {
+            let text = luminance(foreground.resolve(in: environment))
+            let surface = luminance(background.resolve(in: environment))
+            return (max(surface, text) + 0.05) / (min(surface, text) + 0.05)
+        }
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.controlInk, on: FizzTheme.folderGlass, in: light), 7)
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.secondaryInk, on: FizzTheme.folderGlass, in: light), 4.5)
+
+        let lightBack = GlassFolderChrome.backColors(for: .light).map { $0.resolve(in: light) }
+        XCTAssertEqual(lightBack.count, 2)
+        XCTAssertGreaterThan(luminance(lightBack[0]), luminance(lightBack[1]))
+        XCTAssertGreaterThan(luminance(lightBack[0]), 0.50)
+        XCTAssertLessThan(luminance(lightBack[0]), 0.65)
+        XCTAssertGreaterThan(luminance(lightBack[1]), 0.40)
+        XCTAssertLessThan(luminance(lightBack[1]), 0.55)
+        XCTAssertLessThan(luminance(lightBack[0]), luminance(FizzTheme.page.resolve(in: light)))
+        XCTAssertGreaterThanOrEqual(lightBack[0].blue, lightBack[0].red)
+        XCTAssertGreaterThanOrEqual(lightBack[1].blue, lightBack[1].red)
+        XCTAssertGreaterThan(luminance(lightBack[1]), luminance(FizzTheme.folderSpine.resolve(in: light)))
+        XCTAssertEqual(lightBack[0], FizzTheme.folderBackTop.resolve(in: light))
+        XCTAssertEqual(lightBack[1], FizzTheme.folderBackBottom.resolve(in: light))
+
+        let darkBottom = GlassFolderChrome.backColors(for: .dark)[1].resolve(in: dark)
+        XCTAssertEqual(darkBottom.opacity, 0.92, accuracy: 0.001)
+        XCTAssertLessThan(luminance(darkBottom), 0.02)
+        XCTAssertLessThan(luminance(FizzTheme.folderGlass.resolve(in: dark)), 0.08)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .dark, card: true)[0].resolve(in: dark).opacity, 0.74, accuracy: 0.001)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .dark, card: true)[1].resolve(in: dark).opacity, 0.96, accuracy: 0.001)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .dark, card: false)[0].resolve(in: dark).opacity, 0.58, accuracy: 0.001)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .dark, card: false)[1].resolve(in: dark).opacity, 0.92, accuracy: 0.001)
+        let lightPocket = GlassFolderChrome.pocketColors(for: .light, card: true).map { $0.resolve(in: light) }
+        XCTAssertEqual(lightPocket[0].opacity, 0.84, accuracy: 0.001)
+        XCTAssertEqual(lightPocket[1].opacity, 0.92, accuracy: 0.001)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .light, card: false)[0].resolve(in: light).opacity, 0.84, accuracy: 0.001)
+        XCTAssertEqual(GlassFolderChrome.pocketColors(for: .light, card: false)[1].resolve(in: light).opacity, 0.92, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.controlInk, on: FizzTheme.folderPocketFrost, in: light), 7)
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.secondaryInk, on: FizzTheme.folderPocketFrost, in: light), 4.5)
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.controlInk, on: FizzTheme.cardFill, in: light), 7)
+        XCTAssertGreaterThanOrEqual(contrast(FizzTheme.secondaryInk, on: FizzTheme.cardFill, in: light), 4.5)
+        XCTAssertEqual(GlassFolderChrome.backStroke(for: .dark).resolve(in: dark).opacity, 0.10, accuracy: 0.001)
+    }
+
+    func testQuietControlsUseAMatteSurfaceInsteadOfLiveGlass() throws {
+        let source = try String(contentsOf: sourceFile("Views/Components.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private struct FizzQuietSurface"))
+        let end = try XCTUnwrap(source.range(of: "private struct FizzGlassLabelInk"))
+        let body = source[start.lowerBound..<end.lowerBound]
+        XCTAssertFalse(body.contains("glassEffect"))
+        XCTAssertTrue(body.contains("FizzTheme.elevatedFill"))
+        XCTAssertTrue(body.contains("FizzTheme.mutedFill"))
+        XCTAssertTrue(body.contains("FizzTheme.shadowInk.opacity(0.04)"))
+        XCTAssertTrue(body.contains("FizzMatteControl"))
+    }
+
+    func testLightFolderFrostSkipsLiveBlur() throws {
+        let source = try String(contentsOf: sourceFile("Views/FizzGlassFolderIcon.swift"), encoding: .utf8)
+        XCTAssertFalse(source.contains(".blur("))
+        XCTAssertFalse(source.contains("ultraThinMaterial"))
+        XCTAssertTrue(source.contains("GlassFolderSheetMask"))
+        XCTAssertTrue(source.contains("FizzTheme.folderPocketFrost"))
+        XCTAssertTrue(source.contains("FizzTheme.paperWhite.opacity(0.24)"))
+    }
+
+    private func sourceFile(_ relativePath: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/FizzDeck", isDirectory: true)
+            .appendingPathComponent(relativePath)
     }
 
     private func luminance(_ color: Color.Resolved) -> Float {

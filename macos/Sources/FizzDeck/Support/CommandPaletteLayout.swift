@@ -7,6 +7,19 @@ enum CommandPaletteLayout {
     static let sectionBottomPadding: CGFloat = 3
     static let contentPadding: CGFloat = 12
     static let maxHeight: CGFloat = 420
+    static let singleColumnWidth: CGFloat = 620
+    static let previewWidth: CGFloat = 288
+    static let dualColumnMinimumWidth: CGFloat = 944
+
+    static func showsDualColumn(availableWidth: CGFloat, hasPreview: Bool) -> Bool {
+        hasPreview && availableWidth >= dualColumnMinimumWidth
+    }
+
+    static func panelWidth(availableWidth: CGFloat, hasPreview: Bool) -> CGFloat {
+        showsDualColumn(availableWidth: availableWidth, hasPreview: hasPreview)
+            ? singleColumnWidth + previewWidth
+            : singleColumnWidth
+    }
 
     static var sectionHeight: CGFloat {
         sectionTextHeight + sectionTopPadding + sectionBottomPadding

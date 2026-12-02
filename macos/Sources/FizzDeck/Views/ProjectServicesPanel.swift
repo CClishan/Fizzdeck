@@ -117,6 +117,7 @@ struct ServicesPanel: View {
 
     private func summaryRow<Content: View>(_ service: ProjectServiceSelection, inspect: @escaping (ProjectServiceSelection) -> Void, @ViewBuilder content: () -> Content) -> some View {
         ProjectInspectRow(selected: activeSelection?.isSameSelection(as: .service(service)) == true,
+                          originID: ProjectInspectorSelection.service(service).id,
                           action: { inspect(service) }, content: content)
     }
 

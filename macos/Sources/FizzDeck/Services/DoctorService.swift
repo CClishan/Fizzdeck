@@ -156,6 +156,15 @@ struct DoctorIssue: Identifiable, Equatable, Sendable {
         self.finding = finding
         self.fixAction = fixAction
     }
+
+    var matchedFileCount: Int {
+        switch finding {
+        case .secrets(_, let total, _):
+            total
+        default:
+            if case .inspectTrackedSecrets(let files) = fixAction { files.count } else { 0 }
+        }
+    }
 }
 
 // Keep app-generated probe errors typed; external error messages pass through unchanged.

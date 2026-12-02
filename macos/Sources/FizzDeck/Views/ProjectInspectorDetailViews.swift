@@ -70,12 +70,13 @@ struct ProjectFileInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                VStack(spacing: FizzSpacing.row) {
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     if currentChange.hasUnstagedChanges {
                         FizzActionButton(
                             title: FizzL10n.text("暂存这个文件", copyMode == .plain ? "Select this file" : "Stage this file"),
                             symbol: "plus",
-                            prominence: .primary
+                            prominence: .primary,
+                            fullWidth: true
                         ) {
                             performWrite(
                                 FizzL10n.text("暂存 \(currentChange.path)", copyMode == .plain ? "Selected \(currentChange.path)" : "Staged \(currentChange.path)")
@@ -83,13 +84,13 @@ struct ProjectFileInspector: View {
                                 await GitService.stage([currentChange.path], in: directory)
                             }
                         }
-                        .frame(maxWidth: .infinity)
                     }
 
                     if currentChange.hasStagedChanges {
                         FizzActionButton(
                             title: FizzL10n.text("取消暂存", copyMode == .plain ? "Deselect this file" : "Unstage this file"),
-                            symbol: "minus"
+                            symbol: "minus",
+                            fullWidth: true
                         ) {
                             performWrite(
                                 FizzL10n.text("取消暂存 \(currentChange.path)", copyMode == .plain ? "Deselected \(currentChange.path)" : "Unstaged \(currentChange.path)")
@@ -97,21 +98,20 @@ struct ProjectFileInspector: View {
                                 await GitService.unstage([currentChange.path], in: directory)
                             }
                         }
-                        .frame(maxWidth: .infinity)
                     }
 
                     HStack(spacing: FizzSpacing.row) {
                         FizzActionButton(
                             title: FizzL10n.text("复制路径", "Copy path"),
                             symbol: "doc.on.doc",
-                            height: .compact
+                            height: .compact,
+                            fullWidth: true
                         ) {
                             SystemActions.copy("\(project.path)/\(currentChange.path)", feedback: nil)
                         }
 
                         RelatedSessionsButton(project: project, file: currentChange.path, compact: true)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(working)
             }
@@ -177,6 +177,7 @@ struct ProjectFileInspector: View {
                             }
                         }
                     }
+                    .scrollIndicators(.hidden)
                     .frame(height: 360)
                     .background(
                         FizzTheme.recessedFill,
@@ -294,24 +295,25 @@ struct ProjectBranchInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                VStack(spacing: FizzSpacing.row) {
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     FizzActionButton(
                         title: isCurrent
                             ? FizzL10n.text("正在使用", "Currently checked out")
                             : FizzL10n.text("切换到此分支", "Switch to this branch"),
                         symbol: "arrow.left.arrow.right",
-                        prominence: isCurrent ? .secondary : .primary
+                        prominence: isCurrent ? .secondary : .primary,
+                        fullWidth: true
                     ) {
                         requestSwitch()
                     }
-                    .frame(maxWidth: .infinity)
                     .disabled(isCurrent || working)
 
                     HStack(spacing: FizzSpacing.row) {
                         FizzActionButton(
                             title: FizzL10n.text("复制分支名", "Copy branch name"),
                             symbol: "doc.on.doc",
-                            height: .compact
+                            height: .compact,
+                            fullWidth: true
                         ) {
                             SystemActions.copy(branch.name, feedback: nil)
                         }
@@ -320,13 +322,13 @@ struct ProjectBranchInspector: View {
                             FizzActionButton(
                                 title: FizzL10n.text("复制远程", "Copy remote"),
                                 symbol: "network",
-                                height: .compact
+                                height: .compact,
+                                fullWidth: true
                             ) {
                                 SystemActions.copy(remote, feedback: nil)
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -409,35 +411,36 @@ struct ProjectCommitInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                VStack(spacing: FizzSpacing.row) {
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     if let url = commitURL {
                         FizzActionButton(
                             title: FizzL10n.text("在浏览器查看", "View on remote"),
                             symbol: "arrow.up.right.square",
-                            prominence: .primary
+                            prominence: .primary,
+                            fullWidth: true
                         ) {
                             SystemActions.openURL(url.absoluteString)
                         }
-                        .frame(maxWidth: .infinity)
                     }
 
                     HStack(spacing: FizzSpacing.row) {
                         FizzActionButton(
                             title: FizzL10n.text("复制哈希", "Copy hash"),
                             symbol: "number",
-                            height: .compact
+                            height: .compact,
+                            fullWidth: true
                         ) {
                             SystemActions.copy(commit.hash, feedback: nil)
                         }
                         FizzActionButton(
                             title: FizzL10n.text("复制说明", "Copy message"),
                             symbol: "doc.on.doc",
-                            height: .compact
+                            height: .compact,
+                            fullWidth: true
                         ) {
                             SystemActions.copy(commit.subject, feedback: nil)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -465,6 +468,7 @@ struct ProjectSessionInspector: View {
     let session: SessionRecord
     let onGitChanged: () async -> Void
     let onOpenProject: (() -> Void)?
+    var onSelect: ((ProjectInspectorSelection) -> Void)? = nil
 
     @Environment(RepositoryStore.self) private var store
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
@@ -498,20 +502,33 @@ struct ProjectSessionInspector: View {
             ) {
                 VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     HStack(spacing: 6) {
-                        TagChip(text: toolTitle, tint: .secondary, compact: true)
+                        ConversationSessionIcon(record: session)
+                        Text(verbatim: toolTitle)
+                            .font(FizzTypography.caption(.medium))
+                            .lineLimit(1)
                         if live {
-                            HStack(spacing: 4) {
-                                RunningPulseDot()
-                                Text(FizzL10n.text("进行中", "Active"))
-                                    .font(FizzTypography.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            RunningPulseDot()
+                            Text(FizzL10n.text("进行中", "Active"))
+                                .font(FizzTypography.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
                         } else if session.endedWithError {
                             TagChip(
                                 text: FizzL10n.text("报错结束", "Failed"),
                                 tint: FizzTheme.statusWarning,
                                 compact: true
                             )
+                        }
+                        Spacer(minLength: 4)
+                        if onSelect != nil {
+                            FizzActionButton(
+                                title: FizzL10n.text("展开接力卡", "Open handoff"),
+                                symbol: "arrow.up.right.square",
+                                height: .compact,
+                                keyboardNavigation: true
+                            ) {
+                                onSelect?(.handoff(SessionTicket.handoffScenario(endedWithError: session.endedWithError)))
+                            }
                         }
                     }
 
@@ -663,7 +680,8 @@ struct ProjectSessionInspector: View {
                                 : FizzL10n.text("继续会话", "Resume conversation"),
                             symbol: "play.fill",
                             prominence: .primary,
-                            keyboardNavigation: true
+                            keyboardNavigation: true,
+                            fullWidth: true
                         ) {
                             Task { await resumeSession() }
                         }
@@ -675,9 +693,10 @@ struct ProjectSessionInspector: View {
                             title: FizzL10n.text("在项目中查看", "Open in project"),
                             symbol: "arrow.up.right",
                             keyboardNavigation: true,
+                            fullWidth: true,
                             action: onOpenProject
                         )
-                        HandoffCopyButton(project: project)
+                        HandoffCopyButton(project: project, fullWidth: true)
                     }
 
                     if let mark, mark.kind == .gitSnapshot {
@@ -685,7 +704,8 @@ struct ProjectSessionInspector: View {
                             title: markAvailable == false
                                 ? FizzL10n.text("快照已过期", "Checkpoint expired")
                                 : FizzL10n.text("查看或还原改动", "View or restore changes"),
-                            symbol: "doc.text.magnifyingglass"
+                            symbol: "doc.text.magnifyingglass",
+                            fullWidth: true
                         ) {
                             restoreFile = nil
                             restoreMark = mark
@@ -766,49 +786,8 @@ struct ProjectMarkInspector: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-            ProjectInspectorCard(
-                title: FizzL10n.text("标记", "Checkpoint"),
-                symbol: "diamond"
-            ) {
-                VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                    HStack(spacing: 6) {
-                        TagChip(
-                            text: mark.kind == .gitSnapshot
-                                ? FizzL10n.text("可还原快照", "Restorable snapshot")
-                                : FizzL10n.text("仅记录", "Record only"),
-                            tint: .secondary,
-                            compact: true
-                        )
-                        if mark.pinned {
-                            TagChip(text: FizzL10n.text("已保留", "Pinned"), compact: true)
-                        }
-                        if available == false {
-                            TagChip(
-                                text: FizzL10n.text("已过期", "Expired"),
-                                tint: FizzTheme.statusWarning,
-                                compact: true
-                            )
-                        }
-                    }
-
-                    ProjectInspectorFactRow(
-                        label: FizzL10n.text("记录时间", "Recorded"),
-                        value: markDate
-                    )
-                    if let tool = mark.tool {
-                        ProjectInspectorFactRow(
-                            label: FizzL10n.text("来源", "Source"),
-                            value: HomeDashboardModel.toolTitle(tool)
-                        )
-                    }
-                    if let head = mark.headSHA {
-                        ProjectInspectorFactRow(
-                            label: FizzL10n.text("当时的 HEAD", "HEAD at checkpoint"),
-                            value: String(head.prefix(12)),
-                            mono: true
-                        )
-                    }
-                }
+            FizzReceiptSlot(trigger: mark.id) {
+                MarkCassetteCard(project: project, mark: mark, available: available, recordedAt: markDate)
             }
 
             if !mark.changedFilesAtMark.isEmpty {
@@ -838,18 +817,18 @@ struct ProjectMarkInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                VStack(spacing: FizzSpacing.row) {
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
                     if mark.kind == .gitSnapshot {
                         FizzActionButton(
                             title: available == false
                                 ? FizzL10n.text("快照已过期", "Snapshot expired")
                                 : FizzL10n.text("查看或还原改动", "View or restore changes"),
                             symbol: "doc.text.magnifyingglass",
-                            prominence: .primary
+                            prominence: .primary,
+                            fullWidth: true
                         ) {
                             showingRestore = true
                         }
-                        .frame(maxWidth: .infinity)
                         .disabled(available != true)
 
                         FizzActionButton(
@@ -858,11 +837,11 @@ struct ProjectMarkInspector: View {
                                 : FizzL10n.text("永久保留", "Keep permanently"),
                             symbol: mark.pinned ? "star.fill" : "star",
                             height: .compact,
-                            iconInk: mark.pinned ? FizzTheme.amberInk : nil
+                            iconInk: mark.pinned ? FizzTheme.amberInk : nil,
+                            fullWidth: true
                         ) {
                             togglePin()
                         }
-                        .frame(maxWidth: .infinity)
                         .disabled(togglingPin || available != true)
                     }
                 }
@@ -908,6 +887,139 @@ struct ProjectMarkInspector: View {
             }
             togglingPin = false
         }
+    }
+}
+
+private struct MarkCassetteCard: View {
+    @Environment(\.fizzInReceiptSlot) private var inReceiptSlot
+    let project: RepoProject
+    let mark: SessionMark
+    let available: Bool?
+    let recordedAt: String
+
+    private var comparison: MarkCassetteComparison {
+        MarkCassetteComparison.make(markedFiles: mark.changedFilesAtMark.count, dirtyCount: project.dirtyCount)
+    }
+
+    var body: some View {
+        let shape = FizzSlottedCardShape(inReceiptSlot: inReceiptSlot)
+        HStack(alignment: .top, spacing: 0) {
+            MarkCassetteScale()
+                .padding(.vertical, 10)
+                .padding(.leading, 8)
+
+            VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                HStack(alignment: .center, spacing: 6) {
+                    FizzEyebrow(title: "MARK")
+                    Spacer(minLength: 8)
+                    TagChip(
+                        text: mark.kind == .gitSnapshot
+                            ? FizzL10n.text("可还原快照", "Restorable snapshot")
+                            : FizzL10n.text("仅记录", "Record only"),
+                        tint: .secondary,
+                        compact: true
+                    )
+                    if mark.pinned {
+                        TagChip(text: FizzL10n.text("已保留", "Pinned"), compact: true)
+                    }
+                    if available == false {
+                        TagChip(text: FizzL10n.text("已过期", "Expired"), tint: FizzTheme.statusWarning, compact: true)
+                    }
+                }
+
+                HStack(alignment: .center, spacing: 8) {
+                    if let tool = mark.tool {
+                        ConversationSessionIcon(tool: tool, model: nil)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let head = mark.headSHA, !head.isEmpty {
+                            Text(verbatim: String(head.prefix(7)))
+                                .font(FizzTypography.monoSmall)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Text(recordedAt)
+                            .font(FizzTypography.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Text(FizzL10n.text(
+                            "当时 \(comparison.markedCount) 个文件",
+                            SessionSummaryText.englishCount(comparison.markedCount, "file") + " then"
+                        ))
+                        .font(FizzTypography.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(FizzL10n.text("当时改动 ↔ 当前未提交", "Then ↔ uncommitted now"))
+                        .font(FizzTypography.micro)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    MarkCassetteMeter(comparison: comparison, projectPath: project.path)
+                    Text(comparison.summary)
+                        .font(FizzTypography.micro)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(FizzSpacing.card)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(FizzTheme.elevatedFill, in: shape)
+        .modifier(FizzSlottedCardOutline(shape: shape))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(comparison.summary)
+    }
+}
+
+private struct MarkCassetteScale: View {
+    var body: some View {
+        Canvas { context, size in
+            var strokes = Path()
+            var y: CGFloat = 1
+            var index = 0
+            while y < size.height - 1 {
+                let major = index.isMultiple(of: 5)
+                strokes.addRect(CGRect(x: 0, y: y, width: major ? 10 : 6, height: 1))
+                y += 4
+                index += 1
+            }
+            context.fill(strokes, with: .color(Color.primary.opacity(0.16)))
+        }
+        .frame(width: 10)
+        .frame(maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct MarkCassetteMeter: View {
+    let comparison: MarkCassetteComparison
+    let projectPath: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(0, proxy.size.width)
+            let gap: CGFloat = comparison.markedCount > 0 && comparison.dirtyCount > 0 ? 2 : 0
+            HStack(spacing: gap) {
+                if comparison.markedCount > 0 {
+                    Capsule()
+                        .fill(ProjectAccentColor.color(for: projectPath))
+                        .frame(width: max(4, (width - gap) * comparison.markedShare))
+                }
+                if comparison.dirtyCount > 0 {
+                    Capsule()
+                        .fill(FizzTheme.statusWarning)
+                        .frame(width: max(4, (width - gap) * comparison.dirtyShare))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .frame(height: 4)
+        .background(Capsule().fill(FizzTheme.recessedFill))
+        .accessibilityHidden(true)
     }
 }
 
@@ -963,6 +1075,7 @@ struct ProjectDocumentInspector: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
                     }
+                    .scrollIndicators(.hidden)
                     .frame(height: 420)
                     .background(
                         FizzTheme.recessedFill,
@@ -1074,82 +1187,48 @@ private struct ProjectDevelopmentInspector: View {
         return (FizzL10n.text("尚未启动", "Not started yet"), .idle)
     }
 
+    private var instrumentPhase: PortInstrumentPhase {
+        if running { return .running }
+        if starting { return .starting }
+        if actions.portConflict(for: project.path) != nil || actions.devFailures[project.path] != nil { return .failed }
+        return .idle
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-            ProjectInspectorCard(
-                title: FizzL10n.text("服务", "Service"),
-                symbol: "play.circle"
-            ) {
-                if let run = project.run {
-                    VStack(alignment: .leading, spacing: FizzSpacing.row) {
-                        let state = status
-                        ProjectRunFeedback(title: state.title, phase: state.phase,
-                                           startedAt: startup?.duration == nil ? startup?.startedAt : nil,
-                                           duration: startup?.duration, followsFailure: startup?.followsFailure == true)
-                        ProjectInspectorFactRow(
-                            label: FizzL10n.text("命令", "Command"),
-                            value: launch?.command ?? run.command,
-                            mono: true
-                        )
-                        ProjectInspectorFactRow(
-                            label: FizzL10n.text("端口", "Port"),
-                            value: run.port > 0 ? ":\(launch?.port ?? run.port)" : "—",
-                            mono: true
-                        )
-                        if let message = actions.message(for: project.path) {
-                            Text(message)
-                                .font(FizzTypography.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+            if let run = project.run {
+                PortInstrumentCard(
+                    portLabel: portLabel(for: run),
+                    phase: instrumentPhase,
+                    statusTitle: status.title,
+                    command: launch?.command ?? run.command,
+                    output: logText,
+                    previewEnabled: running && !busy,
+                    controlEnabled: !busy && (running || (launch == nil && run.port > 0)),
+                    controlTitle: running
+                        ? FizzL10n.text("停止", "Stop")
+                        : FizzL10n.text("重启", "Restart"),
+                    controlSymbol: running ? "stop.fill" : "arrow.clockwise",
+                    onPreview: { Task { await actions.openDevelopmentPreview(for: project) } },
+                    onCopy: { copyAddress(for: run) },
+                    onControl: {
+                        if running {
+                            Task { await actions.stop(project, store: store) }
+                        } else {
+                            Task { await actions.launch(project, store: store) }
                         }
                     }
-                } else {
-                    Text(FizzL10n.text("没有识别到开发服务命令", "No development command found"))
-                        .font(FizzTypography.body)
+                )
+                if let message = actions.message(for: project.path) {
+                    Text(message)
+                        .font(FizzTypography.caption)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-
-            ProjectInspectorCard(
-                title: FizzL10n.text("操作", "Actions"),
-                symbol: "cursorarrow.click.2"
-            ) {
-                HStack(spacing: FizzSpacing.row) {
-                    if project.run != nil {
-                        FizzActionButton(
-                            title: running
-                                ? FizzL10n.text("停止服务", "Stop service")
-                                : FizzL10n.text("启动服务", "Start service"),
-                            symbol: running ? "stop.fill" : "play.fill",
-                            height: .compact,
-                            prominence: running ? .secondary : .primary
-                        ) {
-                            if running {
-                                Task { await actions.stop(project, store: store) }
-                            } else {
-                                Task { await actions.launch(project, store: store) }
-                            }
-                        }
-                        .disabled(busy || (!running && (launch != nil || (project.run?.port ?? 0) == 0)))
-                    }
-
-                    if running {
-                        FizzIconButton(
-                            title: FizzL10n.text("打开页面", "Open page"),
-                            symbol: "safari",
-                            height: .compact
-                        ) {
-                            Task { await actions.openDevelopmentPreview(for: project) }
-                        }
-                    }
-                    FizzActionButton(
-                        title: FizzL10n.text("完整日志", "Full log"),
-                        symbol: "terminal",
-                        height: .compact
-                    ) {
-                        actions.openLog(for: project)
-                    }
-                }
+            } else {
+                Text(FizzL10n.text("没有识别到开发服务命令", "No development command found"))
+                    .font(FizzTypography.body)
+                    .foregroundStyle(.secondary)
             }
 
             if let conflict = actions.portConflict(for: project.path), !running {
@@ -1161,16 +1240,6 @@ private struct ProjectDevelopmentInspector: View {
                 }
             }
 
-            ProjectInspectorCard(
-                title: FizzL10n.text("日志末尾", "Latest log"),
-                symbol: "terminal"
-            ) {
-                ProjectInspectorCodeSurface(
-                    text: logText,
-                    emptyText: FizzL10n.text("暂无日志输出", "No log output yet"),
-                    height: 210
-                )
-            }
         }
         .task(id: refreshKey) {
             let path = actions.logPath(for: project)
@@ -1183,6 +1252,19 @@ private struct ProjectDevelopmentInspector: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             } while !Task.isCancelled
         }
+    }
+
+    private func portLabel(for run: RunConfig) -> String {
+        let port = launch?.port ?? run.port
+        guard (1...65_535).contains(port) else { return "—" }
+        return ":\(port)"
+    }
+
+    private func copyAddress(for run: RunConfig) {
+        let port = launch?.port ?? run.port
+        let address = launch?.previewURL ?? ((1...65_535).contains(port) ? "http://127.0.0.1:\(port)" : nil)
+        guard let address else { return }
+        SystemActions.copy(address, feedback: FizzL10n.text("已复制预览地址", "Copied the preview address"))
     }
 
 }
@@ -1198,7 +1280,7 @@ private struct ProjectScriptsInspector: View {
         VStack(spacing: 0) {
             ForEach(scripts) { script in
                 HStack(spacing: FizzSpacing.row) {
-                    ProjectInspectRow(action: { onSelect?(.service(.script(script))) }) {
+                    ProjectInspectRow(originID: ProjectInspectorSelection.service(.script(script)).id, action: { onSelect?(.service(.script(script))) }) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: script.name).font(FizzTypography.body(.medium)).lineLimit(1)
                             Text(verbatim: script.source.label).font(FizzTypography.caption).foregroundStyle(FizzTheme.secondaryInk)
@@ -1264,26 +1346,30 @@ private struct ProjectScriptInspector: View {
                 title: FizzL10n.text("操作", "Actions"),
                 symbol: "cursorarrow.click.2"
             ) {
-                HStack(spacing: FizzSpacing.row) {
-                    FizzActionButton(
-                        title: running ? FizzL10n.text("停止", "Stop") : run == nil ? FizzL10n.text("运行", "Run") : FizzL10n.text("重跑", "Rerun"),
-                        symbol: running ? "stop.fill" : run == nil ? "play.fill" : "arrow.clockwise",
-                        height: .compact,
-                        prominence: running ? .secondary : .primary
-                    ) {
-                        if running {
-                            actions.stopScript(script, project: project)
-                        } else {
-                            actions.runScript(script, project: project, store: store)
+                VStack(alignment: .leading, spacing: FizzSpacing.row) {
+                    HStack(spacing: FizzSpacing.row) {
+                        FizzActionButton(
+                            title: running ? FizzL10n.text("停止", "Stop") : run == nil ? FizzL10n.text("运行", "Run") : FizzL10n.text("重跑", "Rerun"),
+                            symbol: running ? "stop.fill" : run == nil ? "play.fill" : "arrow.clockwise",
+                            height: .compact,
+                            prominence: running ? .secondary : .primary,
+                            fullWidth: true
+                        ) {
+                            if running {
+                                actions.stopScript(script, project: project)
+                            } else {
+                                actions.runScript(script, project: project, store: store)
+                            }
                         }
-                    }
 
-                    FizzActionButton(
-                        title: FizzL10n.text("完整日志", "Full log"),
-                        symbol: "terminal",
-                        height: .compact
-                    ) {
-                        actions.openScriptLog(script, project: project)
+                        FizzActionButton(
+                            title: FizzL10n.text("完整日志", "Full log"),
+                            symbol: "terminal",
+                            height: .compact,
+                            fullWidth: true
+                        ) {
+                            actions.openScriptLog(script, project: project)
+                        }
                     }
                 }
             }

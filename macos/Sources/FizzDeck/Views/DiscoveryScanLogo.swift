@@ -5,6 +5,7 @@ import SwiftUI
 struct DiscoveryScanLogo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.controlActiveState) private var controlActiveState
     @State private var blinking = false
     @State private var foundBeat = false
     @State private var delighted = false
@@ -40,9 +41,9 @@ struct DiscoveryScanLogo: View {
         .accessibilityValue(expression == .ingesting ? FizzL10n.text("正在收纳项目", "Receiving projects")
                             : celebrating || delighted ? FizzL10n.text("开心", "Delighted") : "")
         .help(FizzL10n.text("点一下 Fizz 看看", "Click Fizz"))
-        .task(id: reduceMotion) {
+        .task(id: reduceMotion || controlActiveState == .inactive) {
             blinking = false
-            guard !reduceMotion else { return }
+            guard !reduceMotion, controlActiveState != .inactive else { return }
             do {
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(2400))
@@ -80,6 +81,21 @@ struct DiscoveryScanLogo: View {
     }
 }
 
+enum DiscoveryMascotPlayback {
+    static let gazeWindow: TimeInterval = 0.30
+    static let beatWindow: TimeInterval = 0.55
+    static let celebrateWindow: TimeInterval = 0.95
+
+    static func needsContinuousPlayback(
+        expression: DiscoveryMascotExpression,
+        colorScheme: ColorScheme,
+        reduceMotion: Bool
+    ) -> Bool {
+        !reduceMotion && colorScheme == .dark
+            && (expression == .scanStart || expression == .looking || expression == .ingesting)
+    }
+}
+
 private struct MascotSceneRepresentable: NSViewRepresentable {
     let expression: DiscoveryMascotExpression
     let gazeX: Double
@@ -98,17 +114,18 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
         view.backgroundColor = .clear
         view.wantsLayer = true
         view.layer?.isOpaque = false
-        view.antialiasingMode = .multisampling4X
+        view.antialiasingMode = .multisampling2X
         view.autoenablesDefaultLighting = false
         view.rendersContinuously = false
+        view.isPlaying = false
         view.scene = context.coordinator.scene
         view.pointOfView = context.coordinator.cameraNode
+        context.coordinator.attach(view)
         return view
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
-        view.isPlaying = !reduceMotion
-        context.coordinator.update(self)
+        context.coordinator.update(self, view: view)
     }
 
     @MainActor
@@ -128,6 +145,9 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
         private var lastFoundBeat = false
         private var lastColorScheme: ColorScheme?
         private var wasReducingMotion = false
+        private var playbackToken = 0
+        private var continuousPlayback = false
+        private var playbackUntil: Date?
 
         private struct Pose: Equatable {
             let expression: DiscoveryMascotExpression
@@ -178,6 +198,12 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
             if let screen = head.childNode(withName: "VisorScreen", recursively: true) {
                 mountFace(on: screen)
             }
+        }
+
+        func attach(_ view: SCNView) {
+            view.isPlaying = false
+            view.rendersContinuously = false
+            view.needsDisplay = true
         }
 
         private func mountFace(on screen: SCNNode) {
@@ -245,21 +271,25 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
             scene.rootNode.addChildNode(node)
         }
 
-        func update(_ state: MascotSceneRepresentable) {
+        func update(_ state: MascotSceneRepresentable, view: SCNView) {
             if state.colorScheme != lastColorScheme {
                 applyFrostedAppearance(state.colorScheme)
                 lastColorScheme = state.colorScheme
                 lastPose = nil
             }
             let still = state.reduceMotion
-            let x = still ? 0 : Int((state.gazeX * 16).rounded())
-            let y = still ? 0 : Int((state.gazeY * 16).rounded())
+            let x = still ? 0 : Int((state.gazeX * 6).rounded())
+            let y = still ? 0 : Int((state.gazeY * 6).rounded())
             let pose = Pose(expression: state.expression, x: x, y: y,
                             blinking: !still && state.blinking && state.expression != .ingesting,
                             happyEyes: !still && state.foundBeat)
             let changedExpression = pose.expression != lastPose?.expression
+            let animatedHead = !still && lastPose != nil && (
+                changedExpression || pose.x != lastPose?.x || pose.y != lastPose?.y
+            )
+            var playbackWindow: TimeInterval?
             if pose != lastPose {
-                let gazeX = Double(x) / 16, gazeY = Double(y) / 16
+                let gazeX = Double(x) / 6, gazeY = Double(y) / 6
                 if let texture = MascotOLEDVisorRenderer.render(expression: pose.expression, gazeX: gazeX, gazeY: gazeY,
                                                                blinking: pose.blinking, happyEyes: pose.happyEyes,
                                                                colorScheme: state.colorScheme) {
@@ -275,6 +305,7 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
                 headPivot.eulerAngles = SCNVector3(pitch, yaw, still ? 0 : roll)
                 SCNTransaction.commit()
                 lastPose = pose
+                if animatedHead { playbackWindow = DiscoveryMascotPlayback.gazeWindow }
             }
             if changedExpression || still != wasReducingMotion { updateGlow(for: pose.expression, animated: !still) }
 
@@ -285,21 +316,74 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
                 orb.removeAnimation(forKey: "pulse")
             } else if !still {
                 if pose.expression == .celebrating {
-                    if changedExpression { celebrate() }
+                    if changedExpression {
+                        celebrate()
+                        playbackWindow = DiscoveryMascotPlayback.celebrateWindow
+                    }
                 } else if pose.expression == .ingesting {
                     if changedExpression {
                         bounce.removeAction(forKey: "beat")
                         bounce.runAction(.sequence([.wait(duration: 0.33), hop(height: 0.048, duration: 0.19),
                                                     .wait(duration: 0.06), hop(height: 0.034, duration: 0.17)]), forKey: "beat")
+                        playbackWindow = DiscoveryMascotPlayback.celebrateWindow
                     }
-                } else if lastTap != state.tapSequence { beat(height: 0.14, yaw: 0.23) }
-                else if state.foundBeat && !lastFoundBeat { beat(height: 0.09) }
-                else if state.scanPulseID != nil && state.scanPulseID != lastScan { beat(height: 0.045) }
+                } else if lastTap != state.tapSequence {
+                    beat(height: 0.14, yaw: 0.23)
+                    playbackWindow = DiscoveryMascotPlayback.beatWindow
+                } else if state.foundBeat && !lastFoundBeat {
+                    beat(height: 0.09)
+                    playbackWindow = DiscoveryMascotPlayback.beatWindow
+                } else if state.scanPulseID != nil && state.scanPulseID != lastScan {
+                    beat(height: 0.045)
+                    playbackWindow = DiscoveryMascotPlayback.beatWindow
+                }
             }
             lastTap = state.tapSequence
             lastFoundBeat = state.foundBeat
             lastScan = state.scanPulseID
             wasReducingMotion = still
+
+            let continuous = DiscoveryMascotPlayback.needsContinuousPlayback(
+                expression: pose.expression,
+                colorScheme: state.colorScheme,
+                reduceMotion: still
+            )
+            updatePlayback(continuous: continuous, window: playbackWindow, view: view)
+        }
+
+        private func updatePlayback(continuous: Bool, window: TimeInterval?, view: SCNView) {
+            if continuous {
+                continuousPlayback = true
+                playbackUntil = nil
+                playbackToken &+= 1
+                view.isPlaying = true
+                return
+            }
+
+            continuousPlayback = false
+            if let window {
+                playbackToken &+= 1
+                let token = playbackToken
+                playbackUntil = Date().addingTimeInterval(window)
+                view.isPlaying = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + window) { [weak self, weak view] in
+                    guard let self, let view, self.playbackToken == token, !self.continuousPlayback else { return }
+                    self.playbackUntil = nil
+                    view.isPlaying = false
+                    view.needsDisplay = true
+                }
+                return
+            }
+
+            if let playbackUntil, playbackUntil > Date() {
+                view.isPlaying = true
+                return
+            }
+
+            playbackUntil = nil
+            playbackToken &+= 1
+            view.isPlaying = false
+            view.needsDisplay = true
         }
 
         private let basePitch: CGFloat = 0.06
@@ -406,8 +490,26 @@ private enum MascotStudioLighting {
 }
 
 private enum MascotOLEDVisorRenderer {
+    private final class Texture: NSObject {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+
+    /// Reuses visor bitmaps while the head turns and blinks, instead of allocating a context each frame.
+    private static let cache: NSCache<NSString, Texture> = {
+        let cache = NSCache<NSString, Texture>()
+        cache.countLimit = 36
+        return cache
+    }()
+
     static func render(expression: DiscoveryMascotExpression, gazeX: Double, gazeY: Double,
                        blinking: Bool, happyEyes: Bool, colorScheme: ColorScheme) -> CGImage? {
+        let stepX = Int((gazeX * 16).rounded())
+        let stepY = Int((gazeY * 16).rounded())
+        let scheme = colorScheme == .dark ? "dark" : "light"
+        let cacheKey = "\(expression)/\(stepX)/\(stepY)/\(blinking)/\(happyEyes)/\(scheme)" as NSString
+        if let cached = cache.object(forKey: cacheKey) { return cached.image }
+
         let width = 280, height = 196
         let space = CGColorSpaceCreateDeviceRGB()
         let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
@@ -415,8 +517,8 @@ private enum MascotOLEDVisorRenderer {
                                   space: space, bitmapInfo: flags) else { return nil }
 
         let inkColor = FizzTheme.mascotInk(for: colorScheme)
-        let offsetX = CGFloat(gazeX) * 12
-        let offsetY = CGFloat(-gazeY) * 11
+        let offsetX = CGFloat(stepX) * 12 / 16
+        let offsetY = CGFloat(-stepY) * 11 / 16
         let left = CGPoint(x: 76 + offsetX, y: 116 + offsetY)
         let right = CGPoint(x: 204 + offsetX, y: 116 + offsetY)
         let ink = inkColor.cgColor
@@ -451,7 +553,9 @@ private enum MascotOLEDVisorRenderer {
         ctx.translateBy(x: -mouth.x, y: -mouth.y)
         drawMouth(expression: expression, happyEyes: happyEyes, center: mouth, in: ctx)
         ctx.restoreGState()
-        return ctx.makeImage()
+        guard let image = ctx.makeImage() else { return nil }
+        cache.setObject(Texture(image), forKey: cacheKey)
+        return image
     }
 
     private static func drawEye(center: CGPoint, width: CGFloat, height: CGFloat, in ctx: CGContext) {

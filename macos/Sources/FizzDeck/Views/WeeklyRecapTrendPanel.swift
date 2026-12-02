@@ -2,6 +2,7 @@ import Charts
 import SwiftUI
 
 struct WeeklyRecapTrendPanel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let analysis: WeeklyRecapAnalysis
     let compact: Bool
     @Binding var metric: WeeklyRecapMetric
@@ -24,6 +25,8 @@ struct WeeklyRecapTrendPanel: View {
                             .font(FizzTypography.caption).foregroundStyle(.secondary)
                         Text(metric.label(values.isEmpty ? nil : total))
                             .fizzHeroFigure().lineLimit(1)
+                            .contentTransition(reduceMotion ? .identity : .numericText())
+                            .animation(WeeklyRecapTransition.numericAnimation(reduceMotion: reduceMotion), value: total)
                         if total > 0 {
                             CompositionStrip(items: items, weight: { $0.value ?? 0 }, tint: { color($0.id) },
                                              onSelect: { select($0.id) })
@@ -155,6 +158,9 @@ struct WeeklyRecapTrendPanel: View {
                     .accessibilityHidden(true)
                 }
                 .accessibilityLabel(FizzL10n.text("按项目堆叠的\(metric.title)趋势", "\(metric.title) by project"))
+                .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: metric)
+                .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: analysis.bucketStarts)
+                .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: hiddenProjects)
             }
         } else {
             Text(hiddenProjects.count == analysis.projects.count ? FizzL10n.text("没有选中的项目", "No projects selected") : FizzL10n.text("所选项目没有\(metric.title)记录", "No \(metric.title.lowercased()) recorded for these projects"))

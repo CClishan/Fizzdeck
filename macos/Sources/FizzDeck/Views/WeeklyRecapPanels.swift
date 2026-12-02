@@ -1,20 +1,20 @@
 import SwiftUI
 
 struct WeeklyRecapRhythmPanel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let analysis: WeeklyRecapAnalysis
 
     var body: some View {
         Panel(title: FizzL10n.text("活跃节奏", "Activity"), symbol: "calendar", fillHeight: true) {
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: FizzSpacing.grid) {
+                HStack(alignment: .top, spacing: FizzSpacing.section) {
                     calendarSummary.fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 0)
-                    facts.frame(minWidth: 156, maxWidth: 224)
+                    wideFacts.frame(maxWidth: .infinity, alignment: .topLeading)
                 }
                 VStack(alignment: .leading, spacing: FizzSpacing.grid) {
                     calendarSummary
                     FizzSectionDivider()
-                    facts
+                    narrowFacts
                 }
             }
         }
@@ -34,17 +34,56 @@ struct WeeklyRecapRhythmPanel: View {
         }
     }
 
-    private var facts: some View {
-        VStack(spacing: 7) {
-            fact(FizzL10n.text("最忙的一天", "Busiest day"), analysis.busiestDay.map {
-                let date = Format.monthDay($0.date)
-                return FizzL10n.text("\(date) · \($0.sessions) 次", "\(date) · \(SessionSummaryText.englishCount($0.sessions, "session"))")
-            } ?? "—")
-            fact(FizzL10n.text("最长一次对话", "Longest session"), WeeklyRecapMetric.agentTime.label(analysis.longestSession?.record.agentTimeSeconds.map(Double.init)))
-            fact(FizzL10n.text("平均单次时长", "Average session time"), WeeklyRecapMetric.agentTime.label(analysis.totals.averageSeconds))
-            fact(FizzL10n.text("平均单次花费", "Average session cost"), WeeklyRecapMetric.cost.label(analysis.totals.averageCost))
+    private struct RhythmFact: Identifiable {
+        let title: String
+        let value: String
+        var id: String { title }
+    }
+
+    private var rhythmFacts: [RhythmFact] {
+        [
+            RhythmFact(
+                title: FizzL10n.text("最忙的一天", "Busiest day"),
+                value: analysis.busiestDay.map {
+                    let date = Format.monthDay($0.date)
+                    return FizzL10n.text("\(date) · \($0.sessions) 次", "\(date) · \(SessionSummaryText.englishCount($0.sessions, "session"))")
+                } ?? "—"
+            ),
+            RhythmFact(
+                title: FizzL10n.text("最长一次对话", "Longest session"),
+                value: WeeklyRecapMetric.agentTime.label(analysis.longestSession?.record.agentTimeSeconds.map(Double.init))
+            ),
+            RhythmFact(
+                title: FizzL10n.text("平均单次时长", "Average session time"),
+                value: WeeklyRecapMetric.agentTime.label(analysis.totals.averageSeconds)
+            ),
+            RhythmFact(
+                title: FizzL10n.text("平均单次花费", "Average session cost"),
+                value: WeeklyRecapMetric.cost.label(analysis.totals.averageCost)
+            ),
+        ]
+    }
+
+    private var wideFacts: some View {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: FizzSpacing.row, alignment: .leading),
+                GridItem(.flexible(), spacing: FizzSpacing.row, alignment: .leading),
+            ],
+            spacing: FizzSpacing.row
+        ) {
+            ForEach(rhythmFacts) { fact in
+                factCard(fact.title, fact.value)
+            }
         }
-        .padding(.leading, FizzSpacing.row)
+    }
+
+    private var narrowFacts: some View {
+        VStack(spacing: 7) {
+            ForEach(rhythmFacts) { fact in
+                factRow(fact.title, fact.value)
+            }
+        }
     }
 
     private var heatmap: some View {
@@ -56,9 +95,10 @@ struct WeeklyRecapRhythmPanel: View {
         calendar.locale = FizzL10n.locale
         let weekdays = calendar.veryShortStandaloneWeekdaySymbols
         let first = cells.first.map { (calendar.component(.weekday, from: $0.date) - 1 - blanks + 7) % 7 } ?? 0
-        let cellSize: CGFloat = 14
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
+        let cellSize: CGFloat = 16
+        let cellSpacing: CGFloat = 5
+        return VStack(alignment: .leading, spacing: cellSpacing) {
+            HStack(spacing: cellSpacing) {
                 ForEach(0..<7) { day in
                     Text(weekdays[(first + day) % 7])
                         .font(FizzTypography.micro(.medium)).foregroundStyle(.secondary)
@@ -67,7 +107,7 @@ struct WeeklyRecapRhythmPanel: View {
             }
             .accessibilityHidden(true)
             ForEach(0..<weeks, id: \.self) { week in
-                HStack(spacing: 4) {
+                HStack(spacing: cellSpacing) {
                     ForEach(0..<7) { day in
                         let index = week * 7 + day - blanks
                         if cells.indices.contains(index) {
@@ -99,13 +139,33 @@ struct WeeklyRecapRhythmPanel: View {
             Text(label).font(FizzTypography.caption).foregroundStyle(.secondary)
             Text(value.formatted(.number.locale(FizzL10n.locale)))
                 .font(FizzTypography.codeFont(14, weight: .semibold))
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .animation(WeeklyRecapTransition.numericAnimation(reduceMotion: reduceMotion), value: value)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(FizzL10n.text("\(value) 天", "\(SessionSummaryText.englishCount(value, "day"))"))
     }
 
-    private func fact(_ title: String, _ value: String) -> some View {
+    private func factCard(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(FizzTypography.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            Text(value)
+                .font(FizzTypography.body(.medium))
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(FizzSpacing.row)
+        .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func factRow(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: FizzSpacing.row)
@@ -117,6 +177,7 @@ struct WeeklyRecapRhythmPanel: View {
 }
 
 struct WeeklyRecapDistributionPanel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let analysis: WeeklyRecapAnalysis
     @Binding var byWeekday: Bool
 
@@ -152,11 +213,15 @@ struct WeeklyRecapDistributionPanel: View {
                             .fill(count == 0 ? FizzTheme.hairline : ProjectAccentColor.slate.opacity(count == peak ? 1 : 0.50))
                             .frame(height: max(2, CGFloat(count) * 112 / CGFloat(peak)))
                             .frame(maxWidth: .infinity).frame(height: 112, alignment: .bottom)
+                            .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: count)
+                            .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: byWeekday)
                             .contentShape(Rectangle()).help(label)
                             .accessibilityElement(children: .ignore).accessibilityLabel(label)
                             .accessibilityAddTraits(.isStaticText)
                     }
                 }
+                .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: counts)
+                .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: byWeekday)
                 HStack(spacing: byWeekday ? 7 : 3) {
                     if byWeekday {
                         ForEach(weekdays.short.indices, id: \.self) { index in

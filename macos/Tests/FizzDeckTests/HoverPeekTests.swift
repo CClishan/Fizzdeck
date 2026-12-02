@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import XCTest
 @testable import FizzDeck
 
@@ -104,6 +106,7 @@ final class HoverPeekTests: XCTestCase {
             XCTAssertEqual(model.conversationSummary, "Review [redacted]"); XCTAssertFalse(model.metadata.contains(secret))
             var writes: [String] = []
             let card = HoverPeekCard(model: model, project: p, copyMode: .pro,
+                                     snapshot: HandoffCardBuilder.snapshot(project: p, copyMode: .pro),
                                      item: .init(source: UUID(), target: target, keyboard: false), peek: controller,
                                      writeHandoff: { writes.append($0) })
             XCTAssertTrue(writes.isEmpty)
@@ -114,8 +117,50 @@ final class HoverPeekTests: XCTestCase {
         }
     }
 
+    func testCompactPeekDropsStoppedPortsAndKeepsTheRunningListener() {
+        FizzL10n.$languageOverride.withValue(.chinese) {
+            XCTAssertEqual(HandoffCompactCopy.identityLine(branch: "main", dirtyCount: 2), "⎇ main · 2 个改动")
+            XCTAssertFalse(HandoffCompactCopy.identityLine(branch: "main", dirtyCount: 2)?.contains("端口未启动") ?? true)
+        }
+        FizzL10n.$languageOverride.withValue(.english) {
+            XCTAssertEqual(HandoffCompactCopy.identityLine(branch: "main", dirtyCount: 1), "⎇ main · 1 change")
+        }
+        XCTAssertEqual(HandoffCompactCopy.identityLine(branch: nil, dirtyCount: 0), nil)
+        XCTAssertNil(HandoffCompactCopy.runningPortToken(portRunning: false, port: 5173))
+        XCTAssertNil(HandoffCompactCopy.runningPortToken(portRunning: true, port: 0))
+        XCTAssertEqual(HandoffCompactCopy.runningPortToken(portRunning: true, port: 5173), ":5173")
+        XCTAssertEqual(HandoffCompactCopy.hoverPadding, 14)
+        XCTAssertEqual(HandoffCompactCopy.sectionSpacing, 12)
+        XCTAssertEqual(HandoffCompactCopy.goalLineLimit, 2)
+        XCTAssertTrue((316...320).contains(HoverPeekPlacement.cardWidth))
+    }
+
+    @MainActor func testCompactPeekIsShorterThanTheFullPass() {
+        FizzL10n.$languageOverride.withValue(.chinese) {
+            var host = project()
+            host.branch = "main"
+            host.stacks = [StackGroup(key: "framework", label: "框架", items: ["TypeScript", "Vite", "React"])]
+            host.run = RunConfig(command: "npm run dev", port: 5173, previewURL: nil)
+            host.port = .stopped
+            host.test = TestCommand(label: "npm test", command: "npm test")
+            let snapshot = HandoffCardBuilder.snapshot(project: host, copyMode: .plain)
+            XCTAssertFalse(snapshot.portRunning)
+            XCTAssertTrue(snapshot.portLabel.contains("端口未启动"))
+            let full = HandoffVisualCard(snapshot: snapshot, project: host, style: .full, showsSurface: false)
+                .frame(width: HoverPeekPlacement.cardWidth)
+            let compact = HandoffVisualCard(snapshot: snapshot, project: host, style: .compact, showsSurface: false)
+                .frame(width: HoverPeekPlacement.cardWidth)
+            let fullHost = NSHostingView(rootView: full)
+            let compactHost = NSHostingView(rootView: compact)
+            fullHost.layoutSubtreeIfNeeded()
+            compactHost.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(fullHost.fittingSize.height, compactHost.fittingSize.height + 40)
+        }
+    }
+
     func testCardFlipsAtViewportEdgesWithoutTakingTheSourceHitArea() {
-        let window = CGRect(x: 0, y: 0, width: 920, height: 540), size = CGSize(width: 284, height: 170)
+        XCTAssertEqual(HoverPeekPlacement.cardWidth, 320)
+        let window = CGRect(x: 0, y: 0, width: 920, height: 540), size = CGSize(width: HoverPeekPlacement.cardWidth, height: 170)
         for source in [CGRect(x: 12, y: 440, width: 215, height: 27), CGRect(x: 742, y: 8, width: 140, height: 24),
                        CGRect(x: 290, y: 240, width: 100, height: 24)] {
             for sidebar in [true, false] {
@@ -164,6 +209,70 @@ final class HoverPeekTests: XCTestCase {
         c.dismiss(returnFocus: true); c.dismiss(returnFocus: true); XCTAssertEqual(restored, 1)
         c.showFromKeyboard(a, target: .project(path)) { restored += 1 }; c.remove(a)
         XCTAssertEqual(restored, 1); XCTAssertNil(c.visible)
+    }
+
+    func testSessionTicketProjectsMemoryAndRoutesErrorsToTheFixHandoff() throws {
+        let secret = "sk-proj-" + String(repeating: "x", count: 40)
+        try FizzL10n.$languageOverride.withValue(.english) {
+            var failed = record("codex", "fix")
+            failed.lastUser = "Fix the layout"
+            failed.lastError = "Error: boom \(secret)"
+            failed.endedWithError = true
+            failed.turnCount = 6
+            failed.durationMinutes = 12
+            failed.model = "gpt-5.1"
+            failed.touchedFiles = (1...5).map { "src/File\($0).swift" }
+            var workspace = record("cursor", "fix", offset: 10)
+            workspace.kind = .workspaceSummary
+            let host = project([workspace, failed])
+            let target = HoverPeekTarget.session(projectPath: path, sessionID: failed.stableID)
+            XCTAssertEqual(target.path, path)
+            XCTAssertNil(HoverPeekModel.make(target, project: host, copyMode: .plain, summaries: [:]))
+
+            let ticket = try XCTUnwrap(SessionTicket.make(
+                project: host, sessionID: failed.stableID,
+                activeSessionIDs: [failed.stableID], now: date.addingTimeInterval(90)
+            ))
+            XCTAssertEqual(ticket.projectName, "App")
+            XCTAssertEqual(ticket.tool, "codex")
+            XCTAssertEqual(ticket.model, "gpt-5.1")
+            XCTAssertEqual(ticket.question, "Fix the layout")
+            XCTAssertEqual(ticket.duration, "12 min")
+            XCTAssertEqual(ticket.turnCount, 6)
+            XCTAssertFalse(ticket.relativeTime.isEmpty)
+            XCTAssertEqual(ticket.files, ["src/File1.swift", "src/File2.swift", "src/File3.swift", "src/File4.swift"])
+            XCTAssertTrue(ticket.aiWorking)
+            XCTAssertTrue(ticket.canResume)
+            XCTAssertTrue(ticket.endedWithError)
+            XCTAssertEqual(ticket.handoffScenario, .fixError)
+            XCTAssertEqual(SessionTicket.handoffScenario(endedWithError: false), .resume)
+            XCTAssertTrue(ticket.conclusion?.contains("[redacted]") == true)
+            XCTAssertFalse(ticket.conclusion?.contains(secret) == true)
+            XCTAssertNil(SessionTicket.make(project: host, sessionID: workspace.stableID))
+            XCTAssertNil(SessionTicket.make(project: host, sessionID: "missing"))
+
+            var note = record("cursor", "note", offset: 20)
+            note.lastUser = "Write the notes"
+            let calm = try XCTUnwrap(SessionTicket.make(project: project([note]), sessionID: note.stableID, now: date))
+            XCTAssertEqual(calm.question, "Write the notes")
+            XCTAssertFalse(calm.canResume)
+            XCTAssertFalse(calm.endedWithError)
+            XCTAssertEqual(calm.handoffScenario, .resume)
+            XCTAssertNil(calm.conclusion)
+
+            var done = record("claude", "done", offset: 40)
+            done.lastUser = "Ship it"
+            let cached = SessionAISummary(
+                sessionStableID: done.stableID, headline: "Ship it", blockerOrNext: "Run the suite",
+                isAIGenerated: true, generatedAt: date, fingerprint: SummaryCacheStore.sessionFingerprint(for: done)
+            )
+            let summarized = try XCTUnwrap(SessionTicket.make(
+                project: project([done]), sessionID: done.id, summaries: [done.stableID: cached], now: date
+            ))
+            XCTAssertEqual(summarized.conclusion, "Run the suite")
+            XCTAssertEqual(summarized.handoffScenario, .resume)
+            XCTAssertTrue(summarized.canResume)
+        }
     }
 
     private struct Wake: Sendable { let duration: Duration; let release: @Sendable () -> Void }

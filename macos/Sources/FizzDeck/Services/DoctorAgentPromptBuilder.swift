@@ -7,6 +7,39 @@ enum DoctorAgentLaunchChoice: Equatable, Sendable {
     case openTerminal
 }
 
+struct DoctorAgentChannel: Equatable, Sendable {
+    enum Mark: Equatable, Sendable {
+        case conversation(tool: String)
+        case terminal
+    }
+
+    let mark: Mark
+    let title: String
+
+    static func preview(_ choice: DoctorAgentLaunchChoice) -> Self {
+        switch choice {
+        case .resume(let tool, _):
+            Self(
+                mark: .conversation(tool: tool),
+                title: FizzL10n.text(
+                    "继续 \(HomeDashboardModel.toolTitle(tool)) 对话",
+                    "Resume \(HomeDashboardModel.toolTitle(tool))"
+                )
+            )
+        case .startCLI(let tool):
+            Self(
+                mark: .conversation(tool: tool),
+                title: FizzL10n.text(
+                    "打开 \(HomeDashboardModel.toolTitle(tool))",
+                    "Open \(HomeDashboardModel.toolTitle(tool))"
+                )
+            )
+        case .openTerminal:
+            Self(mark: .terminal, title: FizzL10n.text("打开终端", "Open Terminal"))
+        }
+    }
+}
+
 enum DoctorAgentPromptBuilder {
     static func build(project: RepoProject, issue: DoctorIssue) -> String {
         let branch = project.branch?.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -4,8 +4,8 @@ set -euo pipefail
 APP_NAME="FizzDeck"
 BUNDLE_ID="com.a003.fizzdeck"
 MIN_SYSTEM_VERSION="26.0"
-VERSION="${VERSION:-0.9.16}"
-BUILD_NUM="${BUILD_NUM:-49}"
+VERSION="${VERSION:-0.9.17}"
+BUILD_NUM="${BUILD_NUM:-57}"
 CONFIG="release"
 SKIP_FINDER_LAYOUT=0
 OUTPUT_DMG=""
@@ -64,8 +64,8 @@ usage: package_dmg.sh [options]
 
 Options:
   --output <path>          Custom DMG output path
-  --version <ver>          App version (default: 0.9.16, env: VERSION)
-  --build-num <num>        Bundle build number (default: 49, env: BUILD_NUM)
+  --version <ver>          App version (default: 0.9.17, env: VERSION)
+  --build-num <num>        Bundle build number (default: 57, env: BUILD_NUM)
   --sign-identity <id>     Developer ID Application identity
                            (or set DEVELOPER_ID_APP)
   --notarize               Submit the signed DMG with notarytool and staple it
@@ -126,6 +126,9 @@ trap cleanup EXIT
 
 echo "Building $APP_NAME ($CONFIG)..."
 SWIFT_FLAGS=(--package-path "$ROOT_DIR" -c "$CONFIG")
+if [[ "$CONFIG" == "release" ]]; then
+  SWIFT_FLAGS+=(-Xlinker -dead_strip)
+fi
 if [[ -n "${SWIFT_SCRATCH_PATH:-}" ]]; then
   SWIFT_FLAGS+=(--scratch-path "$SWIFT_SCRATCH_PATH")
 fi
@@ -139,14 +142,19 @@ BUILD_BIN_DIR="$(swift build "${SWIFT_FLAGS[@]}" --show-bin-path)"
 APP_CONTENTS="$STAGE_APP/Contents"
 APP_MACOS="$APP_CONTENTS/MacOS"
 APP_RESOURCES="$APP_CONTENTS/Resources"
+APP_BINARY="$APP_MACOS/$APP_NAME"
 mkdir -p "$APP_MACOS" "$APP_RESOURCES"
 
-cp "$BUILD_BIN_DIR/$APP_NAME" "$APP_MACOS/$APP_NAME"
+cp "$BUILD_BIN_DIR/$APP_NAME" "$APP_BINARY"
 cp "$BUILD_BIN_DIR/fizzdeck-mcp" "$APP_MACOS/fizzdeck-mcp"
-chmod +x "$APP_MACOS/$APP_NAME"
+chmod +x "$APP_BINARY"
 bash "$ROOT_DIR/script/bundle_icons.sh" "$APP_RESOURCES" "$MIN_SYSTEM_VERSION"
 cp -R "$ROOT_DIR/Resources/en.lproj" "$ROOT_DIR/Resources/zh-Hans.lproj" "$APP_RESOURCES/"
 "$ROOT_DIR/script/bundle_intents.sh" "$APP_RESOURCES" "$BUILD_BIN_DIR"
+if [[ "$CONFIG" == "release" ]]; then
+  strip -x "$APP_BINARY"
+  strip -x "$APP_MACOS/fizzdeck-mcp"
+fi
 
 cat >"$APP_CONTENTS/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

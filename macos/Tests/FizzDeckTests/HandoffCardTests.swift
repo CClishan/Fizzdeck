@@ -337,6 +337,130 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
         XCTAssertTrue(notes.markdown.contains("未识别到测试命令"))
     }
 
+    func testSnapshotProjectsThreeScenariosAndMatchesRedactedMarkdown() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let secret = "sk-proj-" + String(repeating: "b", count: 24)
+        let session = SessionRecord(
+            tool: "claude", id: "s1", cwd: "/tmp/todo-app", startedAt: now.addingTimeInterval(-600),
+            modified: now.addingTimeInterval(-300), lastUser: "Continue touch support", kind: .conversation,
+            model: "claude-sonnet-4-5", firstUser: "加上拖拽排序，密钥是 \(secret)",
+            touchedFiles: ["src/App.jsx", "src/TodoList.jsx"], endedWithError: true
+        )
+        var project = makeProject(
+            displayName: "todo-app", dirtyCount: 3, ahead: 1,
+            stacks: [StackGroup(key: "fe", label: "前端", items: ["React", "Vite"])],
+            run: RunConfig(command: "npm run dev", port: 3000, previewURL: nil),
+            sessions: [session]
+        )
+        project.test = TestCommand(label: "测试", command: "npm test")
+        project.port = .running
+
+        let resume = HandoffCardBuilder.snapshot(project: project, sessionLimit: 1, copyMode: .plain, now: now)
+        let resumeCard = HandoffCardBuilder.build(project: project, sessionLimit: 1, copyMode: .plain, now: now)
+        XCTAssertEqual(resume.scenario, .resume)
+        XCTAssertEqual(resume.markdown, resumeCard.markdown)
+        XCTAssertEqual(resume.characterCount, resumeCard.characterCount)
+        XCTAssertEqual(resume.redactedCount, resumeCard.redactedCount)
+        XCTAssertEqual(resume.includedSessionCount, 1)
+        XCTAssertEqual(resume.projectName, "todo-app")
+        XCTAssertEqual(resume.branch, "main")
+        XCTAssertEqual(resume.dirtyCount, 3)
+        XCTAssertEqual(resume.stacks, ["React", "Vite"])
+        XCTAssertEqual(resume.runCommand, "npm run dev")
+        XCTAssertEqual(resume.testCommand, "npm test")
+        XCTAssertTrue(resume.portRunning)
+        XCTAssertEqual(resume.portLabel, "端口运行中 · :3000")
+        XCTAssertEqual(resume.goal, "Continue touch support")
+        XCTAssertTrue(resume.nextStep.contains("先复查最近对话报告的失败"))
+        XCTAssertEqual(resume.changedFiles, ["src/App.jsx", "src/TodoList.jsx"])
+        XCTAssertEqual(resume.recentRelays.count, 1)
+        XCTAssertEqual(resume.recentRelays[0].tool, .claude)
+        XCTAssertEqual(resume.recentRelays[0].toolTitle, "Claude Code")
+        XCTAssertEqual(resume.recentRelays[0].model, "claude-sonnet-4-5")
+        XCTAssertTrue(resume.recentRelays[0].endedWithError)
+        XCTAssertTrue(resume.recentRelays[0].intent.contains("[已脱敏]"))
+        XCTAssertNil(resume.failureExcerpt)
+        XCTAssertNil(resume.backgroundNote)
+        XCTAssertEqual(resume.generatedAt, now)
+        assertRedacted(resume, secret: secret)
+        XCTAssertEqual(resume.confirmedRedacted(), resume)
+
+        let fixtureTail = "fizzdeck-log-fixture-tail"
+        let local = HandoffFailure(
+            source: .tests, timestamp: now.addingTimeInterval(-60),
+            output: "Sources/Feed.swift:12: error: missing decoder\nTEST_API_KEY=\(String(repeating: "a", count: 760) + fixtureTail)",
+            exitCode: 1
+        )
+        let repair = HandoffCardBuilder.snapshot(project: project, scenario: .fixError, localFailure: local, now: now)
+        let repairCard = HandoffCardBuilder.build(project: project, scenario: .fixError, localFailure: local, now: now)
+        XCTAssertEqual(repair.markdown, repairCard.markdown)
+        XCTAssertEqual(repair.redactedCount, repairCard.redactedCount)
+        XCTAssertEqual(repair.includedSessionCount, 0)
+        XCTAssertEqual(repair.failureHeadline, "测试 · 1 分钟前 · 退出码 1")
+        XCTAssertTrue(repair.failureExcerpt?.contains("missing decoder") == true)
+        XCTAssertTrue(repair.failureExcerpt?.contains("TEST_API_KEY=[已脱敏]") == true)
+        XCTAssertFalse(repair.failureExcerpt?.contains(fixtureTail) == true)
+        XCTAssertTrue(repair.nextStep.contains("最小修复"))
+        XCTAssertEqual(repair.recentRelays.count, 1)
+        XCTAssertNil(repair.backgroundNote)
+        assertRedacted(repair, secret: secret)
+
+        project.intro = ProjectIntro(text: "本地任务面板。", source: "README.md")
+        project.note = "TEST_API_KEY=\(secret)"
+        let notes = HandoffCardBuilder.snapshot(project: project, scenario: .notes, now: now)
+        let notesCard = HandoffCardBuilder.build(project: project, scenario: .notes, now: now)
+        XCTAssertEqual(notes.markdown, notesCard.markdown)
+        XCTAssertEqual(notes.redactedCount, notesCard.redactedCount)
+        XCTAssertEqual(notes.includedSessionCount, 0)
+        XCTAssertTrue(notes.recentRelays.isEmpty)
+        XCTAssertNil(notes.goal)
+        XCTAssertNil(notes.failureExcerpt)
+        XCTAssertTrue(notes.backgroundNote?.contains("本地任务面板。") == true)
+        XCTAssertTrue(notes.backgroundNote?.contains("TEST_API_KEY=[已脱敏]") == true)
+        XCTAssertEqual(notes.runCommand, "npm run dev")
+        XCTAssertEqual(notes.testCommand, "npm test")
+        XCTAssertTrue(notes.nextStep.contains("启动命令"))
+        XCTAssertTrue(notes.changedFiles.isEmpty)
+        assertRedacted(notes, secret: secret)
+
+        project.gitLoadState = .pending
+        project.branch = "API_TOKEN=\(secret)"
+        let pending = HandoffCardBuilder.snapshot(project: project, now: now)
+        XCTAssertEqual(pending.dirtyCount, 0)
+        XCTAssertTrue(pending.statusSummary.contains("未取得可确认的 Git 工作区状态"))
+        XCTAssertFalse(pending.branch?.contains(secret) == true)
+        XCTAssertTrue(pending.branch?.contains("[已脱敏]") == true)
+        assertRedacted(pending, secret: secret)
+    }
+
+    @MainActor
+    func testHandoffCardPNGExportReturnsARealImage() throws {
+        let project = makeProject()
+        let snapshot = HandoffCardBuilder.snapshot(project: project)
+        let png = try XCTUnwrap(HandoffCardImageExporter.pngData(snapshot: snapshot, project: project, colorScheme: .light))
+        let dark = try XCTUnwrap(HandoffCardImageExporter.pngData(snapshot: snapshot, project: project, colorScheme: .dark))
+        let signature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        XCTAssertGreaterThan(png.count, 32)
+        XCTAssertGreaterThan(dark.count, 32)
+        XCTAssertTrue(png.starts(with: signature))
+        XCTAssertTrue(dark.starts(with: signature))
+        XCTAssertNotEqual(png, dark)
+    }
+
+    private func assertRedacted(_ snapshot: HandoffCardSnapshot, secret: String) {
+        let fields = [
+            snapshot.projectName, snapshot.displayPath, snapshot.branch ?? "", snapshot.statusSummary,
+            snapshot.portLabel, snapshot.stacks.joined(separator: "\n"), snapshot.goal ?? "", snapshot.nextStep,
+            snapshot.changedFiles.joined(separator: "\n"), snapshot.runCommand ?? "", snapshot.testCommand ?? "",
+            snapshot.recentRelays.map { "\($0.toolTitle)\n\($0.model ?? "")\n\($0.relativeTime)\n\($0.intent)" }.joined(separator: "\n"),
+            snapshot.failureHeadline ?? "", snapshot.failureExcerpt ?? "", snapshot.backgroundNote ?? "", snapshot.markdown,
+        ]
+        for field in fields {
+            XCTAssertFalse(field.contains(secret))
+            XCTAssertEqual(SecretRedactor.redact(field).redactedCount, 0)
+        }
+    }
+
     func testOldAIPolishPromptUsesResumeContextWithoutDiagnosticOutput() {
         let session = SessionRecord(tool: "codex", id: "error", cwd: nil, startedAt: nil, modified: Date(),
                                     lastUser: "完善导入", lastError: "LOCAL-ONLY-DIAGNOSTIC", endedWithError: true)
@@ -345,6 +469,30 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
         XCTAssertTrue(prompt.userPrompt.contains("完善导入"))
         XCTAssertFalse(prompt.userPrompt.contains("LOCAL-ONLY-DIAGNOSTIC"))
         XCTAssertTrue(HandoffCardBuilder.build(project: project, scenario: .fixError).markdown.contains("LOCAL-ONLY-DIAGNOSTIC"))
+    }
+
+    func testFullCardCleansMarkdownLinksAndKeepsGenerousSpacing() {
+        XCTAssertEqual(
+            HandoffFullCardLayout.cleanDisplayText(
+                "继续 [agy-fast](file:///Users/a003/tools/agy-fast) 的\n布局 `Sources/App.swift`"
+            ),
+            "继续 agy-fast 的 布局 Sources/App.swift"
+        )
+        XCTAssertEqual(
+            HandoffFullCardLayout.cleanDisplayText("Open file:///Users/a003/private/notes.txt next"),
+            "Open next"
+        )
+        XCTAssertGreaterThanOrEqual(HandoffFullCardLayout.sectionSpacing, 14)
+        XCTAssertGreaterThanOrEqual(HandoffFullCardLayout.outerPadding, 16)
+        XCTAssertEqual(HandoffFullCardLayout.blockPadding, 12)
+        XCTAssertEqual(HandoffFullCardLayout.blockInnerSpacing, 6)
+        XCTAssertEqual(HandoffFullCardLayout.goalLineLimit, 4)
+        XCTAssertEqual(HandoffFullCardLayout.maxFileChips, 3)
+
+        let stoppedMeta = HandoffFullCardLayout.metaLine(branch: "main", dirtyCount: 0, portRunning: false, port: 5173)
+        XCTAssertEqual(stoppedMeta, "main")
+        let runningMeta = HandoffFullCardLayout.metaLine(branch: "main", dirtyCount: 0, portRunning: true, port: 5173)
+        XCTAssertEqual(runningMeta, "main · :5173")
     }
 
     private func makeProject(

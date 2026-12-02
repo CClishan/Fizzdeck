@@ -1,136 +1,68 @@
+import ImageIO
 import SwiftUI
+
+enum ProjectFolderCardMetrics {
+    static func minHeight(showsCoverPreview: Bool) -> CGFloat {
+        148
+    }
+}
 
 struct ProjectFolderCard: View {
     @Environment(RepositoryStore.self) private var store
+    @Environment(\.projectNavigationFlight) private var navigationFlight
+    @Environment(\.handoffPeekMorph) private var handoffMorph
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let project: RepoProject
     var selecting = false
     var selected = false
     var focused = false
     var showsCoverPreview = true
+    var reportsLibraryFrame = false
     var toggleSelection: () -> Void = {}
 
     @State private var hovering = false
-    @State private var pressed = false
-
-    private let radius: CGFloat = 20
-    private let inset: CGFloat = 10
 
     var body: some View {
-        VStack(alignment: .leading, spacing: FizzSpacing.row) {
-            if showsCoverPreview {
-                LibraryCoverPreview(project: project, radius: radius - inset)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+        let showsKeyboardFocus = focused && FizzFocusVisibility.shared.showsKeyboardRing
+        return Button(action: activate) {
+            FizzGlassFolderCard(
+                isHovered: hovering,
+                isSelected: selected,
+                showsFocus: showsKeyboardFocus,
+                pages: showsCoverPreview ? .cover(project) : .ruled
+            ) {
+                pocket
             }
-
-            HStack(alignment: .center, spacing: 10) {
-                ProjectBadgeIcon(project: project, size: 32, framed: false)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 4) {
-                        Text(project.displayName)
-                            .font(FizzTypography.cardTitle)
-                            .lineLimit(1)
-
-                        if project.starred {
-                            FizzIcon(.xs, symbol: "star.fill")
-                        }
-                    }
-
-                    HStack(spacing: 5) {
-                        Text(projectSubtitle)
-                            .font(FizzTypography.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-
-                        if project.dirtyCount > 0 {
-                            TagChip(
-                                text: FizzL10n.text("\(project.dirtyCount) 处改动", SessionSummaryText.englishCount(project.dirtyCount, "change")),
-                                tint: FizzTheme.statusWarning,
-                                compact: true
-                            )
-                            .fixedSize()
-                            .help(FizzL10n.text("\(project.dirtyCount) 处未提交改动", "\(project.dirtyCount) uncommitted \(project.dirtyCount == 1 ? "change" : "changes")"))
-                        }
+            .frame(
+                maxWidth: .infinity,
+                minHeight: ProjectFolderCardMetrics.minHeight(showsCoverPreview: showsCoverPreview),
+                maxHeight: .infinity,
+                alignment: .topLeading
+            )
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering && !showsKeyboardFocus)
+            .animation(FizzMotion.fade(reduceMotion, FizzMotion.spring), value: showsCoverPreview)
+            .contentShape(GlassFolderBackShape())
+            .background {
+                if reportsLibraryFrame {
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: LibraryCardFrameKey.self,
+                            value: [project.path: proxy.frame(in: .named(LibraryBrowserSpace.name))]
+                        )
                     }
                 }
-
-                Spacer(minLength: 4)
-
-                if selecting {
-                    FizzIcon(
-                        .md, symbol: selected ? "checkmark.circle.fill" : "circle"
-                    )
-                    .foregroundStyle(selected ? Color.primary : Color.secondary.opacity(0.55))
-                    .frame(width: 18, height: 18)
-                    .accessibilityHidden(true)
-                } else if project.port == .running {
-                    PortStatusBadge(state: project.port, port: store.developmentPort(for: project))
-                } else if !showsCoverPreview, let artwork = project.artwork, !artwork.isEmpty {
-                    LibraryCoverMiniThumbnail(path: artwork)
-                }
-            }
-
-            Text(primaryDetail)
-                .font(FizzTypography.caption)
-                .foregroundStyle(project.note.isEmpty ? .secondary : .primary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 14, alignment: .topLeading)
-
-            Spacer(minLength: 0)
-
-            HStack(spacing: 5) {
-                if let stack = firstStack {
-                    TagChip(text: stack, compact: true)
-                }
-
-                Spacer(minLength: 4)
-
-                Text(Format.relative(project.recent))
-                    .font(FizzTypography.micro)
-                    .foregroundStyle(.tertiary)
-            }
-            .lineLimit(1)
-        }
-        .padding(inset)
-        .frame(
-            maxWidth: .infinity,
-            minHeight: showsCoverPreview ? 188 : 122,
-            maxHeight: .infinity,
-            alignment: .topLeading
-        )
-        .background(selected ? FizzTheme.selectedFill : hovering ? FizzTheme.elevatedFill : FizzTheme.cardFill,
-                    in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(focused ? FizzTheme.focusStroke : FizzTheme.stroke, lineWidth: FizzTheme.hairlineWidth)
-                .allowsHitTesting(false)
-        }
-        .scaleEffect(pressed ? 0.988 : 1)
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: pressed)
-        .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: showsCoverPreview)
-        .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .onTapGesture {
-            if selecting {
-                toggleSelection()
-            } else {
-                store.selectedPath = project.path
             }
         }
+        .buttonStyle(ProjectFolderPressStyle())
+        .background {
+            ProjectNavigationAnchorProbe(kind: .libraryCard, projectPath: project.path)
+        }
+        .focusEffectDisabled()
         .onHover { value in
-            withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
+            withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) {
                 hovering = value
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    if !pressed { pressed = true }
-                }
-                .onEnded { _ in
-                    pressed = false
-                }
-        )
         .help(selecting
             ? (selected ? FizzL10n.text("取消选择 \(project.displayName)", "Deselect \(project.displayName)") : FizzL10n.text("选择 \(project.displayName)", "Select \(project.displayName)"))
             : FizzL10n.text("打开 \(project.displayName)", "Open \(project.displayName)"))
@@ -138,6 +70,7 @@ struct ProjectFolderCard: View {
             ? (selected ? FizzL10n.text("取消选择 \(project.displayName)", "Deselect \(project.displayName)") : FizzL10n.text("选择 \(project.displayName)", "Select \(project.displayName)"))
             : FizzL10n.text("打开 \(project.displayName)", "Open \(project.displayName)"))
         .accessibilityHint(selecting ? FizzL10n.text("点击或按空格切换选择", "Click or press Space to toggle selection") : FizzL10n.text("点击或按回车打开项目详情，Command 加回车继续最近 AI 会话", "Press Return to open project details, or Command-Return to resume the latest AI session"))
+        .fizzPeekAnchor(for: .project(project.path))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             Button(project.starred ? FizzL10n.text("取消星标", "Unstar") : FizzL10n.text("设为星标", "Star")) {
@@ -155,49 +88,74 @@ struct ProjectFolderCard: View {
         }
     }
 
-    private var projectSubtitle: String {
-        if let branch = project.branch {
-            return "\(project.groupTitle) · \(branch)"
+    private func activate() {
+        if selecting {
+            toggleSelection()
+        } else {
+            if handoffMorph?.isFlying == true { handoffMorph?.cancel() }
+            navigationFlight?.beginEnter(
+                projectPath: project.path,
+                title: project.displayName,
+                kind: .libraryCard,
+                origin: .library,
+                reduceMotion: reduceMotion,
+                handoffMorphActive: false
+            )
+            store.selectedPath = project.path
         }
-        return project.groupTitle
     }
 
-    private var primaryDetail: String {
-        if !project.note.isEmpty { return project.note }
-        if let subject = project.lastCommit?.subject { return subject }
-        return project.intro.text
-    }
-
-    private var firstStack: String? {
-        project.stacks.first?.displayItems.first
-    }
-}
-
-private struct LibraryCoverPreview: View {
-    let project: RepoProject
-    let radius: CGFloat
-
-    var body: some View {
-        let outline = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        Rectangle()
-            .fill(FizzTheme.recessedFill)
-            .frame(height: 64)
-            .overlay {
-                if let path = project.artwork, !path.isEmpty {
-                    LibraryCoverImage(path: path) { raster }
-                } else {
-                    raster
+    private var pocket: some View {
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    ProjectAccentDot(path: project.path)
+                    Text(project.displayName)
+                        .font(FizzTypography.cardTitle)
+                        .foregroundStyle(FizzTheme.controlInk)
+                        .lineLimit(1)
+                    if project.starred {
+                        FizzIcon(.xs, symbol: "star.fill", ink: FizzTheme.amberInk)
+                    }
                 }
+                Text(projectSubtitle)
+                    .font(FizzTypography.caption)
+                    .foregroundStyle(FizzTheme.secondaryInk)
+                    .lineLimit(1)
+                Text(Format.relative(project.recent))
+                    .font(FizzTypography.micro)
+                    .foregroundStyle(FizzTheme.tertiaryInk)
+                    .lineLimit(1)
             }
-            .clipShape(outline)
-            .fizzOutline(radius: radius)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            statusMark
+        }
     }
 
-    private var raster: some View {
-        ProjectRasterStrip(project: project).padding(FizzSpacing.row)
+    @ViewBuilder
+    private var statusMark: some View {
+        if selecting {
+            FizzIcon(.md, symbol: selected ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(selected ? Color.primary : Color.secondary.opacity(0.55))
+                .frame(width: 18, height: 18)
+                .accessibilityHidden(true)
+        } else if project.port == .running {
+            PortStatusBadge(state: project.port, port: store.developmentPort(for: project))
+        }
     }
+
+    private var projectSubtitle: String {
+        var parts = [project.groupTitle]
+        if let branch = project.branch, !branch.isEmpty {
+            parts.append(branch)
+        }
+        if project.dirtyCount > 0 {
+            parts.append(FizzL10n.text("\(project.dirtyCount) 个改动", SessionSummaryText.englishCount(project.dirtyCount, "change")))
+        }
+        return parts.joined(separator: " · ")
+    }
+
 }
 
 struct ProjectRasterPattern {
@@ -233,26 +191,63 @@ struct ProjectRasterPattern {
     }
 }
 
-private struct LibraryCoverMiniThumbnail: View {
-    let path: String
+enum LibraryCoverThumbnail {
+    static let maxPixelSize = 480
+    static let cache = NSCache<NSString, NSImage>()
 
-    var body: some View {
-        LibraryCoverImage(path: path) {
-            FizzIcon(.sm, symbol: "photo")
-                .foregroundStyle(.tertiary)
+    static func cacheKey(path: String, modified: Date?, bytes: Int?) -> NSString {
+        let stamp = modified.map { String($0.timeIntervalSince1970) } ?? "-"
+        let size = bytes.map(String.init) ?? "-"
+        return "\(path)|\(stamp)|\(size)" as NSString
+    }
+
+    static func cachedImage(at path: String) -> NSImage? {
+        cache.object(forKey: currentKey(for: path))
+    }
+
+    static func load(at path: String) async -> NSImage? {
+        let key = currentKey(for: path)
+        if let cached = cache.object(forKey: key) { return cached }
+        let cgImage = await Task.detached(priority: .utility) {
+            downsampledImage(at: path)
+        }.value
+        guard let cgImage else { return nil }
+        let width = cgImage.width
+        let height = cgImage.height
+        return await MainActor.run {
+            let image = NSImage(cgImage: cgImage, size: NSSize(width: width, height: height))
+            cache.setObject(image, forKey: currentKey(for: path))
+            return image
         }
-        .frame(width: 46, height: 28)
-        .background(FizzTheme.recessedFill)
-        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.micro, style: .continuous))
-        .fizzOutline(radius: FizzRadius.micro)
+    }
+
+    private static func currentKey(for path: String) -> NSString {
+        let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        return cacheKey(path: path, modified: values?.contentModificationDate, bytes: values?.fileSize)
+    }
+
+    private nonisolated static func downsampledImage(at path: String) -> CGImage? {
+        let url = URL(fileURLWithPath: path) as CFURL
+        guard let source = CGImageSourceCreateWithURL(url, nil) else { return nil }
+        let options = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+        ] as [CFString: Any]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 
-private struct LibraryCoverImage<Placeholder: View>: View {
+struct LibraryCoverImage<Placeholder: View>: View {
     let path: String
-    @ViewBuilder let placeholder: () -> Placeholder
-
+    private let placeholder: () -> Placeholder
     @State private var image: NSImage?
+
+    init(path: String, @ViewBuilder placeholder: @escaping () -> Placeholder) {
+        self.path = path
+        self.placeholder = placeholder
+        _image = State(initialValue: LibraryCoverThumbnail.cachedImage(at: path))
+    }
 
     var body: some View {
         ZStack {
@@ -266,18 +261,26 @@ private struct LibraryCoverImage<Placeholder: View>: View {
             }
         }
         .task(id: path) {
+            if let cached = LibraryCoverThumbnail.cachedImage(at: path) {
+                image = cached
+                return
+            }
             image = nil
-            let data = await loadLibraryCoverData(at: path)
-            guard !Task.isCancelled, let data else { return }
-            image = NSImage(data: data)
+            let loaded = await LibraryCoverThumbnail.load(at: path)
+            guard !Task.isCancelled else { return }
+            image = loaded
         }
     }
 }
 
-private func loadLibraryCoverData(at path: String) async -> Data? {
-    await Task.detached(priority: .utility) { [path] in
-        try? Data(contentsOf: URL(fileURLWithPath: path))
-    }.value
+private struct ProjectFolderPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: configuration.isPressed)
+    }
 }
 
 struct HomeToolBadge: View {

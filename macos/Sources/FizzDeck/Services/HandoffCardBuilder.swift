@@ -17,6 +17,90 @@ enum HandoffCardScenario: CaseIterable, Hashable, Sendable {
         case .notes: FizzL10n.text("写交接说明", "Handoff Notes")
         }
     }
+
+    var storageKey: String {
+        switch self {
+        case .resume: "resume"
+        case .fixError: "fixError"
+        case .notes: "notes"
+        }
+    }
+}
+
+struct HandoffCardSnapshot: Equatable, Sendable {
+    struct RelayEntry: Equatable, Sendable {
+        var tool: DetectedTool?
+        var toolTitle: String
+        var model: String?
+        var relativeTime: String
+        var endedWithError: Bool
+        var intent: String
+    }
+
+    var scenario: HandoffCardScenario
+    var projectName: String
+    var displayPath: String
+    var branch: String?
+    var dirtyCount: Int
+    var statusSummary: String
+    var portLabel: String
+    var portRunning: Bool
+    var stacks: [String]
+    var goal: String?
+    var nextStep: String
+    var changedFiles: [String]
+    var runCommand: String?
+    var testCommand: String?
+    var recentRelays: [RelayEntry]
+    var failureHeadline: String?
+    var failureExcerpt: String?
+    var backgroundNote: String?
+    var markdown: String
+    var characterCount: Int
+    var redactedCount: Int
+    var includedSessionCount: Int
+    var generatedAt: Date
+
+    /// A second pass over every displayed string. Image export uses this so a secret that survived the first card cannot be painted.
+    func confirmedRedacted() -> HandoffCardSnapshot {
+        var copy = self
+        var extra = 0
+        func pass(_ text: String) -> String {
+            let result = SecretRedactor.redact(text)
+            extra += result.redactedCount
+            return result.text
+        }
+        func passOptional(_ text: String?) -> String? {
+            guard let text else { return nil }
+            return pass(text)
+        }
+        copy.projectName = pass(projectName)
+        copy.displayPath = pass(displayPath)
+        copy.branch = passOptional(branch)
+        copy.statusSummary = pass(statusSummary)
+        copy.portLabel = pass(portLabel)
+        copy.stacks = stacks.map(pass)
+        copy.goal = passOptional(goal)
+        copy.nextStep = pass(nextStep)
+        copy.changedFiles = changedFiles.map(pass)
+        copy.runCommand = passOptional(runCommand)
+        copy.testCommand = passOptional(testCommand)
+        copy.recentRelays = recentRelays.map { relay in
+            var relay = relay
+            relay.toolTitle = pass(relay.toolTitle)
+            relay.model = passOptional(relay.model)
+            relay.relativeTime = pass(relay.relativeTime)
+            relay.intent = pass(relay.intent)
+            return relay
+        }
+        copy.failureHeadline = passOptional(failureHeadline)
+        copy.failureExcerpt = passOptional(failureExcerpt)
+        copy.backgroundNote = passOptional(backgroundNote)
+        copy.markdown = pass(markdown)
+        copy.characterCount = copy.markdown.count
+        copy.redactedCount += extra
+        return copy
+    }
 }
 
 struct HandoffFailure: Sendable {
@@ -100,6 +184,95 @@ enum HandoffCardBuilder {
         )
     }
 
+    static func snapshot(
+        project: RepoProject,
+        scenario: HandoffCardScenario = .resume,
+        sessionLimit: Int = 3,
+        copyMode: CopyMode = .plain,
+        localFailure: HandoffFailure? = nil,
+        maxCharacters: Int = 1_500,
+        now: Date = Date()
+    ) -> HandoffCardSnapshot {
+        let card = build(
+            project: project,
+            scenario: scenario,
+            sessionLimit: sessionLimit,
+            copyMode: copyMode,
+            localFailure: localFailure,
+            maxCharacters: maxCharacters,
+            now: now
+        )
+        let conversations = project.sessions.recentSessions
+            .filter { $0.kind == .conversation }
+            .sorted { $0.modified > $1.modified }
+        let selected = Array(conversations.prefix(max(1, sessionLimit)))
+        let port = portPresentation(for: project)
+        let hasGitStatus = project.gitLoadState == .ready && (project.branch != nil || project.changes.total > 0)
+        let status = hasGitStatus
+            ? FizzCopy.projectStatusSummary(dirtyCount: project.changes.total, ahead: project.ahead, behind: project.behind, mode: copyMode)
+            : FizzL10n.text("未取得可确认的 Git 工作区状态。", "Git working tree status is unavailable.")
+        let run = nonEmpty(project.run?.command)
+        let test = nonEmpty(project.test?.command)
+
+        let goal: String?
+        let nextStep: String
+        let files: [String]
+        let relays: [HandoffCardSnapshot.RelayEntry]
+        let failure = failurePresentation(conversations: conversations, localFailure: localFailure, now: now)
+        let background: String?
+
+        switch scenario {
+        case .resume:
+            let latest = selected.first
+            let rawGoal = nonEmpty(latest?.lastUser) ?? latest?.primaryIntent
+            goal = rawGoal ?? FizzL10n.text("未记录，请先向交接方确认。", "Not recorded. Confirm the goal before continuing.")
+            nextStep = resumeNextStep(goal: rawGoal, latestFailed: latest?.endedWithError == true, testCommand: test)
+            files = recentFiles(in: selected)
+            relays = selected.map { relay(for: $0, now: now) }
+            background = nil
+        case .fixError:
+            goal = failure.headline ?? FizzL10n.text("补充可核对的失败记录。", "Add a failure record that can be checked.")
+            nextStep = failure.nextStep
+            files = failure.files
+            relays = Array(conversations.prefix(3)).map { relay(for: $0, now: now) }
+            background = nil
+        case .notes:
+            goal = nil
+            nextStep = (run != nil && test != nil)
+                ? FizzL10n.text("按启动命令跑起来，再用测试命令确认当前状态。", "Start with the run command, then confirm the current state with the test command.")
+                : FizzL10n.text("先补齐启动或测试命令，再把背景交给接手的人。", "Fill in the run or test command, then pass the background to the next person.")
+            files = []
+            relays = []
+            background = notesBackground(project)
+        }
+
+        return HandoffCardSnapshot(
+            scenario: scenario,
+            projectName: redact(project.displayName),
+            displayPath: redact(PathTools.displayPath(project.path)),
+            branch: redactOptional(project.branch),
+            dirtyCount: project.gitLoadState == .ready ? project.changes.total : 0,
+            statusSummary: redact(status),
+            portLabel: redact(port.label),
+            portRunning: port.running,
+            stacks: flattenedStacks(project.stacks).map(redact),
+            goal: redactOptional(goal),
+            nextStep: redact(nextStep),
+            changedFiles: files.map(redact),
+            runCommand: redactOptional(run),
+            testCommand: redactOptional(test),
+            recentRelays: relays,
+            failureHeadline: scenario == .fixError ? redactOptional(failure.headline) : nil,
+            failureExcerpt: scenario == .fixError ? redactOptional(failure.excerpt) : nil,
+            backgroundNote: redactOptional(background),
+            markdown: card.markdown,
+            characterCount: card.characterCount,
+            redactedCount: card.redactedCount,
+            includedSessionCount: card.includedSessionCount,
+            generatedAt: now
+        )
+    }
+
     private static func resumeLines(
         project: RepoProject, sessions: [SessionRecord], copyMode: CopyMode, now: Date
     ) -> [String] {
@@ -122,16 +295,7 @@ enum HandoffCardBuilder {
 
         let files = recentFiles(in: sessions)
         lines.append(FizzL10n.text("- 最近对话记录的改动：\(files.isEmpty ? "未记录改动文件。" : files.joined(separator: ", "))", "- Files changed in recent sessions: \(files.isEmpty ? "None recorded." : files.joined(separator: ", "))"))
-        let nextStep: String
-        if goal == nil {
-            nextStep = FizzL10n.text("先确认要接着做的目标，再核对已有改动。", "Confirm the goal, then review the existing changes.")
-        } else if latest?.endedWithError == true {
-            nextStep = FizzL10n.text("先复查最近对话报告的失败，再继续当前目标。", "Review the failure from the last session before resuming the task.")
-        } else if let test = nonEmpty(project.test?.command) {
-            nextStep = FizzL10n.text("核对已有改动，继续当前目标，再用 `\(test)` 验证。", "Review the changes, continue the task, and verify with `\(test)`.")
-        } else {
-            nextStep = FizzL10n.text("先核对已有改动，再继续当前目标。", "Review the existing changes, then continue the task.")
-        }
+        let nextStep = resumeNextStep(goal: goal, latestFailed: latest?.endedWithError == true, testCommand: nonEmpty(project.test?.command))
         lines.append(FizzL10n.text("- 建议下一步：\(nextStep)", "- Suggested next step: \(nextStep)"))
 
         if !sessions.isEmpty {
@@ -325,6 +489,93 @@ enum HandoffCardBuilder {
             if files.count == 6 { break }
         }
         return files
+    }
+
+    private static func resumeNextStep(goal: String?, latestFailed: Bool, testCommand: String?) -> String {
+        if goal == nil {
+            FizzL10n.text("先确认要接着做的目标，再核对已有改动。", "Confirm the goal, then review the existing changes.")
+        } else if latestFailed {
+            FizzL10n.text("先复查最近对话报告的失败，再继续当前目标。", "Review the failure from the last session before resuming the task.")
+        } else if let test = nonEmpty(testCommand) {
+            FizzL10n.text("核对已有改动，继续当前目标，再用 `\(test)` 验证。", "Review the changes, continue the task, and verify with `\(test)`.")
+        } else {
+            FizzL10n.text("先核对已有改动，再继续当前目标。", "Review the existing changes, then continue the task.")
+        }
+    }
+
+    private static func portPresentation(for project: RepoProject) -> (label: String, running: Bool) {
+        let label: String
+        if let port = project.run?.port, (1...65_535).contains(port) {
+            if project.port == .noPreview {
+                label = FizzL10n.text("预览端口 :\(port)（状态未知）", "Preview port :\(port) (status unknown)")
+            } else {
+                label = "\(project.port.badgeLabel) · :\(port)"
+            }
+        } else {
+            label = project.port.badgeLabel
+        }
+        return (label, project.port == .running)
+    }
+
+    private static func failurePresentation(
+        conversations: [SessionRecord], localFailure: HandoffFailure?, now: Date
+    ) -> (headline: String?, excerpt: String?, files: [String], nextStep: String) {
+        let sessionFailures: [HandoffFailure] = conversations.compactMap { session in
+            let output = nonEmpty(session.lastError)
+            guard session.endedWithError || output != nil else { return nil }
+            return HandoffFailure(
+                source: .session(HomeDashboardModel.toolTitle(session.tool)),
+                timestamp: session.endedWithError ? session.modified : nil,
+                output: output ?? "",
+                files: session.touchedFiles
+            )
+        }
+        let candidates = (localFailure.map { [$0] } ?? []) + sessionFailures
+        let failure = latestFailure(in: candidates)
+        let recorded = uniqueFiles(failure?.files ?? [])
+        let files = recorded.isEmpty ? recentFiles(in: Array(conversations.prefix(2))) : recorded
+        let locate = FizzL10n.text("请先根据已有证据定位原因，再给出最小修复和验证步骤。", "Use the evidence above to identify the cause. Then suggest a minimal fix and a way to verify it.")
+        guard let failure else {
+            return (nil, nil, files, FizzL10n.text("未找到可核对的失败日志或对话报错。请补充触发命令、报错输出和复现步骤。", "No failure log or session error was found. Provide the command, error output, and steps to reproduce it."))
+        }
+        let time = failure.timestamp.map { relativeTimeLabel($0, relativeTo: now) } ?? FizzL10n.text("时间未记录", "time unknown")
+        let status = failure.exitCode.map { FizzL10n.text(" · 退出码 \($0)", " · exit code \($0)") } ?? ""
+        let headline = FizzL10n.text("\(failure.source.title) · \(time)\(status)", "\(failure.source.title) · \(time)\(status)")
+        let output = SecretRedactor.redact(failure.output)
+        let excerpt = nonEmpty(LogTailReader.tail(output.text, maxLines: 12)).map { text in
+            text.count > 720 ? "…\n" + String(text.suffix(718)) : text
+        } ?? FizzL10n.text("有失败记录，但没有可核对的报错输出。请先补充当前错误和复现步骤。", "A failure was recorded without any error output. Provide the current error and steps to reproduce it.")
+        return (headline, excerpt, files, locate)
+    }
+
+    private static func notesBackground(_ project: RepoProject) -> String {
+        let intro = nonEmpty(project.intro.text)
+        let note = nonEmpty(project.note)
+        if intro == nil, note == nil {
+            return FizzL10n.text("未记录项目简介或备注。", "No project description or notes recorded.")
+        }
+        return [intro, note == intro ? nil : note].compactMap { $0 }.joined(separator: "\n")
+    }
+
+    private static func relay(for session: SessionRecord, now: Date) -> HandoffCardSnapshot.RelayEntry {
+        let intent = nonEmpty(session.primaryIntent) ?? FizzL10n.text("未记录目标", "No goal recorded")
+        return HandoffCardSnapshot.RelayEntry(
+            tool: DetectedTool(rawValue: session.tool),
+            toolTitle: redact(HomeDashboardModel.toolTitle(session.tool)),
+            model: redactOptional(session.model),
+            relativeTime: redact(relativeTimeLabel(session.modified, relativeTo: now)),
+            endedWithError: session.endedWithError,
+            intent: redact(intent)
+        )
+    }
+
+    private static func redact(_ input: String) -> String {
+        SecretRedactor.redact(input).text
+    }
+
+    private static func redactOptional(_ input: String?) -> String? {
+        guard let text = nonEmpty(input) else { return nil }
+        return redact(text)
     }
 
     private static func nonEmpty(_ input: String?) -> String? {

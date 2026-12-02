@@ -35,6 +35,7 @@ struct TestsTabView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(12)
                                 }
+                                .scrollIndicators(.hidden)
                                 .frame(minHeight: 220, maxHeight: 460)
                                 .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous))
                                 .overlay {
@@ -58,6 +59,7 @@ struct TestsTabView: View {
             }
             .padding(24)
         }
+        .scrollIndicators(.hidden)
         .fizzTracksScrollPastTop()
     }
 

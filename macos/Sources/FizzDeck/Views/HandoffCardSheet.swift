@@ -4,6 +4,7 @@ import SwiftUI
 struct HandoffCopyButton: View {
     let project: RepoProject
     var compact = false
+    var fullWidth = false
     var sessionLimit = 3
 
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
@@ -15,7 +16,8 @@ struct HandoffCopyButton: View {
         FizzActionButton(
             title: copied ? FizzL10n.text("已复制", "Copied") : FizzL10n.text("复制接力卡", "Copy handoff card"),
             symbol: copied ? "checkmark" : "doc.on.clipboard",
-            height: compact ? .compact : .standard
+            height: compact ? .compact : .standard,
+            fullWidth: fullWidth
         ) {
             if NSEvent.modifierFlags.contains(.option) {
                 showingPreview = true
@@ -178,9 +180,9 @@ struct HandoffCardSheet: View {
         }
         .frame(width: 640)
         .onExitCommand { dismiss() }
+        .focusEffectDisabled()
         .task(id: project.path) {
-            let path = project.path
-            let available = await Task.detached(priority: .utility) { ProjectEditor.available(for: path) }.value
+            let available = await ProjectEditor.loadAvailable(for: project.path)
             guard !Task.isCancelled else { return }
             editors = available
         }

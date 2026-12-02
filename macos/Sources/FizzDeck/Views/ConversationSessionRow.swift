@@ -18,7 +18,11 @@ struct ConversationSessionRow: View {
         let activity = Format.relative(session.modified)
         let status = live ? FizzL10n.text("进行中", "Active") : session.endedWithError ? FizzL10n.text("报错结束", "Failed") : nil
         let subtitle = hit?.snippet.map { "\(item.projectName) · \($0)" } ?? item.projectName
-        return Button(action: select) {
+        return HoverPeekButton(
+            target: .session(projectPath: item.path, sessionID: session.stableID),
+            action: select,
+            hovering: { hovering = $0 }
+        ) {
             HStack(spacing: FizzSpacing.grid) {
                 ConversationSessionIcon(record: session)
 
@@ -47,12 +51,9 @@ struct ConversationSessionRow: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .fizzKeyboardAction(action: select)
         .background(selected ? FizzTheme.selectedFill : hovering ? FizzTheme.mutedFill : .clear,
                     in: RoundedRectangle(cornerRadius: FizzRadius.control))
         .fizzQuietFocus()
-        .onHover { hovering = $0 }
         .accessibilityLabel(title)
         .accessibilityValue([subtitle, toolName, session.model, activity, status].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(FizzCopy.openInspectorHint)

@@ -5,13 +5,17 @@ struct GitTabView<Header: View>: View {
     let detail: ProjectDetail
     let loading: Bool
     @Binding var inspector: ProjectInspectorSelection?
+    @Binding var displayedInspector: ProjectInspectorSelection?
     let refreshToken: Int
     let scrolledPastTop: Bool
     let onInspectorGitChanged: () async -> Void
     let onSyncCompleted: () async -> Void
+    var tabDirection: Int = 0
+    var animatesTabEntrance: Bool = false
     @ViewBuilder var header: Header
 
     @Environment(RepositoryStore.self) private var store
+    @Environment(\.handoffPeekMorph) private var handoffMorph
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @State private var changes: [GitChange] = []
     @State private var worktreeRefresh = 0
@@ -37,6 +41,12 @@ struct GitTabView<Header: View>: View {
         URL(fileURLWithPath: project.path)
     }
 
+    private func handoffMorphOwnsFlight(_ selection: ProjectInspectorSelection?) -> Bool {
+        guard handoffMorph?.suppressesOriginFlight(for: project.path) == true else { return false }
+        if case .handoff = selection { return true }
+        return false
+    }
+
     private var isGitWriteInProgress: Bool {
         runningAction != nil || busyOperation != nil
     }
@@ -58,12 +68,29 @@ struct GitTabView<Header: View>: View {
     }
 
     var body: some View {
-        let panel = inspector.map { selection in
+        let shown = inspector ?? displayedInspector
+        let panel = shown.map { selection in
             ProjectInspectorPanel(project: project, detail: detail, selection: selection,
                                   onClose: { inspector = nil }, onGitChanged: onInspectorGitChanged,
+                                  onSelect: { inspector = $0 },
                                   versionContent: AnyView(versionContent(for: selection)))
         }
-        ProjectDetailColumns(scrolledPastTop: scrolledPastTop, inspector: panel, header: { header }, main: { mainContent })
+        ProjectDetailColumns(
+            scrolledPastTop: scrolledPastTop,
+            inspector: panel,
+            inspectorID: inspector?.id,
+            inspectorOriginID: shown.map(ProjectInspectorOrigin.id(for:)),
+            inspectorWidth: shown.map(ProjectInspectorLayoutPolicy.columnWidth(for:)) ?? ProjectInspectorLayoutPolicy.idealColumnWidth,
+            onInspectorDismissed: {
+                if inspector == nil { displayedInspector = nil }
+            },
+            originFlightSuppressed: handoffMorphOwnsFlight(shown),
+            header: { header },
+            main: {
+                mainContent
+                    .modifier(ProjectTabPageEntrance(direction: tabDirection, animatesOnAppear: animatesTabEntrance))
+            }
+        )
             .alert(item: $confirmation) { confirmation in
                 alert(for: confirmation)
             }
@@ -102,11 +129,13 @@ struct GitTabView<Header: View>: View {
                         }
                         .font(FizzTypography.body(.medium))
                         .foregroundStyle(.secondary)
+                        .focusEffectDisabled()
                     }
                     commitsPanel
                 }
                 .projectBentoInsets()
             }
+            .scrollIndicators(.hidden)
             .fizzTracksScrollPastTop()
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let feedback {
@@ -138,6 +167,7 @@ struct GitTabView<Header: View>: View {
                 }
                 .projectBentoInsets()
             }
+            .scrollIndicators(.hidden)
             .fizzTracksScrollPastTop()
         }
     }
@@ -153,7 +183,16 @@ struct GitTabView<Header: View>: View {
             }
             .overlay {
                 if selected {
-                    RoundedRectangle(cornerRadius: FizzRadius.panel).strokeBorder(FizzTheme.focusStroke, lineWidth: FizzTheme.hairlineWidth)
+                    RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous)
+                        .fill(FizzTheme.selectedFill.opacity(0.55))
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous)
+                        .strokeBorder(FizzTheme.controlInk.opacity(0.14), lineWidth: FizzTheme.hairlineWidth)
+                        .allowsHitTesting(false)
                 }
             }
             .contentShape(Rectangle())
@@ -161,6 +200,7 @@ struct GitTabView<Header: View>: View {
         .buttonStyle(.plain)
         .fizzKeyboardAction(action: select)
         .fizzQuietFocus()
+        .fizzInspectorOrigin(selection.id)
         .accessibilityHint(FizzCopy.openInspectorHint)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -511,6 +551,7 @@ struct GitTabView<Header: View>: View {
             "Inspect changes to \(change.path)"
         ))
         .accessibilityHint(FizzCopy.openInspectorHint)
+        .fizzInspectorOrigin(ProjectInspectorSelection.file(change).id)
     }
 
     private func branchesPanel(_ git: GitDetail) -> some View {
@@ -553,6 +594,7 @@ struct GitTabView<Header: View>: View {
                     )
                     .fizzQuietFocus()
                     .accessibilityHint(FizzCopy.openInspectorHint)
+                    .fizzInspectorOrigin(ProjectInspectorSelection.branch(branch).id)
 
                     if branch.id != git.branches.prefix(30).last?.id {
                         FizzSectionDivider()
@@ -623,6 +665,7 @@ struct GitTabView<Header: View>: View {
                                 in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                             )
                             .accessibilityHint(FizzCopy.openInspectorHint)
+                            .fizzInspectorOrigin(ProjectInspectorSelection.commit(commit).id)
 
                         case .mark(let mark):
                             let selected = inspector?.isSameSelection(as: .mark(mark)) == true
@@ -630,12 +673,14 @@ struct GitTabView<Header: View>: View {
                                 inspector = .mark(mark)
                             } label: {
                                 HStack(spacing: FizzSpacing.row) {
+                                    ProjectAccentColor.color(for: project.path)
+                                        .frame(width: 2)
+                                        .clipShape(Capsule())
+
                                     FizzIcon(.xs, symbol: mark.kind == .gitSnapshot ? "diamond.fill" : "diamond")
                                         .foregroundStyle(.secondary)
 
-                                    Text(mark.isProtectionBaseline ? FizzL10n.text("基线", "Baseline") : FizzL10n.text("AI 标记", "AI checkpoint"))
-                                        .font(FizzTypography.caption)
-                                        .foregroundStyle(Color.secondary)
+                                    FizzEyebrow(title: "MARK")
                                         .frame(width: 54, alignment: .leading)
 
                                     VStack(alignment: .leading, spacing: 3) {
@@ -671,6 +716,7 @@ struct GitTabView<Header: View>: View {
                                 in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous)
                             )
                             .accessibilityHint(FizzCopy.openInspectorHint)
+                            .fizzInspectorOrigin(ProjectInspectorSelection.mark(mark).id)
                         }
 
                         if entry.id != entries.last?.id {

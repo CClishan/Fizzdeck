@@ -234,54 +234,91 @@ private struct DoctorToolchainPanel: View {
     }
 }
 
+enum DoctorToolChipInteraction {
+    static func explains(_ mode: CopyMode) -> Bool { mode == .plain }
+
+    static func help(mode: CopyMode, title: String, path: String?, status: String) -> String {
+        if explains(mode) {
+            FizzL10n.text("了解 \(title)", "About \(title)")
+        } else {
+            path ?? status
+        }
+    }
+
+    static func keepsDetailsOpen(_ showing: Bool, after mode: CopyMode) -> Bool {
+        mode == .pro ? false : showing
+    }
+}
+
 private struct DoctorToolChip: View {
     let item: MachineToolStatus
     let image: NSImage?
     var template = true
     let ink: Color
 
+    @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     @State private var showingDetails = false
     @State private var hovering = false
 
     private var status: String { item.label ?? FizzL10n.text("未检测到", "Not found") }
+    private var explains: Bool { DoctorToolChipInteraction.explains(copyMode) }
 
     var body: some View {
-        Button { showingDetails.toggle() } label: {
-            HStack(spacing: 5) {
-                mark(size: 13)
-                    .opacity(item.label == nil ? 0.55 : 1)
-                Text(verbatim: item.title).font(FizzTypography.caption(.semibold))
-                Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(hovering || showingDetails ? FizzTheme.selectedFill : FizzTheme.mutedFill,
-                        in: RoundedRectangle(cornerRadius: FizzRadius.control))
-            .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .accessibilityLabel(item.title)
-        .accessibilityValue(status)
-        .help(FizzL10n.text("了解 \(item.title)", "About \(item.title)"))
-        .popover(isPresented: $showingDetails) {
-            VStack(alignment: .leading, spacing: FizzSpacing.grid) {
-                HStack(spacing: FizzSpacing.row) {
-                    mark(size: 26)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: item.title).font(FizzTypography.cardTitle)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
-                            .help(item.path ?? status)
-                    }
+        Group {
+            if explains {
+                Button { showingDetails.toggle() } label: {
+                    chip(highlighted: hovering || showingDetails)
                 }
-                if let introduction = item.introduction {
-                    Text(verbatim: introduction).font(FizzTypography.body)
-                        .fixedSize(horizontal: false, vertical: true)
+                .buttonStyle(.plain)
+                .onHover { hovering = $0 }
+                .accessibilityLabel(item.title)
+                .accessibilityValue(status)
+                .help(DoctorToolChipInteraction.help(mode: copyMode, title: item.title, path: item.path, status: status))
+                .popover(isPresented: $showingDetails) { details }
+            } else {
+                chip(highlighted: false)
+                    .help(DoctorToolChipInteraction.help(mode: copyMode, title: item.title, path: item.path, status: status))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(item.title)
+                    .accessibilityValue(status)
+            }
+        }
+        .onChange(of: copyMode) { _, mode in
+            showingDetails = DoctorToolChipInteraction.keepsDetailsOpen(showingDetails, after: mode)
+        }
+    }
+
+    private func chip(highlighted: Bool) -> some View {
+        HStack(spacing: 5) {
+            mark(size: 13)
+                .opacity(item.label == nil ? 0.55 : 1)
+            Text(verbatim: item.title).font(FizzTypography.caption(.semibold))
+            Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(highlighted ? FizzTheme.selectedFill : FizzTheme.mutedFill,
+                    in: RoundedRectangle(cornerRadius: FizzRadius.control))
+        .contentShape(RoundedRectangle(cornerRadius: FizzRadius.control))
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: FizzSpacing.grid) {
+            HStack(spacing: FizzSpacing.row) {
+                mark(size: 26)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: item.title).font(FizzTypography.cardTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: status).font(FizzTypography.caption).foregroundStyle(.secondary)
+                        .help(item.path ?? status)
                 }
             }
-            .frame(width: 240, alignment: .leading)
-            .padding(FizzSpacing.panel)
+            if let introduction = item.introduction {
+                Text(verbatim: introduction).font(FizzTypography.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .frame(width: 240, alignment: .leading)
+        .padding(FizzSpacing.panel)
     }
 
     private func mark(size: CGFloat) -> some View {

@@ -81,6 +81,8 @@ final class RepositoryStore {
     var scanDuration: TimeInterval = 0
     var requestedTab: ProjectTab?
     var requestedSessionID: String?
+    var requestedHandoffPath: String?
+    var requestedHandoffScenario: HandoffCardScenario?
     var requestedMarkIDForDiff: String?
     var requestedSaveVersionForPath: String?
     var requestedCleanupSheet = false
@@ -100,6 +102,7 @@ final class RepositoryStore {
             agentContext.schedule(self)
         }
     }
+    var markObservationDate: Date { marksObservedAt }
     private(set) var updatingMarkPins: Set<String> = []
     private(set) var doctorReports: [String: DoctorProjectReport] = [:]
     private(set) var machineEnv: MachineEnvironmentReport?
@@ -482,6 +485,8 @@ final class RepositoryStore {
         if destination.projectPath == project.path {
             destination = .dashboard
             requestedTab = nil
+            requestedHandoffPath = nil
+            requestedHandoffScenario = nil
         }
     }
 
@@ -587,6 +592,8 @@ final class RepositoryStore {
         if destination.projectPath == project.path {
             destination = .dashboard
             requestedTab = nil
+            requestedHandoffPath = nil
+            requestedHandoffScenario = nil
         }
         return result
     }
@@ -601,6 +608,8 @@ final class RepositoryStore {
         destination = target
         requestedTab = nil
         requestedSessionID = nil
+        requestedHandoffPath = nil
+        requestedHandoffScenario = nil
         isCommandPalettePresented = false
     }
 
@@ -608,7 +617,15 @@ final class RepositoryStore {
         destination = .project(project.path)
         requestedTab = tab
         requestedSessionID = sessionID
+        requestedHandoffPath = nil
+        requestedHandoffScenario = nil
         isCommandPalettePresented = false
+    }
+
+    func openProjectHandoff(_ project: RepoProject, scenario: HandoffCardScenario = .resume) {
+        openProject(project, tab: .progress)
+        requestedHandoffPath = project.path
+        requestedHandoffScenario = scenario
     }
 
     func marks(for projectPath: String) -> [SessionMark] {

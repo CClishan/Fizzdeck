@@ -1,5 +1,71 @@
 import SwiftUI
 
+enum AttentionQueueLayout {
+    static let collapsedLimit = 4
+    static let pairedColumnMinimumWidth: CGFloat = 280
+
+    static func titleSymbol(bento: Bool) -> String? {
+        bento ? nil : "checklist"
+    }
+
+    static func columnCount(width: CGFloat, itemCount: Int) -> Int {
+        width >= pairedColumnMinimumWidth && itemCount > 1 ? 2 : 1
+    }
+}
+
+/// Extra attention cards settle one after another. The first four never move.
+enum AttentionQueueExpandMotion {
+    static let stagger: TimeInterval = 0.024
+    static let maxStaggerSteps = 8
+    static let travel: CGFloat = 10
+
+    /// Step 0 is the first extra card. Eight steps later the delay stops growing (192ms).
+    static func staggerStep(itemIndex: Int) -> Int {
+        guard itemIndex >= AttentionQueueLayout.collapsedLimit else { return 0 }
+        return min(maxStaggerSteps, itemIndex - AttentionQueueLayout.collapsedLimit)
+    }
+
+    /// Collapse releases the trailing extras first. Visibility itself follows `expanded` only.
+    static func delay(itemIndex: Int, extraCount: Int, expanding: Bool, reduceMotion: Bool) -> TimeInterval {
+        if reduceMotion || itemIndex < AttentionQueueLayout.collapsedLimit { return 0 }
+        let step = staggerStep(itemIndex: itemIndex)
+        if expanding { return Double(step) * stagger }
+        let last = min(maxStaggerSteps, max(0, extraCount - 1))
+        return Double(max(0, last - step)) * stagger
+    }
+
+    static func verticalOffset(reduceMotion: Bool) -> CGFloat {
+        reduceMotion ? 0 : travel
+    }
+
+    static func layoutAnimation(reduceMotion: Bool) -> Animation {
+        FizzMotion.fade(reduceMotion, FizzMotion.quick)
+    }
+
+    static func itemAnimation(itemIndex: Int, extraCount: Int, expanding: Bool, reduceMotion: Bool) -> Animation {
+        let base = layoutAnimation(reduceMotion: reduceMotion)
+        let wait = delay(itemIndex: itemIndex, extraCount: extraCount, expanding: expanding, reduceMotion: reduceMotion)
+        return wait > 0 ? base.delay(wait) : base
+    }
+
+    static func transition(itemIndex: Int, extraCount: Int, reduceMotion: Bool) -> AnyTransition {
+        guard itemIndex >= AttentionQueueLayout.collapsedLimit else { return .identity }
+        if reduceMotion {
+            return .opacity.animation(FizzMotion.reducedFade)
+        }
+        let distance = verticalOffset(reduceMotion: false)
+        let insertion = AnyTransition.modifier(
+            active: AttentionQueueItemShift(y: distance, opacity: 0),
+            identity: AttentionQueueItemShift(y: 0, opacity: 1)
+        ).animation(itemAnimation(itemIndex: itemIndex, extraCount: extraCount, expanding: true, reduceMotion: false))
+        let removal = AnyTransition.modifier(
+            active: AttentionQueueItemShift(y: distance, opacity: 0),
+            identity: AttentionQueueItemShift(y: 0, opacity: 1)
+        ).animation(itemAnimation(itemIndex: itemIndex, extraCount: extraCount, expanding: false, reduceMotion: false))
+        return .asymmetric(insertion: insertion, removal: removal)
+    }
+}
+
 struct AttentionQueueView: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(ProjectActions.self) private var actions
@@ -20,12 +86,9 @@ struct AttentionQueueView: View {
     var workbenchDate: Date?
     var bentoWidth: CGFloat?
     var onBentoHover: ((String, Bool) -> Void)?
-    private let collapsedLimit = 4
     private var now: Date { workbenchDate ?? localDate }
 
-    private var effectiveCollapsedLimit: Int {
-        copyMode == .plain ? 3 : collapsedLimit
-    }
+    private var effectiveCollapsedLimit: Int { AttentionQueueLayout.collapsedLimit }
 
     private var allItems: [ProjectAttentionItem] {
         workbenchItems ?? ProjectAttentionQueue.items(
@@ -70,7 +133,8 @@ struct AttentionQueueView: View {
 
     var body: some View {
         let rows = visibleItems
-        Panel(title: FizzCopy.attentionTitle(copyMode), symbol: "checklist",
+        Panel(title: FizzCopy.attentionTitle(copyMode),
+              symbol: AttentionQueueLayout.titleSymbol(bento: bentoWidth != nil),
               symbolInk: bentoWidth == nil ? nil : FizzTheme.secondaryInk, fillHeight: fillHeight) {
             if showsTabs && copyMode == .pro && availableKinds.count > 1 {
                 categoryTabs
@@ -84,16 +148,9 @@ struct AttentionQueueView: View {
                 }
                 .padding(.vertical, FizzSpacing.row)
             } else if let bentoWidth {
-                bento(rows, width: bentoWidth)
+                bento(filteredItems, width: bentoWidth)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(rows) { item in
-                        row(item)
-                        if item.id != rows.last?.id {
-                            FizzSectionDivider()
-                        }
-                    }
-                }
+                queueList(filteredItems)
             }
         } accessory: {
             Text(FizzL10n.text("\(items.count) 项", SessionSummaryText.englishCount(items.count, "item")))
@@ -106,7 +163,9 @@ struct AttentionQueueView: View {
                     symbol: expanded ? "chevron.up" : "chevron.down",
                     height: .compact
                 ) {
-                    withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.quick)) { expanded.toggle() }
+                    withAnimation(AttentionQueueExpandMotion.layoutAnimation(reduceMotion: reduceMotion)) {
+                        expanded.toggle()
+                    }
                 }
             }
         }
@@ -135,18 +194,46 @@ struct AttentionQueueView: View {
         }
     }
 
-    private func bento(_ rows: [ProjectAttentionItem], width: CGFloat) -> some View {
-        let columns = width >= 360 && rows.count > 1 ? 2 : 1
-        let column = GridItem(.flexible(minimum: 0), spacing: FizzSpacing.row, alignment: .topLeading)
-        return LazyVGrid(columns: Array(repeating: column, count: columns), spacing: FizzSpacing.row) {
-            ForEach(rows) { item in
-                row(item, inBento: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fizzCard(radius: FizzRadius.inset, fill: FizzTheme.recessedFill.mix(with: FizzTheme.cardFill, by: 0.55, in: .perceptual))
-                    .onHover { onBentoHover?(item.id, $0) }
-                    .onDisappear { onBentoHover?(item.id, false) }
+    private var extraCount: Int {
+        max(0, filteredItems.count - effectiveCollapsedLimit)
+    }
+
+    private func queueList(_ items: [ProjectAttentionItem]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if expanded || index < effectiveCollapsedLimit {
+                    VStack(spacing: 0) {
+                        if index > 0 { FizzSectionDivider() }
+                        row(item)
+                    }
+                    .transition(AttentionQueueExpandMotion.transition(
+                        itemIndex: index, extraCount: extraCount, reduceMotion: reduceMotion
+                    ))
+                }
             }
         }
+        .animation(AttentionQueueExpandMotion.layoutAnimation(reduceMotion: reduceMotion), value: expanded)
+    }
+
+    private func bento(_ rows: [ProjectAttentionItem], width: CGFloat) -> some View {
+        let columns = AttentionQueueLayout.columnCount(width: width, itemCount: rows.count)
+        let grid = Array(repeating: GridItem(.flexible(), spacing: FizzSpacing.row, alignment: .top), count: columns)
+        return LazyVGrid(columns: grid, spacing: FizzSpacing.row) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                if expanded || index < effectiveCollapsedLimit {
+                    AttentionBentoCard(onHover: { onBentoHover?(item.id, $0) }) {
+                        row(item, inBento: true)
+                            .padding(FizzSpacing.card)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .transition(AttentionQueueExpandMotion.transition(
+                        itemIndex: index, extraCount: extraCount, reduceMotion: reduceMotion
+                    ))
+                }
+            }
+        }
+        .animation(AttentionQueueExpandMotion.layoutAnimation(reduceMotion: reduceMotion), value: expanded)
     }
 
     private func row(_ item: ProjectAttentionItem, inBento: Bool = false) -> some View {
@@ -348,17 +435,68 @@ private struct AttentionRow<ContextActions: View>: View {
     }
 
     var body: some View {
-        let layout = inBento ? AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.row))
-            : AnyLayout(HStackLayout(spacing: FizzSpacing.row))
-        return layout {
-            itemLink
-            if isActing || inlineAction != nil || dismissExpiry != nil {
-                HStack(spacing: FizzSpacing.row) { actionButtons }
+        if inBento {
+            bentoBody
+        } else {
+            HStack(spacing: FizzSpacing.row) {
+                itemLink
+                if isActing || inlineAction != nil || dismissExpiry != nil {
+                    HStack(spacing: FizzSpacing.row) { actionButtons }
+                }
             }
+            .padding(.vertical, FizzSpacing.row)
+            .fizzProgressiveRow(highlight: true)
         }
-        .padding(.vertical, FizzSpacing.row)
-        .padding(.horizontal, inBento ? FizzSpacing.row : 0)
-        .fizzProgressiveRow(highlight: true)
+    }
+
+    private var bentoBody: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                Button(action: open) {
+                    HStack(spacing: 6) {
+                        Text(item.project.displayName)
+                            .font(FizzTypography.cardTitle)
+                            .foregroundStyle(FizzTheme.controlInk)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fizzKeyboardAction(action: open)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if isActing || inlineAction != nil || dismissExpiry != nil {
+                    HStack(spacing: 4) { actionButtons }
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+            Button(action: open) {
+                bentoStatus
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .help(openHelp)
+        .contextMenu { contextActions }
+    }
+
+    private var bentoStatus: some View {
+        let critical = feedback?.failed == true || item.kind.isCritical
+        let message = feedback?.message ?? item.title
+        return Text(message)
+            .font(FizzTypography.caption)
+            .foregroundStyle(critical ? AttentionBentoInk.critical : AttentionBentoInk.regular)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private var openHelp: String {
+        item.kind == .expiringMarks
+            ? FizzL10n.text("查看最早到期的标记，可在详情中永久保留", "Open the first mark to expire. Pin it in Progress to keep it.")
+            : FizzL10n.text("打开 \(item.project.displayName) 的\(item.kind.tab.title(for: copyMode))；右键可稍后或忽略", "Open \(item.kind.tab.title(for: copyMode)) for \(item.project.displayName). Right-click to snooze or mute this reminder.")
     }
 
     private var itemLink: some View {
@@ -391,7 +529,7 @@ private struct AttentionRow<ContextActions: View>: View {
         }
         .buttonStyle(.plain)
         .fizzKeyboardAction(action: open)
-        .help(item.kind == .expiringMarks ? FizzL10n.text("查看最早到期的标记，可在详情中永久保留", "Open the first mark to expire. Pin it in Progress to keep it.") : FizzL10n.text("打开 \(item.project.displayName) 的\(item.kind.tab.title(for: copyMode))；右键可稍后或忽略", "Open \(item.kind.tab.title(for: copyMode)) for \(item.project.displayName). Right-click to snooze or mute this reminder."))
+        .help(openHelp)
         .contextMenu { contextActions }
     }
 
@@ -418,6 +556,11 @@ private struct AttentionRow<ContextActions: View>: View {
                 .fizzSecondaryAction(!inBento)
         }
     }
+}
+
+private enum AttentionBentoInk {
+    static var critical: Color { FizzTheme.statusDanger }
+    static var regular: Color { FizzTheme.secondaryInk }
 }
 
 private enum AttentionInlineAction {
@@ -547,5 +690,48 @@ private extension ProjectAttentionKind {
         case .unpushed: FizzL10n.text("未推送", "Unpushed")
         case .cleanup: FizzL10n.text("可清理", "Reclaimable")
         }
+    }
+}
+
+private struct AttentionQueueItemShift: ViewModifier, Animatable {
+    var y: CGFloat
+    var opacity: CGFloat
+
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(y, opacity) }
+        set {
+            y = newValue.first
+            opacity = newValue.second
+        }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(y: y).opacity(Double(opacity))
+    }
+}
+
+private struct AttentionBentoCard<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let onHover: (Bool) -> Void
+    @ViewBuilder var content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        content
+            .fizzCard(
+                radius: FizzRadius.inset,
+                fill: hovering ? FizzTheme.elevatedFill : FizzTheme.recessedFill.mix(with: FizzTheme.cardFill, by: 0.55, in: .perceptual)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: FizzRadius.inset, style: .continuous)
+                    .strokeBorder(FizzTheme.controlInk.opacity(hovering ? 0.28 : 0), lineWidth: FizzTheme.hairlineWidth)
+                    .allowsHitTesting(false)
+            }
+            .onHover {
+                hovering = $0
+                onHover($0)
+            }
+            .onDisappear { onHover(false) }
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering)
     }
 }

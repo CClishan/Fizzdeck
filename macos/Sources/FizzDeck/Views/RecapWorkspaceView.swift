@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RecapWorkspaceView: View {
     @Environment(RepositoryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Refresh: Equatable {
         let range: WeeklyRecapRange
@@ -35,6 +36,12 @@ struct RecapWorkspaceView: View {
     @State private var hiddenProjects = Set<String>()
     @State private var highlightedProject: String?
     @State private var detailProjectID: String?
+    @State private var displayedDetailID: String?
+    @State private var detailFlight = ProjectInspectorFlight.closed
+    @State private var detailProgress: CGFloat = 0
+    @State private var detailPlacement = ProjectInspectorOriginMotion.Placement.identity
+    @State private var detailFlightToken = 0
+    @State private var detailOrigins: [String: CGRect] = [:]
     @State private var share: WeeklyRecapShareData?
     @State private var showConsent = false
     @State private var consentFor: SummaryProviderKind?
@@ -44,18 +51,58 @@ struct RecapWorkspaceView: View {
     @State private var magpieJob: MagpieJob?
     @State private var magpieFeedback: String?
 
-    private var currentSnapshot: Snapshot? { snapshot?.recap.range == range ? snapshot : nil }
-    private var recap: WeeklyRecap? { currentSnapshot?.recap }
+    private var snapshotIsCurrent: Bool { snapshot?.recap.range == range }
+    private var displayedSnapshot: Snapshot? { snapshot }
+    private var displayedRecap: WeeklyRecap? { snapshot?.recap }
+    /// Share and polish stay disabled until the visible numbers belong to the selected period.
+    private var currentRecap: WeeklyRecap? { snapshotIsCurrent ? snapshot?.recap : nil }
+
+    private var shownDetailID: String? { detailProjectID ?? displayedDetailID }
 
     var body: some View {
-        HStack(spacing: 0) {
-            workspace
-            if store.localSessionsLinked, let detailProjectID {
-                let project = currentSnapshot?.detailProjects.first { $0.id == detailProjectID }
-                WeeklyRecapProjectInspector(project: project) { self.detailProjectID = nil }
-                    .id("\(range.rawValue):\(detailProjectID)")
-                    .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
-                    .padding([.vertical, .trailing], FizzSpacing.page)
+        GeometryReader { proxy in
+            let container = CGRect(origin: .zero, size: proxy.size)
+            HStack(spacing: 0) {
+                workspace
+                    .transaction { transaction in
+                        if detailFlight.suppressesMainLayout { transaction.disablesAnimations = true }
+                    }
+                if detailFlight.keepsMounted, store.localSessionsLinked, let shownDetailID {
+                    let project = displayedSnapshot?.detailProjects.first { $0.id == shownDetailID }
+                    WeeklyRecapProjectInspector(project: project) { self.detailProjectID = nil }
+                        .id(shownDetailID)
+                        .frame(width: ProjectInspectorLayoutPolicy.idealColumnWidth - FizzSpacing.page)
+                        .modifier(InspectorCardFlight(
+                            progress: detailProgress,
+                            dx: detailPlacement.dx,
+                            dy: detailPlacement.dy,
+                            scale: detailPlacement.scale,
+                            reduceMotion: reduceMotion,
+                            spatial: detailFlight.spatial
+                        ))
+                        .padding([.vertical, .trailing], FizzSpacing.page)
+                }
+            }
+            .overlayPreferenceValue(WeeklyRecapOriginKey.self) { anchors in
+                GeometryReader { overlay in
+                    let frames = Dictionary(uniqueKeysWithValues: anchors.map { key, anchor in
+                        (key, overlay[anchor])
+                    })
+                    Color.clear
+                        .allowsHitTesting(false)
+                        .onAppear { detailOrigins = frames }
+                        .onChange(of: recapOriginToken(frames)) { _, _ in detailOrigins = frames }
+                }
+            }
+            .onChange(of: detailProjectID) { _, id in
+                if let id { displayedDetailID = id }
+                syncDetailFlight(requestedID: id, container: container)
+            }
+            .onAppear {
+                if let detailProjectID {
+                    displayedDetailID = detailProjectID
+                    syncDetailFlight(requestedID: detailProjectID, container: container)
+                }
             }
         }
         .sheet(item: $share) { WeeklyRecapShareSheet(data: $0) }
@@ -99,7 +146,9 @@ struct RecapWorkspaceView: View {
                     self.detailProjectID = nil
                 }
                 if snapshot == nil, result.recap.analysis.totals.value(chartMetric) == nil { chartMetric = .sessions }
-                snapshot = result
+                withAnimation(WeeklyRecapTransition.contentFade(reduceMotion: reduceMotion)) {
+                    snapshot = result
+                }
             }
         }
         .task(id: magpieJob?.id) {
@@ -117,7 +166,7 @@ struct RecapWorkspaceView: View {
             }
         }
         .task(id: consentFor) {
-            guard let consentFor, let recap else { return }
+            guard let consentFor, let recap = currentRecap else { return }
             polishing = true
             let result = await WeeklyRecapService.polish(WeeklyRecapFigures(recap), consentFor: consentFor)
             guard !Task.isCancelled, self.consentFor == consentFor, range == recap.range else { return }
@@ -151,8 +200,11 @@ struct RecapWorkspaceView: View {
                                 FizzActionButton(title: FizzL10n.text("关联本机对话", "Link local conversations"), prominence: .primary, action: store.linkLocalSessions)
                             }
                             .frame(maxWidth: .infinity, minHeight: 280)
-                        } else if let snapshot = currentSnapshot,
-                                  snapshot.recap.sessionCount > 0 || !store.isLoadingLocalSessions {
+                        } else if let snapshot = displayedSnapshot,
+                                  snapshot.recap.range == range && snapshot.recap.sessionCount == 0 && store.isLoadingLocalSessions {
+                            ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
+                                .frame(maxWidth: .infinity, minHeight: 280)
+                        } else if let snapshot = displayedSnapshot {
                             dashboard(snapshot, width: width)
                         } else {
                             ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
@@ -162,6 +214,7 @@ struct RecapWorkspaceView: View {
                     .frame(width: width, alignment: .leading)
                     .padding(FizzSpacing.page)
                 }
+                .scrollIndicators(.hidden)
                 .defaultScrollAnchor(.top, for: .sizeChanges)
                 .onChange(of: width) { oldWidth, newWidth in
                     // Opening the pane can wrap cards and move the project row below the viewport.
@@ -176,7 +229,6 @@ struct RecapWorkspaceView: View {
             get: { range }, set: { selected in
                 guard range != selected else { return }
                 resetPolish()
-                snapshot = nil
                 highlightedProject = nil
                 range = selected
             }
@@ -190,7 +242,7 @@ struct RecapWorkspaceView: View {
     }
 
     private var periodSubtitle: String {
-        guard let recap else { return range.periodTitle }
+        guard let recap = displayedRecap else { return range.periodTitle }
         let span = dateSpan(recap.windowStart, recap.generatedAt)
         guard let previous = recap.analysis.previousStart,
               let end = Calendar.current.date(byAdding: .day, value: -1, to: recap.windowStart) else {
@@ -266,7 +318,7 @@ struct RecapWorkspaceView: View {
                 .fizzSwitchStyle()
                 .controlSize(.small)
                 .fizzKeyboardAction { if consentFor != nil { resetPolish() } else { showConsent = true } }
-                .disabled(!aiEnabled || !summaryConsent)
+                .disabled(!aiEnabled || !summaryConsent || !snapshotIsCurrent)
                 if !aiEnabled || !summaryConsent {
                     FizzActionButton(title: FizzL10n.text("设置 AI 总结…", "Set Up AI Summaries…"), height: .compact) { openSettings() }
                         .fizzKeyboardAction { openSettings() }
@@ -292,15 +344,117 @@ struct RecapWorkspaceView: View {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .fizzKeyboardAction(action: openShare)
         }
-        .disabled(recap?.hasActivity != true)
+        .disabled(!WeeklyRecapTransition.allowsPolishOrShare(stored: snapshot?.recap.range, requested: range) || snapshot?.recap.hasActivity != true)
     }
 
     private func openShare() {
-        share = WeeklyRecapShareData(sharing: recap)
+        guard WeeklyRecapTransition.allowsPolishOrShare(stored: snapshot?.recap.range, requested: range) else { return }
+        share = WeeklyRecapShareData(sharing: currentRecap)
     }
 
     private func copyMarkdown() {
-        guard let recap else { return }
+        guard WeeklyRecapTransition.allowsPolishOrShare(stored: snapshot?.recap.range, requested: range), let recap = currentRecap else { return }
         SystemActions.copy(recap.markdown(polishedSummary: polished), feedback: FizzL10n.text("复盘已复制", "Recap copied"), microViz: .compact(state: .done))
+    }
+
+    private func recapOriginToken(_ frames: [String: CGRect]) -> Int {
+        var hasher = Hasher()
+        for key in frames.keys.sorted() {
+            guard let rect = frames[key] else { continue }
+            hasher.combine(key)
+            hasher.combine(Int(rect.minX.rounded()))
+            hasher.combine(Int(rect.minY.rounded()))
+        }
+        return hasher.finalize()
+    }
+
+    private func syncDetailFlight(requestedID: String?, container: CGRect) {
+        let event: ProjectInspectorFlight.Event = if let requestedID {
+            .present(id: requestedID, originID: requestedID)
+        } else {
+            .dismiss
+        }
+        let next = ProjectInspectorFlight.reduce(detailFlight, event: event, reduceMotion: reduceMotion)
+        if next == detailFlight { return }
+        if requestedID == nil, shownDetailID == nil {
+            detailFlight = .closed
+            detailProgress = 0
+            displayedDetailID = nil
+            return
+        }
+        switch next.phase {
+        case .opening:
+            beginDetailOpen(next, container: container)
+        case .switching:
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                detailFlight = next
+                detailProgress = 1
+            }
+        case .closing:
+            beginDetailClose(next, container: container)
+        case .closed:
+            detailFlight = .closed
+            displayedDetailID = nil
+        case .open:
+            detailFlight = next
+        }
+    }
+
+    private func beginDetailOpen(_ next: ProjectInspectorFlight, container: CGRect) {
+        detailFlightToken += 1
+        let token = detailFlightToken
+        detailPlacement = detailPlacement(container: container, originID: next.originID)
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            detailFlight = next
+            detailProgress = 0
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard token == detailFlightToken else { return }
+                withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
+                    detailProgress = 1
+                } completion: {
+                    guard token == detailFlightToken else { return }
+                    detailFlight = ProjectInspectorFlight.reduce(detailFlight, event: .settleOpen, reduceMotion: reduceMotion)
+                }
+            }
+        }
+    }
+
+    private func beginDetailClose(_ next: ProjectInspectorFlight, container: CGRect) {
+        detailFlightToken += 1
+        let token = detailFlightToken
+        detailPlacement = detailPlacement(container: container, originID: next.originID)
+        detailFlight = next
+        withAnimation(ProjectInspectorOriginMotion.flightAnimation(reduceMotion: reduceMotion)) {
+            detailProgress = 0
+        } completion: {
+            guard token == detailFlightToken else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                detailFlight = .closed
+                detailProgress = 0
+                if detailProjectID == nil { displayedDetailID = nil }
+            }
+        }
+    }
+
+    private func detailPlacement(container: CGRect, originID: String?) -> ProjectInspectorOriginMotion.Placement {
+        let column = ProjectInspectorOriginMotion.columnRect(
+            container: container,
+            columnWidth: ProjectInspectorLayoutPolicy.idealColumnWidth,
+            pageInset: FizzSpacing.page
+        )
+        return ProjectInspectorOriginMotion.placement(
+            source: originID.flatMap { detailOrigins[$0] },
+            column: column,
+            container: container,
+            reduceMotion: reduceMotion
+        )
     }
 }

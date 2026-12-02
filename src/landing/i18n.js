@@ -7,7 +7,7 @@ export const COPY = {
     meta: {
       title: 'FizzDeck — 记得住、回得去、跑得起。',
       description:
-        '在 Mac 上接着上次的工作、查看文件改动、并行启动开发服务。也可以通过只读 MCP 查询你授权的项目。',
+        '本地优先的原生 Mac 工作台：接续 AI 对话与项目进度、对比还原改动、体检端口与环境并并行启动服务，支持只读 MCP 上下文。',
     },
     nav: {
       skip: '跳到主要内容',
@@ -23,10 +23,10 @@ export const COPY = {
     },
     hero: {
       lead: '记得住、回得去、跑得起。',
-      rest: '给 AI 项目的原生 Mac 工作台。',
+      rest: 'AI 项目、对话与体检的原生 Mac 工作台。',
       primaryCta: '下载 macOS 公开版',
       secondaryCta: 'GitHub 源码',
-      note: 'v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+',
+      note: 'Apple Silicon · macOS 26+',
       stageCaption: 'FizzDeck 工作台动态界面示意',
       stage: {
         nav: { workbench: '工作台', chats: '对话', library: '项目库', doctor: '体检' },
@@ -83,19 +83,19 @@ export const COPY = {
           id: 'workbench',
           alt: '示意图：Studio Atlas 工作台的跨项目对话时间线，搜索“工作台”后选中最近一条 Codex 对话。',
           lead: '记得住。',
-          rest: '跨项目对话时间线、中文搜索和 ⌘K 直达，上次让 AI 做了什么不用翻终端。',
+          rest: '跨项目对话时间线、中文 FTS5 搜索与 ⌘K 预览直达，上次让 AI 做了什么随时接上。',
         },
         {
           id: 'git',
           alt: '示意图：版本页显示一个待保存改动、代码 Diff、按文件还原和存个版本操作。',
           lead: '回得去。',
-          rest: '每次对话前悄悄留个标记；看 Diff、按文件还原，再把这次改动存成真正的版本。',
+          rest: '每次对话前悄悄留个标记；对比 Diff、按文件还原，满意后再存成真正的版本。',
         },
         {
           id: 'services',
           alt: '示意图：运行页显示默认端口 4770 已占用，开发服务改用 4771。',
           lead: '跑得起。',
-          rest: '体检先查依赖、端口和密钥。支持切换端口的项目可以并行启动。',
+          rest: '体检先查依赖、端口归属与密钥风险；支持切换端口的项目可并行启动预览。',
         },
       ],
       scenes: {
@@ -171,74 +171,73 @@ export const COPY = {
     },
     grid: {
       lead: '围绕对话重排，不说 Git 黑话。',
-      rest: '本地优先，用人话就能管好项目。',
+      rest: '本地优先，用人话管好项目、费用与体检。',
       items: [
         {
           icon: 'folder',
           lead: '本地优先。',
-          rest: '项目、会话索引和设置留在 ~/.repodeck；不登录，不上传源码。',
+          rest: '约 15 MB 轻量原生 App，索引与偏好留在 ~/.repodeck；零账号、零遥测，不上传源码。',
         },
         {
           icon: 'sparkles',
           lead: '人话模式，默认开启。',
-          rest: 'Commit、Stash、Pull 换成大白话；熟悉 Git 后再切专业术语。',
+          rest: 'Commit、Stash、Pull 换成大白话；熟悉 Git 后可随时切回专业术语。',
         },
         {
           icon: 'activity',
-          lead: '本周回顾。',
-          rest: '按项目看近 14 或 30 天的费用和提交趋势；每周回顾可复制为 Markdown，也可选择仅用数字统计润色。',
+          lead: '跨 Agent 统计与对账。',
+          rest: '支持近 7/30/90 天或全部历史，按星期与 Agent 看趋势；优先读取来源账单与 Magpie 对账，按公开价表离线估算。',
         },
         {
           icon: 'terminal',
-          lead: '中文搜索 + ⌘K。',
-          rest: '本地 FTS5 覆盖跨项目对话，短词也有回退；搜到哪条就直达哪个节点。',
+          lead: '中文搜索 + ⌘K 直达。',
+          rest: '本地 FTS5 索引覆盖跨项目对话与分支，支持短词回退，双栏预览即选即跳。',
         },
         {
           icon: 'copy',
-          lead: '纯剪贴板接力卡。',
-          rest: '把项目状态和最近对话整理成 Markdown，复制给任意 Agent；不写项目文件，发送前脱敏。',
+          lead: '悬停速览与接力卡。',
+          rest: '悬停预览平滑展开为右侧接力卡，支持分组精简展示、一键复制脱敏 Markdown 或导出 PNG 交接卡。',
         },
         {
           icon: 'git-commit',
           lead: '对话前隐形标记。',
-          rest: '只写 Git 对象，不碰分支、工作区和提交记录，git log 里看不到。',
+          rest: '只写临时 Git 对象，不建分支、不改暂存区，也不污染你的 git log。',
         },
         {
           icon: 'git-branch',
-          lead: '看改了什么，也能退回。',
-          rest: '比较对话前后差异，按文件还原；对话后新建的文件默认保留，不替你做删除决定。',
+          lead: '对比差异与按文件还原。',
+          rest: '查看对话前后改动 Diff 并按文件还原；对话后新建的文件默认保留，不替你误删。',
         },
         {
           icon: 'shield',
           lead: '存个版本 + 密钥拦截。',
-          rest: '在项目里直接存版本；推送前检查 .env 和已跟踪文件里的密钥，先拦住再解释。',
+          rest: '在项目里直接提交版本；推送前检查 .env 与已跟踪文件的密钥模式，先拦住再解释。',
         },
         {
           icon: 'doctor',
-          lead: 'Doctor 体检。',
-          rest: '依赖或环境文件变化时重新体检；工作台也会提醒关注仓库有新的云端改动。',
+          lead: 'Doctor 体检与监听诊断。',
+          rest: '直看本机端口归属进程与负载，依赖或环境变动自动复检，并可一键脱敏交给 Codex / Claude 排障。',
         },
         {
           icon: 'trial',
-          lead: '运行页先体检。',
-          rest: '左侧看状态，右侧启动服务、试跑和查日志。端口被占用时，支持的命令会自动找空位。',
+          lead: '运行页先体检与端口顺延。',
+          rest: '启动前先查阻塞项；默认端口被占时自动顺延找空位，支持多服务并行启动与实时日志。',
         },
         {
           icon: 'layers',
-          lead: '本机环境与 Git 身份。',
-          rest: 'Node、Git、Agent CLI 状态和 Git 用户名邮箱内联检查，新机第一次也能照做。',
+          lead: '工具链与能力分组技术栈。',
+          rest: '内联检查本机运行时与 Agent 状态，按框架、语言与构建、数据存储、部署与业务能力自动归类。',
         },
         {
           icon: 'sparkles',
-          badge: 'v0.7',
-          lead: '可选 AI 总结。',
-          rest: '默认关闭；支持免 Key 的 Agent CLI、钥匙串里的 OpenAI 兼容 API 或本地模型，失败静默回退规则版。',
+          lead: '首启导览、可选 AI 与 MCP。',
+          rest: '首次扫描发现本机项目；AI 总结默认关闭，可用免 Key CLI、钥匙串 API 或本地模型；支持只读 fizzdeck-mcp 供 Agent 查询。',
         },
       ],
     },
     shortcut: {
       lead: '⌘K 也能直接搜对话。',
-      rest: '跨项目直达任意分支、命令与会话，支持中英文。',
+      rest: '跨项目直达任意分支、命令与会话，支持预览与中英文。',
       boundary: '本地 FTS5 索引 · 仅监听 127.0.0.1 · 零遥测无账号',
     },
     faq: {
@@ -248,7 +247,7 @@ export const COPY = {
         {
           q: 'FizzDeck 会上传我的代码或 AI 对话记录吗？',
           aLead: '不会。FizzDeck 没有后端服务，也不需要登录账号。',
-          aRest: '所有项目元数据、会话索引与脚本偏好都保存在你本机的 ~/.repodeck 目录；Web UI 模式也只监听 127.0.0.1 并校验本地来源。',
+          aRest: '所有项目元数据、会话索引与脚本偏好都保存在你本机的 ~/.repodeck 目录；只读 MCP 仅返回你手动授权的项目摘要与原文副本，Web UI 也只监听 127.0.0.1。',
         },
         {
           q: '打开下载的 DMG 时提示「无法验证开发者」怎么办？',
@@ -268,17 +267,17 @@ export const COPY = {
         {
           q: '「体检 Doctor」会扫描所有项目并频繁跑命令吗？',
           aLead: '不会。关注项目做轻量的静态与本地命令检查；闲置项目只在打开体检页时整理，不会无差别运行项目。',
-          aRest: '缺依赖、端口冲突、.env 风险和版本保护都有就地动作；闲置空间默认移到废纸篓，而不是直接永久删除。',
+          aRest: '缺依赖、端口归属、.env 风险和版本保护都有就地动作，也可脱敏打包交给 Codex / Claude 排障；闲置空间默认移到废纸篓，不会直接永久删除。',
         },
         {
           q: '可选 AI 总结会读取或上传我的完整对话吗？',
           aLead: '默认关闭；开启后也只发送项目名、文件名、变动计数和脱敏后的一句话意图，不发送源码或完整对话。',
-          aRest: '可使用本机已登录的 Agent CLI（免 Key）、存进 macOS 钥匙串的 OpenAI 兼容 API，或本地模型；失败会静默回退到规则摘要。',
+          aRest: '可使用本机已登录的 Agent CLI（免 Key）、存进 macOS 钥匙串的 OpenAI 兼容 API 或本地模型；「统计」页的 AI 润色也仅在逐次确认后发送汇总数字，失败时静默回退到规则摘要。',
         },
         {
           q: 'FizzDeck 收费吗？如何升级到新版本？',
           aLead: '可以免费下载并在本机自行构建使用。再分发前请查阅相应版本的许可条款；第三方素材保留各自许可。',
-          aRest: '你可以在应用内「设置 → 关于」检查更新、下载 DMG、校验 SHA-256 并安全替换重启，也可以直接前往 GitHub Releases 下载最新 arm64 DMG。',
+          aRest: '你可以在应用内「设置 → 关于」检查更新、自动下载 DMG、校验 SHA-256 并安全替换重启，也可以直接前往 GitHub Releases 下载最新 arm64 DMG。',
         },
       ],
     },
@@ -345,7 +344,7 @@ export const COPY = {
     meta: {
       title: 'FizzDeck — Remember, rewind, and run.',
       description:
-        'Pick up where you left off, review file changes, and run development services side by side. Read shared projects through MCP.',
+        'A local-first native Mac workbench to resume AI chats, review or rewind changes, run health checks and parallel dev servers, and expose read-only MCP context.',
     },
     nav: {
       skip: 'Skip to content',
@@ -361,10 +360,10 @@ export const COPY = {
     },
     hero: {
       lead: 'Remember, rewind, and run.',
-      rest: 'A native Mac workbench for AI-built projects.',
+      rest: 'A native Mac workbench for AI projects, chats, and health checks.',
       primaryCta: 'Download for Mac',
       secondaryCta: 'View on GitHub',
-      note: 'v0.9.9.8 · Build 41 · Apple Silicon · macOS 26+',
+      note: 'Apple Silicon · macOS 26+',
       stageCaption: 'Animated FizzDeck workbench illustration',
       stage: {
         nav: { workbench: 'Workbench', chats: 'Chats', library: 'Library', doctor: 'Doctor' },
@@ -421,19 +420,19 @@ export const COPY = {
           id: 'workbench',
           alt: 'Illustration: the Studio Atlas conversation timeline after searching “workbench”, with the latest Codex session selected.',
           lead: 'Remember.',
-          rest: 'A cross-project timeline, English & Chinese search, and ⌘K keep your last AI request in reach.',
+          rest: 'A cross-project timeline, bilingual FTS5 search, and ⌘K previews keep every recent AI session in reach.',
         },
         {
           id: 'git',
           alt: 'Illustration: the Version tab showing one unsaved change, a code diff, restore, and save actions.',
           lead: 'Rewind.',
-          rest: 'A quiet mark before each conversation; inspect changes, restore files, then save a real version.',
+          rest: 'A quiet mark before each chat; inspect file diffs, restore selectively, then save a real version.',
         },
         {
           id: 'services',
           alt: 'Illustration: the Run tab shows that default port 4770 is in use and the development service is running on 4771.',
           lead: 'Run.',
-          rest: 'Check dependencies, ports, and secrets. Supported dev services can start side by side.',
+          rest: 'Preflight checks dependencies, port owners, and secret risks; supported dev services launch side by side.',
         },
       ],
       scenes: {
@@ -509,74 +508,73 @@ export const COPY = {
     },
     grid: {
       lead: 'Built for conversations, not Git jargon.',
-      rest: 'Local-first tools in plain language.',
+      rest: 'Local-first project, session, and health tools in plain language.',
       items: [
         {
           icon: 'folder',
           lead: 'Local first.',
-          rest: 'Projects, session indexes, and settings stay in ~/.repodeck. No login, no source upload.',
+          rest: 'A ~15 MB native Mac app keeping indexes and settings in ~/.repodeck—no login, no telemetry, no source upload.',
         },
         {
           icon: 'sparkles',
           lead: 'Plain language, on by default.',
-          rest: 'Commit, Stash, and Pull become everyday words; switch back to professional Git terms anytime.',
+          rest: 'Commit, Stash, and Pull become everyday words; switch back to Git terminology anytime.',
         },
         {
           icon: 'activity',
-          lead: 'Weekly recap.',
-          rest: 'See 14 or 30 days of estimated costs and commits per project. Copy your weekly recap as Markdown, or opt in to polish it using totals alone.',
+          lead: 'Cross-agent stats & billing.',
+          rest: 'Track 7d, 30d, 90d, or all history by weekday and agent; reconcile with source totals or Magpie, with offline catalog estimates.',
         },
         {
           icon: 'terminal',
-          lead: 'English & Chinese search + ⌘K.',
-          rest: 'Find conversations across projects with local FTS5, even for short queries.',
+          lead: 'Bilingual search + ⌘K.',
+          rest: 'Local FTS5 indexes conversations and branches across projects with short-query fallback and live previews.',
         },
         {
           icon: 'copy',
-          lead: 'Clipboard-only handoff.',
-          rest: 'Turn project state and recent conversations into Markdown for any agent—no project writes, secrets redacted.',
+          lead: 'Peek & visual handoff cards.',
+          rest: 'Hover peeks morph into full inspector cards; copy redacted Markdown or export crisp PNG handoff cards.',
         },
         {
           icon: 'git-commit',
-          lead: 'Invisible pre-conversation mark.',
-          rest: 'Temporary Git objects only—no branch move, worktree change, or commit entry in git log.',
+          lead: 'Invisible pre-chat mark.',
+          rest: 'Temporary Git objects only—never moves branches, touches the index, or clutters git log.',
         },
         {
           icon: 'git-branch',
-          lead: 'See changes, then rewind.',
-          rest: 'Compare before and after, restore selected files; files created after the conversation stay by default.',
+          lead: 'Compare diffs & rewind.',
+          rest: 'Inspect before-and-after changes and restore selected files; files created afterward stay by default.',
         },
         {
           icon: 'shield',
           lead: 'Save a version + secret guard.',
-          rest: 'Commit in place; before push, check .env and tracked files for secret patterns and explain the risk.',
+          rest: 'Commit in place; before push, scan .env and tracked files for secret patterns and block risky uploads.',
         },
         {
           icon: 'doctor',
-          lead: 'Doctor.',
-          rest: 'Doctor rechecks a project when dependencies or environment files change. The workbench shows when a focused repository has new remote commits.',
+          lead: 'Doctor & port diagnostics.',
+          rest: 'See local port owners and load, recheck when dependencies change, and hand off redacted prompts to Codex or Claude.',
         },
         {
           icon: 'trial',
-          lead: 'Run-tab preflight.',
-          rest: 'See status on the left. Start a service, run a check, or read logs on the right. Supported commands try the next free port.',
+          lead: 'Preflight & port fallback.',
+          rest: 'Check blockers before launch; auto-advance past busy ports to run multiple dev services side by side.',
         },
         {
           icon: 'layers',
-          lead: 'Local environment + Git identity.',
-          rest: 'Check Node, Git, agent CLI status, and Git name/email inline—first-day setup included.',
+          lead: 'Toolchain & capability stacks.',
+          rest: 'Check runtimes and agent CLIs inline, and group stacks into Frameworks, Languages & Build, Data, Deploy, and Capabilities.',
         },
         {
           icon: 'sparkles',
-          badge: 'v0.7',
-          lead: 'Optional AI summaries.',
-          rest: 'Off by default. Use a no-key Agent CLI, OpenAI-compatible API in Keychain, or a local model; failures fall back to rules.',
+          lead: 'Guided setup, optional AI & MCP.',
+          rest: 'First-run discovery maps local repos; AI summaries stay off by default, and read-only fizzdeck-mcp shares authorized context.',
         },
       ],
     },
     shortcut: {
       lead: '⌘K finds conversations too.',
-      rest: 'Jump to any project, branch, or session—English or Chinese.',
+      rest: 'Jump straight to any project, branch, or session with live previews—English or Chinese.',
       boundary: 'Local FTS5 index · 127.0.0.1 only · Zero telemetry',
     },
     faq: {
@@ -586,7 +584,7 @@ export const COPY = {
         {
           q: 'Does FizzDeck ever upload my code or AI transcripts?',
           aLead: 'Never. FizzDeck has no backend, no accounts, and zero telemetry.',
-          aRest: 'All project metadata, session indexes, and script preferences stay inside ~/.repodeck on your Mac. The companion Web UI binds strictly to 127.0.0.1.',
+          aRest: 'All project metadata, session indexes, and script preferences stay inside ~/.repodeck on your Mac. The read-only MCP helper serves only projects you explicitly authorize, and the companion Web UI binds strictly to 127.0.0.1.',
         },
         {
           q: 'Why does macOS ask about an unidentified developer on first launch?',
@@ -606,17 +604,17 @@ export const COPY = {
         {
           q: 'Does Doctor scan every project and constantly run commands?',
           aLead: 'No. Focused projects get light static and local-command checks; idle projects are only organized from the Doctor page.',
-          aRest: 'Dependencies, port conflicts, .env risk, and version protection have in-place actions; reclaimable space goes to Trash by default.',
+          aRest: 'Missing dependencies, port owners, .env risks, and version protection all have in-place actions or redacted handoffs to Codex and Claude; reclaimable folders go to Trash by default.',
         },
         {
           q: 'Does optional AI summary read or upload my full conversations?',
           aLead: 'It is off by default. When enabled, it sends only project names, file names, change counts, and a redacted one-line intent—not source code or full transcripts.',
-          aRest: 'Use a locally logged-in Agent CLI, an OpenAI-compatible API key in macOS Keychain, or a local model. Failures fall back silently to rule-based summaries.',
+          aRest: 'Use a locally logged-in Agent CLI, an OpenAI-compatible API key in macOS Keychain, or a local model. Polishing summaries in Statistics likewise sends only aggregate totals after confirmation, falling back silently to rules.',
         },
         {
           q: 'Is FizzDeck free? How do updates work?',
           aLead: 'Download, build and use FizzDeck locally for free. Check the license for the version you plan to redistribute; third-party assets retain their own terms.',
-          aRest: 'Check for updates inside Settings → About to download the DMG, verify SHA-256 automatically, replace atomically, and relaunch—or grab arm64 builds from GitHub Releases.',
+          aRest: 'Check for updates inside Settings → About to download the DMG, verify SHA-256 automatically, replace atomically, and relaunch—or grab the latest arm64 DMG from GitHub Releases.',
         },
       ],
     },

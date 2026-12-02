@@ -25,6 +25,7 @@ struct AppSettingsView: View {
         .background(FizzBackground())
         .preferredColorScheme(appearance.colorScheme)
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.spring), value: page)
+        .focusEffectDisabled()
         .onChange(of: updateRequest, initial: true) { _, request in
             if request > 0 { page = .about }
         }

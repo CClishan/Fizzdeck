@@ -56,7 +56,6 @@ struct ConversationsWorkspaceView: View {
                 .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
             sessionDetail
         }
-        .padding(.top, FizzSpacing.row)
         .task(id: refresh) { await reload(refresh) }
         .task(id: request) { await runSearch(request) }
         .onChange(of: page) { selectedID = nil }
@@ -238,6 +237,7 @@ struct ConversationsWorkspaceView: View {
                 }
                 .padding(4)
             }
+            .scrollIndicators(.hidden)
             .clipShape(RoundedRectangle(cornerRadius: FizzRadius.card))
             .fizzCard(radius: FizzRadius.card)
             .padding([.horizontal, .bottom], FizzSpacing.page)

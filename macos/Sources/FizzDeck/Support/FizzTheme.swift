@@ -169,11 +169,16 @@ enum FizzTheme {
     static let stroke = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.085), dark: NSColor.white.withAlphaComponent(0.11)
     )
-    static let focusStroke = controlInk.opacity(0.46)
+    static let focusStroke = controlInk.opacity(0.26)
     static let paperWhite = Color.white
     static let shadowInk = Color.black
     static let folderSpine = Color(nsColor: fizzHexColor(0x333335))
-    static let folderGlass = fizzAdaptiveColor(light: 0xF4F4F3, dark: 0x373739)
+    static let folderGlass = fizzAdaptiveColor(light: 0xD9DCE2, dark: 0x373739)
+    /// Light folder back plate: cool silver-gray so the tab and outline stand off the page.
+    static let folderBackTop = fizzAdaptiveColor(light: 0xC3C8D1, dark: 0x333335)
+    static let folderBackBottom = fizzAdaptiveColor(light: 0xB0B6C1, dark: 0x2C2C2E)
+    /// Opaque frost at the lower-right of the light folder pocket.
+    static let folderPocketFrost = fizzAdaptiveColor(light: 0xDDE2EA, dark: 0x373739)
 
     // Frosted mascot: dark shell, light-gray screen, charcoal face, matte true red antenna.
     static let mascotShell = fizzHexColor(0x2C2D30)
@@ -272,13 +277,28 @@ private func fizzHexColor(_ hex: UInt32) -> NSColor {
 
 enum FizzMotion {
     static let quick = Animation.snappy(duration: 0.16)
+    static let tactile = Animation.snappy(duration: 0.14)
     static let standard = Animation.snappy(duration: 0.22)
     static let panel = Animation.easeOut(duration: 0.12)
+    static let drawer = Animation.spring(response: 0.30, dampingFraction: 0.88)
     static let spring = Animation.spring(response: 0.34, dampingFraction: 0.84)
     static let morph = Animation.spring(response: 0.38, dampingFraction: 0.82)
+    /// First time a receipt slides out of its slot.
+    static let receiptInitial = Animation.spring(response: 0.44, dampingFraction: 0.86)
+    /// A later receipt in the same panel replaces the one already resting in the slot.
+    static let receiptSwitch = Animation.spring(response: 0.28, dampingFraction: 0.88)
 
     static func resolved(_ reduceMotion: Bool, _ animation: Animation) -> Animation? {
         reduceMotion ? nil : animation
+    }
+
+    /// Opacity crossfade used when Reduce Motion is on. Never longer than 150ms.
+    static let reducedFade = panel
+
+    /// Spatial motion still goes through `resolved` and disappears under Reduce Motion.
+    /// Pure opacity changes use this so the screen eases instead of cutting.
+    static func fade(_ reduceMotion: Bool, _ animation: Animation) -> Animation {
+        reduceMotion ? reducedFade : animation
     }
 }
 
@@ -355,6 +375,11 @@ extension View {
             .tint(FizzTheme.controlInk)
     }
 
+    /// Toolbar capsules inherit the window tint. In light mode that tint is charcoal, so hover paints a dark disc.
+    func fizzToolbarChrome() -> some View {
+        modifier(FizzToolbarChrome())
+    }
+
     func fizzHeroFigure() -> some View {
         font(FizzTypography.heroFigure).tracking(FizzTypography.heroTracking)
     }
@@ -369,6 +394,77 @@ extension View {
 
     func fizzOutline(radius: CGFloat = FizzRadius.panel) -> some View {
         modifier(FizzOutline(radius: radius))
+    }
+}
+
+enum FizzFocusInput: Equatable {
+    case keyboardNavigation
+    case otherKey
+    case mouseDown
+}
+
+/// Keyboard Tab and arrows reveal the focus ring. A mouse press hides it again.
+@Observable
+@MainActor
+final class FizzFocusVisibility {
+    static let shared = FizzFocusVisibility(monitorsEvents: true)
+
+    private(set) var showsKeyboardRing = false
+    private var monitor: Any?
+
+    init(monitorsEvents: Bool = false) {
+        if monitorsEvents {
+            installMonitor()
+        }
+    }
+
+    private func installMonitor() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.apply(Self.input(for: event))
+            }
+            return event
+        }
+    }
+
+    func apply(_ input: FizzFocusInput) {
+        let next: Bool
+        switch input {
+        case .keyboardNavigation:
+            next = true
+        case .mouseDown:
+            next = false
+        case .otherKey:
+            return
+        }
+        if showsKeyboardRing != next {
+            showsKeyboardRing = next
+        }
+    }
+
+    static func input(for event: NSEvent) -> FizzFocusInput {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            return .mouseDown
+        case .keyDown where isNavigationKey(event.keyCode):
+            return .keyboardNavigation
+        default:
+            return .otherKey
+        }
+    }
+
+    static func isNavigationKey(_ keyCode: UInt16) -> Bool {
+        keyCode == 48 || (123...126).contains(keyCode)
+    }
+}
+
+private struct FizzToolbarChrome: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(FizzTheme.controlInk)
+            .tint(colorScheme == .dark ? FizzTheme.controlInk : FizzTheme.recessedFill)
     }
 }
 

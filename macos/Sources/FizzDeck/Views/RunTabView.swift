@@ -37,6 +37,7 @@ struct RunTabView: View {
             }
             .projectBentoInsets()
         }
+        .scrollIndicators(.hidden)
         .fizzTracksScrollPastTop()
         .task(id: logKey) {
             let availability = await logKey.availability(project: project, actions: actions)
@@ -97,7 +98,12 @@ struct RunTabView: View {
 
     private func row<Content: View>(_ service: ProjectServiceSelection, @ViewBuilder content: () -> Content) -> some View {
         let selection = ProjectInspectorSelection.service(service)
-        return ProjectInspectRow(selected: inspector?.isSameSelection(as: selection) == true, action: { inspector = selection }, content: content)
+        return ProjectInspectRow(
+            selected: inspector?.isSameSelection(as: selection) == true,
+            originID: selection.id,
+            action: { inspector = selection },
+            content: content
+        )
     }
 }
 

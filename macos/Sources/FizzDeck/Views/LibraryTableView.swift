@@ -140,7 +140,7 @@ struct LibraryTableView: View {
     }
 
     private var tableHeight: CGFloat {
-        max(280, min(580, CGFloat(projects.count) * 34 + 38))
+        max(280, min(580, CGFloat(projects.count) * LibraryViewModeTransition.rowPitch + 38))
     }
 
     var body: some View {
@@ -152,12 +152,13 @@ struct LibraryTableView: View {
                         .font(FizzTypography.body(.medium))
                         .lineLimit(1)
                     if row.project.starred {
-                        FizzIcon(.xs, symbol: "star.fill")
+                        FizzIcon(.xs, symbol: "star.fill", ink: FizzTheme.amberInk)
                     }
                     if row.project.port == .running {
                         PortStatusBadge(state: .running, port: store.developmentPort(for: row.project))
                     }
                 }
+                .fizzPeekAnchor(for: .project(row.project.path))
             }
             .width(min: 150, ideal: 190)
 
@@ -246,6 +247,7 @@ struct LibraryTableView: View {
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .frame(height: tableHeight)
         .background { NeutralTableSelection().allowsHitTesting(false).accessibilityHidden(true) }
+        .preference(key: LibraryTableOrderKey.self, value: rows.map(\.id))
         .fizzQuietFocus(radius: FizzRadius.panel)
         .clipShape(RoundedRectangle(cornerRadius: FizzRadius.panel, style: .continuous))
         .overlay {

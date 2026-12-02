@@ -1,46 +1,53 @@
 {
-  "_jsx-runtime-CoGCbfok.js": {
-    "file": "assets/jsx-runtime-CoGCbfok.js",
+  "_jsx-runtime-BtFJ6T1s.js": {
+    "file": "assets/jsx-runtime-BtFJ6T1s.js",
     "name": "jsx-runtime"
   },
   "index.html": {
-    "file": "assets/main-D1ptT1Rx.js",
+    "file": "assets/main-DXsfNtn-.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-CoGCbfok.js"
+      "_jsx-runtime-BtFJ6T1s.js"
     ],
     "css": [
-      "assets/main-B5rW7Nr-.css"
+      "assets/main-BXQIJN1e.css"
     ],
     "assets": [
-      "assets/fizzdeck-logo-TpJr9-LM.png"
+      "assets/fizzdeck-logo-light-DgHJRXZR.svg",
+      "assets/fizzdeck-logo-dark-ey-_lyCF.svg"
     ]
   },
   "landing.html": {
-    "file": "assets/landing-B_4m4VVz.js",
+    "file": "assets/landing-BieZlPoZ.js",
     "name": "landing",
     "src": "landing.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-CoGCbfok.js"
+      "_jsx-runtime-BtFJ6T1s.js"
     ],
     "css": [
-      "assets/landing-Ckczdvfr.css"
+      "assets/landing-CCDKunus.css"
     ],
     "assets": [
-      "assets/fizzdeck-logo-light-B7htTTxm.svg",
-      "assets/studio-display-HUYN63_w.webp"
+      "assets/fizzdeck-wordmark-DuTDg3of.svg",
+      "assets/studio-display-HUYN63_w.webp",
+      "assets/fizzdeck-logo-light-DgHJRXZR.svg",
+      "assets/fizzdeck-logo-dark-ey-_lyCF.svg"
     ]
   },
+  "src/assets/fizzdeck-logo-dark.svg": {
+    "file": "assets/fizzdeck-logo-dark-ey-_lyCF.svg",
+    "src": "src/assets/fizzdeck-logo-dark.svg"
+  },
   "src/assets/fizzdeck-logo-light.svg": {
-    "file": "assets/fizzdeck-logo-light-B7htTTxm.svg",
+    "file": "assets/fizzdeck-logo-light-DgHJRXZR.svg",
     "src": "src/assets/fizzdeck-logo-light.svg"
   },
-  "src/assets/fizzdeck-logo.png": {
-    "file": "assets/fizzdeck-logo-TpJr9-LM.png",
-    "src": "src/assets/fizzdeck-logo.png"
+  "src/assets/fizzdeck-wordmark.svg": {
+    "file": "assets/fizzdeck-wordmark-DuTDg3of.svg",
+    "src": "src/assets/fizzdeck-wordmark.svg"
   },
   "src/assets/studio-display.webp": {
     "file": "assets/studio-display-HUYN63_w.webp",

@@ -93,6 +93,7 @@ struct OverviewTabView: View {
                 .frame(width: contentWidth, alignment: .leading)
                 .padding(FizzSpacing.page)
             }
+            .scrollIndicators(.hidden)
             .frame(width: outerWidth, height: proxy.size.height)
             .fizzTracksScrollPastTop()
         }
@@ -386,19 +387,20 @@ struct OverviewTabView: View {
     }
 
     private var projectStack: some View {
-        Group {
-            if project.stacks.isEmpty {
+        let stackGroups = StackDetector.organize(project.stacks)
+        return Group {
+            if stackGroups.isEmpty {
                 Text(FizzL10n.text("未识别技术栈", "No technology stack found"))
                     .font(FizzTypography.font(12))
                     .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(project.stacks) { group in
+                    ForEach(stackGroups) { group in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(group.displayTitle)
                                 .font(FizzTypography.micro(.regular))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 54, alignment: .leading)
+                                .frame(width: FizzL10n.isEnglish ? 94 : 64, alignment: .leading)
                             FlowLayout(spacing: 5) {
                                 ForEach(group.displayItems, id: \.self) { item in
                                     TagChip(text: item)

@@ -107,7 +107,9 @@ struct MenuBarMenu: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Button(action: showWorkbench) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
+                        FizzLogo(size: 16)
+                            .accessibilityHidden(true)
                         Text("FizzDeck").font(FizzTypography.sectionTitle(.bold))
                         FizzIcon(.xs, symbol: "chevron.right", ink: FizzTheme.tertiaryInk)
                             .accessibilityHidden(true)
@@ -122,6 +124,14 @@ struct MenuBarMenu: View {
                 moreMenu(focused: focused, running: running)
             }
             .padding(.leading, 7)
+
+            if !running.isEmpty {
+                VStack(spacing: 2) {
+                    ForEach(Array(running.prefix(3))) { project in
+                        runningService(project)
+                    }
+                }
+            }
 
             VStack(spacing: 8) {
                 MenuBarCard(title: FizzL10n.text("接着做", "Pick up work"),
@@ -161,6 +171,45 @@ struct MenuBarMenu: View {
         }
         .padding(12)
         .frame(width: 300)
+        .focusEffectDisabled()
+    }
+
+    private func runningService(_ project: RepoProject) -> some View {
+        let name = SecretRedactor.redact(project.displayName).text
+        let port = runningPort(project)
+        let preview = actions.developmentLaunches[project.path]?.previewURL
+        return HStack(spacing: 6) {
+            Text(verbatim: name)
+                .font(FizzTypography.caption)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            if let port {
+                Text(verbatim: ":\(port)")
+                    .font(FizzTypography.caption(.semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            HStack(spacing: 2) {
+                FizzIconButton(title: FizzL10n.text("打开 \(name) 预览", "Preview \(name)"), symbol: "safari", height: .compact) {
+                    Task { await actions.openDevelopmentPreview(for: project) }
+                }
+                .disabled(preview == nil)
+                FizzIconButton(title: FizzL10n.text("停止 \(name)", "Stop \(name)"), symbol: "stop.fill", height: .compact) {
+                    Task { await actions.stop(project, store: store, presentNotice: presentMainWindow) }
+                }
+            }
+            .fixedSize()
+        }
+        .padding(.horizontal, 7)
+        .frame(maxWidth: .infinity, minHeight: 26)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func runningPort(_ project: RepoProject) -> Int? {
+        if let port = actions.developmentLaunches[project.path]?.port, (1...65_535).contains(port) { return port }
+        if let port = project.run?.port, (1...65_535).contains(port) { return port }
+        return nil
     }
 
     private func recapSummary(at now: Date) -> String {

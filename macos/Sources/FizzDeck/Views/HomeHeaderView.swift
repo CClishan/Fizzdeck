@@ -36,24 +36,26 @@ struct HomeHeaderView<SelectionIsland: View, SearchField: View, QuickFilters: Vi
 
     var body: some View {
         let wide = width >= 600
-        let layout = wide ? AnyLayout(HStackLayout(spacing: FizzSpacing.grid))
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .center, spacing: FizzSpacing.grid))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.row))
         VStack(alignment: .leading, spacing: FizzSpacing.row) {
             layout {
-                HStack(spacing: FizzSpacing.grid) {
+                HStack(alignment: .center, spacing: FizzSpacing.grid) {
                     Text(FizzL10n.text("项目库", "Library"))
                         .font(FizzTypography.pageTitle)
+                        .lineLimit(1)
                         .accessibilityAddTraits(.isHeader)
                     modePicker
                     if mode == .cards { coverPreviewToggle }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: FizzControlHeight.standard.rawValue, alignment: .topLeading)
 
                 FlowLayout(spacing: FizzSpacing.row) {
                     selectionIsland()
                     FizzActionButton(title: FizzL10n.text("添加项目", "Add projects"), symbol: "plus",
                                      prominence: .primary, keyboardNavigation: true, action: onAdd)
                 }
+                .frame(minHeight: FizzControlHeight.standard.rawValue, alignment: .topLeading)
                 .fixedSize(horizontal: wide, vertical: true)
             }
 

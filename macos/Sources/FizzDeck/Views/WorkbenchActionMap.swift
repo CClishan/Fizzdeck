@@ -1,23 +1,32 @@
+import Observation
 import SwiftUI
 
-struct WorkbenchActionMap: View {
-    @Environment(RepositoryStore.self) private var store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+enum WorkbenchActionMapLayout {
+    struct Columns: Equatable {
+        var left: CGFloat
+        var right: CGFloat
+        var mac: CGFloat
+        var gap: CGFloat
+        var showsMac: Bool
+    }
 
-    let width: CGFloat
-    let viewportHeight: CGFloat
-    let attentionItems: [ProjectAttentionItem]
-    let now: Date
-    let showsTabs: Bool
-    let brokenCount: Int
+    /// Wide windows keep the side columns compact and give the leftover to the machine and its curves.
+    static func columns(for width: CGFloat) -> Columns {
+        let left = min(296, max(236, width * 0.27))
+        let right = min(372, max(280, width * 0.34))
+        let mac = min(220, max(146, width * 0.16))
+        let minimumGap = FizzSpacing.section * 2
+        let remaining = width - left - right - mac
+        guard remaining >= minimumGap * 2 else {
+            return Columns(left: width, right: width, mac: 0, gap: FizzSpacing.grid, showsMac: false)
+        }
+        return Columns(left: left, right: right, mac: mac, gap: remaining / 2, showsMac: true)
+    }
+}
 
-    @State private var hovered: HoverTarget?
-    @State private var gaze = WorkbenchMascotGaze.rest
-    @State private var lineIndex = 0
-    @State private var bubbleVisible = false
-    @State private var bubbleToken = 0
-
-    private enum HoverTarget: Equatable {
+/// Hover and gaze live here so the side columns can write them without rebuilding their card trees.
+@Observable @MainActor final class WorkbenchHoverState {
+    enum Target: Equatable {
         case project(String), attention(String)
 
         var node: FizzTopologyAnchors.Node {
@@ -28,76 +37,100 @@ struct WorkbenchActionMap: View {
         }
     }
 
+    var hovered: Target?
+    var gaze = WorkbenchMascotGaze.rest
+
+    func track(_ target: Target, isHovering: Bool) {
+        if isHovering {
+            hovered = target
+        } else if hovered == target {
+            hovered = nil
+        }
+    }
+}
+
+struct WorkbenchActionMap: View {
+    let width: CGFloat
+    let viewportHeight: CGFloat
+    let attentionItems: [ProjectAttentionItem]
+    let now: Date
+    let showsTabs: Bool
+    let brokenCount: Int
+
+    @State private var hover = WorkbenchHoverState()
+
     var body: some View {
-        let gap = FizzSpacing.section * 2
-        let macWidth = min(192, max(146, width * 0.18))
-        let sideWidth = (width - macWidth - gap * 2) / 2
-        let showsMac = sideWidth >= 264
-        let cardWidth = showsMac ? sideWidth : width
+        let columns = WorkbenchActionMapLayout.columns(for: width)
+        let showsMac = columns.showsMac
+        let gap = columns.gap
         let mapHeight = min(440, max(0, viewportHeight / 2 - FizzSpacing.page * 2 - FizzSpacing.section))
         let rows: CGFloat = showsTabs ? 4 : 3
-        let cardHeight = showsMac ? min(104, max(56, (mapHeight - (rows - 1) * FizzSpacing.row) / rows)) : 56
+        let cardHeight = showsMac ? min(68, max(54, (mapHeight - (rows - 1) * FizzSpacing.row) / rows)) : 54
         let artworkHeight = max(104, min(146, mapHeight * 0.42))
         let logoSize = artworkHeight * 0.72
         let layout = showsMac ? AnyLayout(HStackLayout(alignment: .center, spacing: gap))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: FizzSpacing.grid))
 
+        // Side columns only write `hover`. The wires and the mascot are the readers.
         layout {
             ContinueWorkSection(minimumCardHeight: cardHeight) { path, isHovering in
-                if showsMac { track(.project(path), isHovering: isHovering) }
+                if showsMac { hover.track(.project(path), isHovering: isHovering) }
             }
-            .frame(width: cardWidth)
+            .frame(width: showsMac ? columns.left : width)
             if showsMac {
-                mascotColumn(artworkHeight: artworkHeight, logoSize: logoSize)
-                    .frame(width: macWidth)
+                WorkbenchMascotColumn(
+                    hover: hover,
+                    artworkHeight: artworkHeight,
+                    logoSize: logoSize,
+                    attentionItems: attentionItems,
+                    now: now,
+                    brokenCount: brokenCount
+                )
+                .frame(width: columns.mac)
             }
             AttentionQueueView(
-                showsTabs: showsTabs, workbenchItems: attentionItems, workbenchDate: now, bentoWidth: cardWidth
+                showsTabs: showsTabs, workbenchItems: attentionItems, workbenchDate: now,
+                bentoWidth: showsMac ? columns.right : width
             ) { id, isHovering in
-                if showsMac { track(.attention(id), isHovering: isHovering) }
+                if showsMac { hover.track(.attention(id), isHovering: isHovering) }
             }
-            .frame(width: cardWidth)
+            .frame(width: showsMac ? columns.right : width)
             .alignmentGuide(VerticalAlignment.center) { bentoAlignmentOffset(height: $0.height) }
             .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.attention: $0] }
         }
         .backgroundPreferenceValue(FizzTopologyAnchors.self) { anchors in
-            ZStack {
-                if showsMac {
-                    WorkbenchMapWires(anchors: anchors, highlighted: hovered?.node)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                GeometryReader { geometry in
-                    Color.clear.preference(
-                        key: WorkbenchGazeKey.self,
-                        value: resolvedGaze(anchors: anchors, geometry: geometry)
-                    )
-                }
-                .allowsHitTesting(false)
-            }
+            WorkbenchHoverLayer(hover: hover, anchors: anchors, showsMac: showsMac)
         }
-        .onPreferenceChange(WorkbenchGazeKey.self) { gaze = $0 }
         .frame(minHeight: showsMac ? mapHeight : nil)
         .onChange(of: showsMac) { _, visible in
-            hovered = nil
-            if !visible { gaze = .rest }
+            hover.hovered = nil
+            if !visible { hover.gaze = .rest }
         }
     }
+}
 
-    private var greetingScript: [String] {
-        WorkbenchMascotGreeting.script(
-            activeAICount: store.activeAIProjectPaths.count,
-            attentionCount: attentionItems.count,
-            hour: Calendar.current.component(.hour, from: now)
-        )
-    }
+private struct WorkbenchMascotColumn: View {
+    @Environment(RepositoryStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private func mascotColumn(artworkHeight: CGFloat, logoSize: CGFloat) -> some View {
+    var hover: WorkbenchHoverState
+    let artworkHeight: CGFloat
+    let logoSize: CGFloat
+    let attentionItems: [ProjectAttentionItem]
+    let now: Date
+    let brokenCount: Int
+
+    @State private var lineIndex = 0
+    @State private var bubbleVisible = false
+    @State private var bubbleToken = 0
+
+    var body: some View {
         let expression = WorkbenchMascotGreeting.expression(
             activeAICount: store.activeAIProjectPaths.count,
             needsAttention: brokenCount > 0 || attentionItems.contains { $0.kind.isCritical }
         )
         let script = greetingScript
+        let gaze = hover.gaze
         return FizzMacNode(
             artworkHeight: artworkHeight,
             scanLogo: DiscoveryScanLogo(
@@ -127,7 +160,7 @@ struct WorkbenchActionMap: View {
                     .frame(maxWidth: 240)
                     .padding(.top, 2)
                     .allowsHitTesting(false)
-                    .transition(reduceMotion ? .identity : .opacity)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.92, anchor: .bottom)).combined(with: .offset(y: 6)))
             }
         }
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: bubbleVisible)
@@ -140,6 +173,14 @@ struct WorkbenchActionMap: View {
         }
     }
 
+    private var greetingScript: [String] {
+        WorkbenchMascotGreeting.script(
+            activeAICount: store.activeAIProjectPaths.count,
+            attentionCount: attentionItems.count,
+            hour: Calendar.current.component(.hour, from: now)
+        )
+    }
+
     private func greet() {
         let count = greetingScript.count
         guard count > 0 else { return }
@@ -147,8 +188,83 @@ struct WorkbenchActionMap: View {
         bubbleToken += 1
         bubbleVisible = true
     }
+}
 
-    private func resolvedGaze(anchors: [FizzTopologyAnchors.Node: Anchor<CGRect>], geometry: GeometryProxy) -> WorkbenchMascotGaze {
+private struct WorkbenchGazeKey: PreferenceKey {
+    static var defaultValue = WorkbenchMascotGaze.rest
+    static func reduce(value: inout WorkbenchMascotGaze, nextValue: () -> WorkbenchMascotGaze) {
+        value = nextValue()
+    }
+}
+
+private func bentoAlignmentOffset(height: CGFloat) -> CGFloat {
+    // Extra rows should grow down without pulling the Mac and projects below the fold.
+    min(height / 2, 148)
+}
+
+private struct WorkbenchHoverLayer: View {
+    var hover: WorkbenchHoverState
+    let anchors: [FizzTopologyAnchors.Node: Anchor<CGRect>]
+    let showsMac: Bool
+
+    var body: some View {
+        ZStack {
+            if showsMac {
+                WorkbenchMapWires(anchors: anchors, hover: hover)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                WorkbenchGazeBridge(anchors: anchors, hover: hover)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+enum WorkbenchGazeQuantization {
+    static let steps: Double = 12
+
+    static func quantize(_ gaze: WorkbenchMascotGaze) -> WorkbenchMascotGaze {
+        WorkbenchMascotGaze(
+            x: (gaze.x * steps).rounded() / steps,
+            y: (gaze.y * steps).rounded() / steps
+        )
+    }
+}
+
+private struct WorkbenchGazeBridge: View {
+    let anchors: [FizzTopologyAnchors.Node: Anchor<CGRect>]
+    var hover: WorkbenchHoverState
+
+    var body: some View {
+        Group {
+            if hover.hovered == nil {
+                Color.clear
+            } else {
+                GeometryReader { geometry in
+                    Color.clear.preference(
+                        key: WorkbenchGazeKey.self,
+                        value: resolvedGaze(anchors: anchors, geometry: geometry, hovered: hover.hovered)
+                    )
+                }
+            }
+        }
+        .onAppear {
+            if hover.hovered == nil, hover.gaze != .rest { hover.gaze = .rest }
+        }
+        .onChange(of: hover.hovered) { _, target in
+            if target == nil, hover.gaze != .rest { hover.gaze = .rest }
+        }
+        .onPreferenceChange(WorkbenchGazeKey.self) { value in
+            let quantized = WorkbenchGazeQuantization.quantize(value)
+            if hover.gaze != quantized { hover.gaze = quantized }
+        }
+    }
+
+    private func resolvedGaze(
+        anchors: [FizzTopologyAnchors.Node: Anchor<CGRect>],
+        geometry: GeometryProxy,
+        hovered: WorkbenchHoverState.Target?
+    ) -> WorkbenchMascotGaze {
         guard let hovered, let machineAnchor = anchors[.machine] else { return .rest }
         let cardAnchor: Anchor<CGRect>? = switch hovered {
         case .project(let path): anchors[.project(path)]
@@ -165,33 +281,14 @@ struct WorkbenchActionMap: View {
             leading: leading
         )
     }
-
-    private func track(_ target: HoverTarget, isHovering: Bool) {
-        if isHovering {
-            hovered = target
-        } else if hovered == target {
-            hovered = nil
-        }
-    }
-}
-
-private struct WorkbenchGazeKey: PreferenceKey {
-    static var defaultValue = WorkbenchMascotGaze.rest
-    static func reduce(value: inout WorkbenchMascotGaze, nextValue: () -> WorkbenchMascotGaze) {
-        value = nextValue()
-    }
-}
-
-private func bentoAlignmentOffset(height: CGFloat) -> CGFloat {
-    // Extra rows should grow down without pulling the Mac and projects below the fold.
-    min(height / 2, 148)
 }
 
 private struct WorkbenchMapWires: View {
     let anchors: [FizzTopologyAnchors.Node: Anchor<CGRect>]
-    let highlighted: FizzTopologyAnchors.Node?
+    var hover: WorkbenchHoverState
 
     var body: some View {
+        let highlighted = hover.hovered?.node
         GeometryReader { geometry in
             Canvas { context, _ in
                 guard let machineAnchor = anchors[.machine] else { return }

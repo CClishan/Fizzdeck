@@ -2,6 +2,9 @@ import SwiftUI
 
 struct ContinueWorkSection: View {
     @Environment(RepositoryStore.self) private var store
+    @Environment(\.projectNavigationFlight) private var navigationFlight
+    @Environment(\.handoffPeekMorph) private var handoffMorph
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
     let minimumCardHeight: CGFloat
     let onProjectHover: (String, Bool) -> Void
@@ -23,57 +26,83 @@ struct ContinueWorkSection: View {
     }
 
     private func projectCard(_ project: RepoProject, item: ContinueWorkItem? = nil) -> some View {
-        ContinueWorkCard(project: project, item: item, minimumHeight: minimumCardHeight) {
+        ContinueWorkCard(project: project, item: item, minimumHeight: minimumCardHeight, onProjectHover: { onProjectHover(project.path, $0) }) {
+            if handoffMorph?.isFlying == true { handoffMorph?.cancel() }
+            navigationFlight?.beginEnter(
+                projectPath: project.path,
+                title: project.displayName,
+                kind: .continueCard,
+                origin: .workbench,
+                reduceMotion: reduceMotion,
+                handoffMorphActive: false
+            )
             store.openProject(project, tab: .progress, sessionID: item?.session.id)
         }
         .anchorPreference(key: FizzTopologyAnchors.self, value: .bounds) { [.project(project.path): $0] }
-        .onHover { onProjectHover(project.path, $0) }
         .onDisappear { onProjectHover(project.path, false) }
     }
 }
 
 private struct ContinueWorkCard: View {
+    @Environment(RepositoryStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hoverPeek) private var hoverPeek
 
     let project: RepoProject
     let item: ContinueWorkItem?
     let minimumHeight: CGFloat
+    let onProjectHover: (Bool) -> Void
     let onOpen: () -> Void
 
-    @State private var showsActions = false
     @State private var hovering = false
+    @State private var editors: [ProjectEditor] = []
 
     var body: some View {
-        let showActions = { showsActions = true }
+        let availableEditors = ProjectEditor.cachedAvailable(for: project.path) ?? editors
         ZStack(alignment: .trailing) {
-            Button(action: onOpen) {
+            HoverPeekButton(target: .project(project.path), action: onOpen) {
                 HStack(spacing: FizzSpacing.row) {
-                    ProjectAccentDot(path: project.path)
                     projectSummary
                 }
                 .foregroundStyle(.primary)
                 .padding(.leading, FizzSpacing.card)
                 .padding(.trailing, FizzSpacing.card + FizzSpacing.row + FizzControlHeight.compact.rawValue)
-                .padding(.vertical, FizzSpacing.row)
+                .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
                 .contentShape(RoundedRectangle(cornerRadius: FizzRadius.card))
             }
             .buttonStyle(.plain)
-            .fizzKeyboardAction(action: onOpen)
             .help(FizzL10n.text("查看 \(project.displayName) 的进度", "View Progress for \(project.displayName)"))
 
-            FizzIconButton(title: FizzL10n.text("\(project.displayName) 的项目操作", "Actions for \(project.displayName)"),
-                           symbol: "ellipsis", height: .compact, action: showActions)
-                .fizzKeyboardAction(action: showActions)
-                .popover(isPresented: $showsActions) {
-                    HStack(spacing: FizzSpacing.row) {
-                        if item != nil { SessionContinueButton(project: project) }
-                        HandoffCopyButton(project: project, compact: true)
-                    }
-                    .fixedSize()
-                    .padding(FizzSpacing.card)
+            FizzMenuButton(title: FizzL10n.text("\(project.displayName) 的项目操作", "Actions for \(project.displayName)")) {
+                Button {
+                    hoverPeek?.dismiss()
+                    SystemActions.openTerminal(project.path)
+                } label: {
+                    Label(FizzL10n.text("在终端打开", "Open in Terminal"), systemImage: "terminal")
                 }
-                .padding(.trailing, FizzSpacing.card)
+                Button {
+                    hoverPeek?.dismiss()
+                    SystemActions.reveal(project.path)
+                } label: {
+                    Label(FizzL10n.text("在 Finder 中显示", "Show in Finder"), systemImage: "folder")
+                }
+                ForEach(availableEditors) { editor in
+                    Button(editor.title) {
+                        hoverPeek?.dismiss()
+                        SystemActions.open(project.path, in: editor)
+                    }
+                }
+                Divider()
+                Button {
+                    hoverPeek?.dismiss()
+                    store.openProjectHandoff(project)
+                } label: {
+                    Label(FizzL10n.text("在右侧展开接力卡", "Open the handoff card on the right"), systemImage: "sidebar.right")
+                }
+            }
+            .onHover { if $0 { hoverPeek?.dismiss() } }
+            .padding(.trailing, FizzSpacing.card)
         }
         .fizzCard(radius: FizzRadius.card, fill: hovering ? FizzTheme.elevatedFill : FizzTheme.cardFill)
         .overlay {
@@ -81,7 +110,18 @@ private struct ContinueWorkCard: View {
                 .strokeBorder(FizzTheme.controlInk.opacity(hovering ? 0.28 : 0), lineWidth: FizzTheme.hairlineWidth)
                 .allowsHitTesting(false)
         }
-        .onHover { hovering = $0 }
+        .background {
+            ProjectNavigationAnchorProbe(kind: .continueCard, projectPath: project.path)
+        }
+        .onHover { inside in
+            hovering = inside
+            onProjectHover(inside)
+        }
+        .task(id: project.path) {
+            let loaded = await ProjectEditor.loadAvailable(for: project.path)
+            guard !Task.isCancelled, loaded != editors else { return }
+            editors = loaded
+        }
         .animation(FizzMotion.resolved(reduceMotion, FizzMotion.quick), value: hovering)
     }
 

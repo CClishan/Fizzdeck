@@ -109,6 +109,7 @@ struct SessionsTabView: View {
                     }
                     .projectBentoInsets()
                 }
+                .scrollIndicators(.hidden)
                 .fizzTracksScrollPastTop()
                 .onChange(of: project.path) {
                     toolFilter = .all

@@ -79,6 +79,28 @@ final class ProjectInspectorSelectionTests: XCTestCase {
         )
     }
 
+    func testHandoffSelectionKeepsAStableIdentityAndAWiderColumn() {
+        XCTAssertEqual(ProjectInspectorSelection.handoff().id, "handoff:resume")
+        XCTAssertEqual(ProjectInspectorSelection.handoff(.fixError).id, "handoff:fixError")
+        XCTAssertEqual(ProjectInspectorSelection.handoff(.notes).id, "handoff:notes")
+        XCTAssertTrue(ProjectInspectorSelection.handoff().isSameSelection(as: .handoff(.resume)))
+        XCTAssertFalse(ProjectInspectorSelection.handoff(.resume).isSameSelection(as: .handoff(.notes)))
+        XCTAssertEqual(ProjectInspectorSelection.handoff().symbol, "doc.on.clipboard")
+        XCTAssertEqual(ProjectInspectorLayoutPolicy.columnWidth(for: .handoff()), 364)
+        XCTAssertEqual(ProjectInspectorLayoutPolicy.columnWidth(for: .handoff(.fixError)), 364)
+        XCTAssertEqual(ProjectInspectorLayoutPolicy.columnWidth(for: .version(.status)), ProjectInspectorLayoutPolicy.idealColumnWidth)
+        XCTAssertEqual(ProjectInspectorLayoutPolicy.idealColumnWidth, 336)
+    }
+
+    func testProjectInfoBentoUsesThreeColumnsOnlyWhenWide() {
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 900, items: 3), 3)
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 780, items: 3), 3)
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 779, items: 3), 2)
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 520, items: 3), 2)
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 519, items: 3), 1)
+        XCTAssertEqual(ProjectInfoBentoColumns.count(width: 900, items: 1), 1)
+    }
+
     func testInspectorWidthKeepsReferenceWindowContentUsable() {
         let sidebar = SidebarLayout.expandedWidth + SidebarLayout.outerInset
         let pageInsets = 2 * FizzSpacing.page

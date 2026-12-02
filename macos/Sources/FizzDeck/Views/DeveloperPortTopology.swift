@@ -84,7 +84,7 @@ struct DeveloperPortTopology<Actions: View>: View {
                 if wired {
                     card
                         .overlay {
-                            if hoveredPort == port {
+                            if hoveredPort == port && FizzFocusVisibility.shared.showsKeyboardRing {
                                 RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
                                     .strokeBorder(FizzTheme.focusStroke, lineWidth: 1)
                                     .allowsHitTesting(false)

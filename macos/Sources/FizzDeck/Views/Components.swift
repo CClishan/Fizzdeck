@@ -49,6 +49,12 @@ struct FizzCheckboxStyle: ToggleStyle {
     }
 }
 
+enum FizzActionButtonLayout {
+    static func maxLabelWidth(fullWidth: Bool) -> CGFloat? {
+        fullWidth ? .infinity : nil
+    }
+}
+
 struct FizzActionButton: View {
     let title: String
     var symbol: String? = nil
@@ -57,25 +63,16 @@ struct FizzActionButton: View {
     var role: ButtonRole? = nil
     var iconInk: Color? = nil
     var keyboardNavigation = false
+    var fullWidth = false
     let action: () -> Void
 
     private var isProminent: Bool { prominence == .primary && role != .destructive }
 
     var body: some View {
         Button(role: role, action: action) {
-            HStack(spacing: 6) {
-                if let symbol {
-                    FizzIcon(.sm, symbol: symbol, ink: iconInk)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(FizzTypography.body(.medium))
-                    .lineLimit(1, reservesSpace: false)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: height.rawValue)
-            .contentShape(Capsule())
-            .modifier(FizzGlassLabelInk(prominent: isProminent))
+            sizedLabel
+                .contentShape(Capsule())
+                .modifier(FizzGlassLabelInk(prominent: isProminent))
         }
         .buttonBorderShape(.capsule)
         .modifier(FizzGlassButtonAppearance(prominent: isProminent, shape: Capsule()))
@@ -83,6 +80,28 @@ struct FizzActionButton: View {
         .frame(height: height.rawValue)
         .fizzKeyboardAction(keyboardNavigation, action: action)
         .fizzQuietFocus(radius: height.rawValue / 2)
+    }
+
+    private var labelRow: some View {
+        HStack(spacing: 6) {
+            if let symbol {
+                FizzIcon(.sm, symbol: symbol, ink: iconInk)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .font(FizzTypography.body(.medium))
+                .lineLimit(1, reservesSpace: false)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: height.rawValue)
+    }
+
+    @ViewBuilder private var sizedLabel: some View {
+        if let maxWidth = FizzActionButtonLayout.maxLabelWidth(fullWidth: fullWidth) {
+            labelRow.frame(maxWidth: maxWidth)
+        } else {
+            labelRow
+        }
     }
 }
 
@@ -93,6 +112,7 @@ struct FizzIconButton: View {
     var prominence: FizzButtonProminence = .secondary
     var role: ButtonRole? = nil
     var iconInk: Color? = nil
+    var selected = false
     let action: () -> Void
 
     private var isProminent: Bool { prominence == .primary && role != .destructive }
@@ -102,6 +122,11 @@ struct FizzIconButton: View {
         Button(role: role, action: action) {
             FizzIcon(height == .standard ? .md : .sm, symbol: symbol, ink: iconInk)
                 .frame(width: side, height: side)
+                .background {
+                    if selected {
+                        Circle().fill(FizzTheme.selectedFill)
+                    }
+                }
                 .contentShape(Circle())
                 .modifier(FizzGlassLabelInk(prominent: isProminent))
         }
@@ -116,27 +141,29 @@ struct FizzIconButton: View {
 }
 
 struct FizzMenuButton<Items: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
     let title: String
     var symbol = "ellipsis"
     var height: FizzControlHeight = .compact
     @ViewBuilder let items: Items
 
     var body: some View {
+        let side = height.rawValue
         Menu {
             items
         } label: {
-            Label {
-                Text(title)
-            } icon: {
-                FizzIcon.menuImage(symbol, size: height == .standard ? .md : .sm, colorScheme: colorScheme)
-            }
-            .labelStyle(.iconOnly)
-            .frame(width: height.rawValue, height: height.rawValue)
-            .contentShape(Circle())
+            // The borderless menu still reserves a hidden arrow, which shoves a label icon left of center.
+            Color.clear
+                .frame(width: side, height: side)
+                .contentShape(Circle())
+                .accessibilityHidden(true)
         }
         .menuIndicator(.hidden)
-        .fizzGlassMenu(height: height, width: height.rawValue, in: Circle())
+        .fizzGlassMenu(height: height, width: side, in: Circle())
+        .overlay(alignment: .center) {
+            FizzIcon(height == .standard ? .md : .sm, symbol: symbol, ink: FizzTheme.controlInk)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .accessibilityLabel(title)
         .help(title)
     }
@@ -207,13 +234,14 @@ private struct FizzGlassButtonAppearance<Outline: InsettableShape>: ViewModifier
         if prominent {
             content.buttonStyle(FizzPrimaryButtonStyle(shape: shape))
         } else {
-            content.buttonStyle(.plain).modifier(FizzQuietGlass(shape: shape))
+            content.buttonStyle(FizzQuietButtonStyle(shape: shape))
         }
     }
 }
 
 private struct FizzPrimaryButtonStyle<Outline: Shape>: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
     let shape: Outline
 
@@ -228,7 +256,22 @@ private struct FizzPrimaryButtonStyle<Outline: Shape>: ButtonStyle {
                         }
                     }
             }
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.tactile), value: configuration.isPressed)
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.tactile), value: hovered)
             .onHover { hovered = $0 }
+    }
+}
+
+private struct FizzQuietButtonStyle<Outline: InsettableShape>: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let shape: Outline
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .modifier(FizzQuietGlass(shape: shape))
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.tactile), value: configuration.isPressed)
     }
 }
 
@@ -246,26 +289,39 @@ struct FizzMatteControl<Outline: InsettableShape>: View {
     }
 }
 
-private struct FizzQuietGlass<Outline: InsettableShape>: ViewModifier {
+private struct FizzQuietSurface<Outline: InsettableShape>: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var scale
+    let shape: Outline
+    var highlighted = false
+
+    var body: some View {
+        let line = 1 / max(scale, 1)
+        Group {
+            if colorScheme == .dark {
+                FizzMatteControl(shape: shape, highlighted: highlighted)
+            } else {
+                shape.fill(highlighted ? FizzTheme.mutedFill : FizzTheme.elevatedFill)
+                    .overlay { shape.strokeBorder(FizzTheme.stroke, lineWidth: line) }
+                    .shadow(color: FizzTheme.shadowInk.opacity(0.04), radius: 1.5, y: 1)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct FizzQuietGlass<Outline: InsettableShape>: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
     let shape: Outline
 
     func body(content: Content) -> some View {
-        Group {
-            if colorScheme == .dark {
-                content.background { FizzMatteControl(shape: shape, highlighted: isEnabled && hovering) }
-            } else {
-                content.glassEffect(.regular, in: shape)
-                    .overlay {
-                        shape.fill(hovering && isEnabled ? FizzTheme.mutedFill : .clear)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-            }
-        }
-        .onHover { hovering = $0 }
+        content
+            .background { FizzQuietSurface(shape: shape, highlighted: isEnabled && hovering) }
+            .onHover { hovering = $0 }
+            .animation(FizzMotion.resolved(reduceMotion, FizzMotion.tactile), value: hovering)
     }
 }
 
@@ -314,7 +370,7 @@ struct FizzPageHeader<Period: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: FizzSpacing.grid) {
+        HStack(alignment: .top, spacing: FizzSpacing.grid) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(FizzTypography.pageTitle)
@@ -562,13 +618,13 @@ struct GlassStatCard: View {
 
 struct Panel<Content: View, Accessory: View>: View {
     let title: String
-    let symbol: String
+    let symbol: String?
     let symbolInk: Color?
     let fillHeight: Bool
     let content: Content
     let accessory: Accessory
 
-    init(title: String, symbol: String, symbolInk: Color? = nil, fillHeight: Bool = false, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
+    init(title: String, symbol: String? = nil, symbolInk: Color? = nil, fillHeight: Bool = false, @ViewBuilder content: () -> Content) where Accessory == EmptyView {
         self.title = title
         self.symbol = symbol
         self.symbolInk = symbolInk
@@ -579,7 +635,7 @@ struct Panel<Content: View, Accessory: View>: View {
 
     init(
         title: String,
-        symbol: String,
+        symbol: String? = nil,
         symbolInk: Color? = nil,
         fillHeight: Bool = false,
         @ViewBuilder content: () -> Content,
@@ -596,9 +652,11 @@ struct Panel<Content: View, Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
             HStack(spacing: 7) {
-                FizzIcon(.md, symbol: symbol, ink: symbolInk)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
+                if let symbol {
+                    FizzIcon(.md, symbol: symbol, ink: symbolInk)
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                }
                 Text(title)
                     .font(FizzTypography.sectionTitle)
                     .accessibilityAddTraits(.isHeader)
@@ -748,11 +806,12 @@ private struct FizzQuietFocus: ViewModifier {
     let radius: CGFloat
 
     func body(content: Content) -> some View {
+        let showsRing = focused && FizzFocusVisibility.shared.showsKeyboardRing
         content
             .focused($focused)
             .focusEffectDisabled()
             .overlay {
-                if focused {
+                if showsRing {
                     RoundedRectangle(cornerRadius: radius)
                         .strokeBorder(FizzTheme.focusStroke, lineWidth: FizzTheme.hairlineWidth)
                         .allowsHitTesting(false)
@@ -769,6 +828,7 @@ private struct FizzKeyboardAction: ViewModifier {
     func body(content: Content) -> some View {
         content
             .focusable(isEnabled, interactions: .edit)
+            .focusEffectDisabled()
             .onKeyPress(keys: [.space, .return], phases: .down) { key in
                 guard isEnabled, key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
                 action()
@@ -864,7 +924,7 @@ struct FizzSegmentedCapsule<Item: Hashable, Label: View>: View {
                     .focused($focusedItem, equals: item)
                     .focusEffectDisabled()
                     .overlay {
-                        if focusedItem == item {
+                        if focusedItem == item && FizzFocusVisibility.shared.showsKeyboardRing {
                             Capsule().strokeBorder(FizzTheme.focusStroke, lineWidth: 1).allowsHitTesting(false)
                         }
                     }
@@ -1004,41 +1064,47 @@ extension PortState {
 struct ProjectQuickActions: View {
     let project: RepoProject
 
-    private var editors: [ProjectEditor] {
-        ProjectEditor.available(for: project.path)
-    }
+    @State private var editors: [ProjectEditor] = []
 
     var body: some View {
-        Button {
-            SystemActions.reveal(project.path)
-        } label: {
-            Label(FizzL10n.text("在 Finder 中显示", "Show in Finder"), systemImage: "folder")
-        }
-
-        Button {
-            SystemActions.openTerminal(project.path)
-        } label: {
-            Label(FizzL10n.text("在终端中打开", "Open in Terminal"), systemImage: "terminal")
-        }
-
-        if !editors.isEmpty {
-            Menu {
-                ForEach(editors) { editor in
-                    Button(editor.title) {
-                        SystemActions.open(project.path, in: editor)
-                    }
-                }
+        let availableEditors = ProjectEditor.cachedAvailable(for: project.path) ?? editors
+        Group {
+            Button {
+                SystemActions.reveal(project.path)
             } label: {
-                Label(FizzL10n.text("在编辑器中打开", "Open in Editor"), systemImage: "chevron.left.forwardslash.chevron.right")
+                Label(FizzL10n.text("在 Finder 中显示", "Show in Finder"), systemImage: "folder")
+            }
+
+            Button {
+                SystemActions.openTerminal(project.path)
+            } label: {
+                Label(FizzL10n.text("在终端中打开", "Open in Terminal"), systemImage: "terminal")
+            }
+
+            if !availableEditors.isEmpty {
+                Menu {
+                    ForEach(availableEditors) { editor in
+                        Button(editor.title) {
+                            SystemActions.open(project.path, in: editor)
+                        }
+                    }
+                } label: {
+                    Label(FizzL10n.text("在编辑器中打开", "Open in Editor"), systemImage: "chevron.left.forwardslash.chevron.right")
+                }
+            }
+
+            Divider()
+
+            Button {
+                SystemActions.copy(project.path)
+            } label: {
+                Label(FizzL10n.text("复制路径", "Copy Path"), systemImage: "doc.on.doc")
             }
         }
-
-        Divider()
-
-        Button {
-            SystemActions.copy(project.path)
-        } label: {
-            Label(FizzL10n.text("复制路径", "Copy Path"), systemImage: "doc.on.doc")
+        .task(id: project.path) {
+            let loaded = await ProjectEditor.loadAvailable(for: project.path)
+            guard !Task.isCancelled, loaded != editors else { return }
+            editors = loaded
         }
     }
 }

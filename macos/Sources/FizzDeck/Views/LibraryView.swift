@@ -1,8 +1,10 @@
+import AppKit
 import SwiftUI
 
 struct LibraryView: View {
     @Environment(RepositoryStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hoverPeek) private var hoverPeek
 
     let query: LibraryQuery
 
@@ -17,8 +19,10 @@ struct LibraryView: View {
     @State private var showIdleProjects = false
     @State private var focusedProjectPath: String?
     @State private var browserWidth: CGFloat = 960
+    @State private var libraryViewport: CGRect = .null
     @State private var scrolledPastTop = false
     @FocusState private var searchFocused: Bool
+    @FocusState private var browserFocused: Bool
 
     private var mode: HomeViewMode {
         HomeViewMode(rawValue: modeRaw) ?? .cards
@@ -84,7 +88,7 @@ struct LibraryView: View {
     }
 
     private var estimatedColumns: Int {
-        max(1, Int((browserWidth + FizzSpacing.grid) / (260 + FizzSpacing.grid)))
+        LibraryFolderGrid.estimatedColumnCount(for: browserWidth)
     }
 
     var body: some View {
@@ -153,6 +157,13 @@ struct LibraryView: View {
                         }
                         .frame(width: contentWidth, alignment: .leading)
                         .padding(FizzSpacing.page)
+                        .coordinateSpace(name: LibraryScrollSpace.name)
+                    }
+                    .scrollIndicators(.hidden)
+                    .onScrollGeometryChange(for: CGRect.self) { geometry in
+                        geometry.visibleRect
+                    } action: { _, visible in
+                        libraryViewport = visible
                     }
                     .frame(width: outerWidth, height: proxy.size.height)
                     .onChange(of: contentWidth, initial: true) { _, newValue in
@@ -223,12 +234,14 @@ struct LibraryView: View {
                 HomeProjectBrowser(
                     projects: split.active, mode: mode, selectionMode: selectionMode,
                     selectedPaths: $selectedPaths, showsCoverPreview: showCoverPreview,
-                    focusedProjectPath: focusedProjectPath, onToggleSelection: toggleSelection
+                    focusedProjectPath: focusedProjectPath, onToggleSelection: toggleSelection,
+                    viewport: libraryViewport
                 )
             }
             if !split.idle.isEmpty { idleSection(split.idle) }
         }
         .focusable(mode == .cards, interactions: .edit)
+        .focused($browserFocused)
         .focusEffectDisabled()
         .onKeyPress(.upArrow) {
             moveFocus(.up)
@@ -252,13 +265,24 @@ struct LibraryView: View {
             return .handled
         }
         .onKeyPress(.space) {
-            guard mode == .cards, !searchFocused, let project = focusedProject else { return .ignored }
-            if selectionMode {
-                toggleSelection(project)
-            } else {
-                store.openProject(project)
+            let project = spaceProject
+            switch LibraryQuickLook.spaceAction(
+                selecting: selectionMode,
+                textInputFocused: textInputFocused,
+                hasFocusedProject: project != nil
+            ) {
+            case .ignore:
+                return .ignored
+            case .toggleSelection:
+                if let project { toggleSelection(project) }
+                return .handled
+            case .togglePreview:
+                guard let project, let hoverPeek else { return .ignored }
+                hoverPeek.toggleQuickLook(target: .project(project.path)) {
+                    browserFocused = true
+                }
+                return .handled
             }
-            return .handled
         }
     }
 
@@ -379,7 +403,7 @@ struct LibraryView: View {
                 switch mode {
                 case .cards:
                     LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 260, maximum: 360), spacing: FizzSpacing.grid)],
+                        columns: LibraryFolderGrid.columns,
                         spacing: FizzSpacing.grid
                     ) {
                         ForEach(idleProjects) { project in
@@ -478,6 +502,18 @@ struct LibraryView: View {
         return keyboardNavigableProjects.first { $0.path == focusedProjectPath }
     }
 
+    private var spaceProject: RepoProject? {
+        if let focusedProject { return focusedProject }
+        guard !selectionMode, mode == .list, selectedPaths.count == 1, let path = selectedPaths.first else { return nil }
+        return keyboardNavigableProjects.first { $0.path == path } ?? visibleProjects.first { $0.path == path }
+    }
+
+    private var textInputFocused: Bool {
+        if searchFocused { return true }
+        let responder = NSApp.keyWindow?.firstResponder
+        return responder is NSTextView || responder is NSTextField
+    }
+
     private func moveFocus(_ direction: LibraryGridDirection) -> KeyPress.Result {
         guard mode == .cards, !searchFocused else { return .ignored }
         let list = keyboardNavigableProjects
@@ -519,13 +555,15 @@ struct LibraryView: View {
 
     private func setMode(_ value: HomeViewMode) {
         guard mode != value else { return }
-        withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
             modeRaw = value.rawValue
         }
     }
 
     private func toggleCoverPreview() {
-        withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.spring)) {
+        withAnimation(FizzMotion.fade(reduceMotion, FizzMotion.spring)) {
             showCoverPreview.toggle()
         }
     }

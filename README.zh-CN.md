@@ -12,7 +12,7 @@ FizzDeck 在一个原生窗口里展示本地项目、AI 对话和运行检查�
 
 [English](README.md)
 
-**[v0.9.9.8（Build 41）](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.9.8)。** 项目时间线更紧凑。运行和版本的操作收进右侧详情，支持切换端口的开发服务会自动找下一个空位。[MCP 接入](docs/AGENT_CONTEXT_MCP.md) · [发行说明](docs/releases/v0.9.9.8.md)。
+**[v0.9.17（Build 57）](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.17)。** 首启引导升级景深磨砂文件夹与 3D Cube 机器人；工作台新增互动连线与快照缓存；项目库采用等高磨砂文件夹卡片，支持空格键 Quick Look 预览与卡片/表格变形切换；悬停速览可展开为可视化接力卡并导出脱敏 Markdown 与 PNG；项目技术栈按能力分组，体检新增本机端口归属与一键交给 Agent 排障。[MCP 接入](docs/AGENT_CONTEXT_MCP.md) · [发行说明](docs/releases/v0.9.17.md)。
 
 系统「快捷指令」要求构建使用带 Apple Team ID 的签名。默认 ad-hoc 签名的 DMG 没有 Team ID。在 FizzDeck 内仍可打开项目、复制接力卡和查看体检。详见[签名与验收](docs/SYSTEM_INTEGRATION.md)。
 
@@ -63,7 +63,7 @@ FizzDeck 在一个原生窗口里展示本地项目、AI 对话和运行检查�
 
 仓库默认打包使用 ad-hoc 签名，未经 Apple 公证。先校验下载，再安装：
 
-1. 从同一个 GitHub Release 下载 DMG 和同名 `.sha256` 文件。在下载目录运行 `shasum -a 256 -c FizzDeck-0.9.9.8-arm64.dmg.sha256`，确认输出 `OK`。
+1. 从同一个 GitHub Release 下载 DMG 和同名 `.sha256` 文件。在下载目录运行 `shasum -a 256 -c FizzDeck-0.9.17-arm64.dmg.sha256`，确认输出 `OK`。
 2. 打开 DMG，把 FizzDeck 拖进「应用程序」，尝试打开一次。
 3. 如果 macOS 提示无法验证，且你信任本次下载，可在「系统设置 → 隐私与安全性」中为 FizzDeck 选择「仍要打开」。
 
@@ -105,10 +105,10 @@ sudo xcodebuild -license accept
 ./macos/script/build_and_run.sh --verify
 ```
 
-源码默认构建版本为 `0.9.9.9`、Build `42`，也可以在构建时覆盖：
+源码默认构建版本为 `0.9.17`、Build `57`，也可以在构建时覆盖：
 
 ```sh
-VERSION=0.9.9.9 BUILD_NUM=42 ./macos/script/build_and_run.sh --build-only
+VERSION=0.9.17 BUILD_NUM=57 ./macos/script/build_and_run.sh --build-only
 ```
 
 产物在 `macos/dist/FizzDeck.app`。用 Xcode 调试时直接打开 `macos/Package.swift`。
@@ -125,7 +125,7 @@ swift test --package-path macos
 ./macos/script/package_dmg.sh
 ```
 
-默认输出 `macos/dist/FizzDeck-0.9.9.9-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.9.9-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
+默认输出 `macos/dist/FizzDeck-0.9.17-arm64.dmg`，同时生成同名的 `FizzDeck-0.9.17-arm64.dmg.sha256`。校验文件是标准 `shasum -a 256` 格式，供应用内更新与 GitHub Release 使用。
 
 ### 本地网页版
 

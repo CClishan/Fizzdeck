@@ -40,6 +40,7 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
     case document(DocFile)
     case service(ProjectServiceSelection)
     case version(ProjectVersionSelection)
+    case handoff(HandoffCardScenario = .resume)
 
     var id: String {
         switch self {
@@ -59,6 +60,8 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
             "service:\(service.id)"
         case .version(let page):
             "version:\(page.rawValue)"
+        case .handoff(let scenario):
+            "handoff:\(scenario.storageKey)"
         }
     }
 
@@ -69,6 +72,11 @@ enum ProjectInspectorSelection: Identifiable, Hashable {
 
 enum ProjectInspectorLayoutPolicy {
     static let idealColumnWidth: CGFloat = 336
+    static let handoffColumnWidth: CGFloat = 364
+
+    static func columnWidth(for selection: ProjectInspectorSelection) -> CGFloat {
+        if case .handoff = selection { handoffColumnWidth } else { idealColumnWidth }
+    }
 
     static func mainContentWidth(windowWidth: CGFloat, sidebarWidth: CGFloat) -> CGFloat {
         max(0, windowWidth - sidebarWidth - idealColumnWidth)

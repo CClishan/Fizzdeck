@@ -9,6 +9,8 @@ import Observation
     }
 
     static let dwell: Duration = .milliseconds(320)
+    /// Stable source for library Space quick look, distinct from any row button.
+    static let quickLookSource = UUID()
     private(set) var visible: Item?
     @ObservationIgnored private var pointer: UUID?
     @ObservationIgnored private var insideCard = false
@@ -41,6 +43,14 @@ import Observation
         timer?.cancel()
         present(source, target: target, keyboard: true)
         restoreFocus = restore
+    }
+
+    func toggleQuickLook(target: HoverPeekTarget, restore: @escaping () -> Void = {}) {
+        if visible?.source == Self.quickLookSource, visible?.target == target {
+            dismiss(returnFocus: true)
+        } else {
+            showFromKeyboard(Self.quickLookSource, target: target, restore: restore)
+        }
     }
 
     func cardHover(_ source: UUID, inside: Bool) {

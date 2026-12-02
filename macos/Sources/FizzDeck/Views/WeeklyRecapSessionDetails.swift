@@ -48,6 +48,7 @@ struct WeeklyRecapDetails: View {
                     .accessibilityValue(summary)
                     .accessibilityIdentifier("recap.details.project.\(project.id)")
                     .id(project.id)
+                    .anchorPreference(key: WeeklyRecapOriginKey.self, value: .bounds) { [project.id: $0] }
                 }
             }
         }
@@ -90,6 +91,7 @@ struct WeeklyRecapProjectInspector: View {
                     }
                     .padding(FizzSpacing.panel)
                 }
+                .scrollIndicators(.hidden)
             } else {
                 ProgressView(FizzL10n.text("正在汇总本机记录…", "Gathering local activity…"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

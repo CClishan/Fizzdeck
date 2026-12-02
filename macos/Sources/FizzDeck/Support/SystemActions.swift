@@ -68,6 +68,7 @@ enum SystemActions {
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
         field.stringValue = defaultValue
         field.placeholderString = FizzL10n.text("分组名称", "Group name")
+        field.focusRingType = .none
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
 
@@ -173,13 +174,52 @@ enum ProjectEditor: String, CaseIterable, Identifiable, Sendable {
     func target(for path: String) -> URL? {
         let directory = URL(fileURLWithPath: path)
         guard self == .xcode else { return directory }
-        return Self.xcodeTarget(in: directory)
+        return Self.cachedXcodeTarget(in: directory)
     }
 
     static func available(for path: String) -> [ProjectEditor] {
-        allCases.filter { editor in
-            editor.applicationURL != nil && editor.target(for: path) != nil
+        let installed = installedEditors()
+        let xcodeTarget = cachedXcodeTarget(in: URL(fileURLWithPath: path))
+        return installed.filter { $0 != .xcode || xcodeTarget != nil }
+    }
+
+    /// Returns a previously warmed result without touching LaunchServices or the disk.
+    static func cachedAvailable(for path: String) -> [ProjectEditor]? {
+        let cache = ProjectEditorCache.shared
+        guard let installed = cache.cachedInstalledEditors(),
+              let target = cache.cachedXcodeTarget(for: path)
+        else { return nil }
+        return installed.filter { $0 != .xcode || target.target != nil }
+    }
+
+    /// Warms editor detection off the main thread, or returns a fresh cached result.
+    static func loadAvailable(for path: String) async -> [ProjectEditor] {
+        if let cached = cachedAvailable(for: path) { return cached }
+        return await Task.detached(priority: .utility) {
+            available(for: path)
+        }.value
+    }
+
+    static func resetCache() {
+        ProjectEditorCache.shared.reset()
+    }
+
+    private static func installedEditors() -> [ProjectEditor] {
+        let cache = ProjectEditorCache.shared
+        if let cached = cache.cachedInstalledEditors() { return cached }
+        let installed = allCases.filter { $0.applicationURL != nil }
+        cache.storeInstalledEditors(installed)
+        return installed
+    }
+
+    private static func cachedXcodeTarget(in directory: URL) -> URL? {
+        let cache = ProjectEditorCache.shared
+        if let cached = cache.cachedXcodeTarget(for: directory.path) {
+            return cached.target
         }
+        let target = xcodeTarget(in: directory)
+        cache.storeXcodeTarget(target, for: directory.path)
+        return target
     }
 
     static func xcodeTarget(in directory: URL, maxDepth: Int = 3) -> URL? {
@@ -232,20 +272,78 @@ enum ProjectEditor: String, CaseIterable, Identifiable, Sendable {
         return entries.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private static let skippedDirectoryNames: Set<String> = [
-        "build",
-        "DerivedData",
-        "dist",
-        "node_modules",
-        "Pods",
-        "vendor",
+    static let skippedDirectoryNames: Set<String> = [
+        ".build", ".cache", ".git", ".next", ".nuxt", ".playwright-cli", ".venv",
+        "DerivedData", "Pods", "build", "dist", "node_modules", "output",
+        "target", "vendor", "venv",
     ]
 
-    private static func searchableDirectories(in entries: [URL]) -> [URL] {
+    static func searchableDirectories(in entries: [URL]) -> [URL] {
         entries.filter { entry in
             guard !skippedDirectoryNames.contains(entry.lastPathComponent) else { return false }
             let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             return values?.isDirectory == true && values?.isSymbolicLink != true
         }
+    }
+}
+
+/// Lock-protected, short-lived cache for expensive editor discovery.
+final class ProjectEditorCache: @unchecked Sendable {
+    struct TargetLookup {
+        let target: URL?
+    }
+
+    static let shared = ProjectEditorCache()
+    static let ttl: TimeInterval = 60
+
+    private struct EditorsEntry {
+        let editors: [ProjectEditor]
+        let loadedAt: Date
+    }
+
+    private struct TargetEntry {
+        let target: URL?
+        let loadedAt: Date
+    }
+
+    private let lock = NSLock()
+    private var editorsEntry: EditorsEntry?
+    private var targetEntries: [String: TargetEntry] = [:]
+
+    func cachedInstalledEditors(now: Date = Date()) -> [ProjectEditor]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = editorsEntry, now.timeIntervalSince(entry.loadedAt) < Self.ttl else {
+            return nil
+        }
+        return entry.editors
+    }
+
+    func storeInstalledEditors(_ editors: [ProjectEditor], now: Date = Date()) {
+        lock.lock()
+        defer { lock.unlock() }
+        editorsEntry = EditorsEntry(editors: editors, loadedAt: now)
+    }
+
+    func cachedXcodeTarget(for path: String, now: Date = Date()) -> TargetLookup? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let entry = targetEntries[path], now.timeIntervalSince(entry.loadedAt) < Self.ttl else {
+            return nil
+        }
+        return TargetLookup(target: entry.target)
+    }
+
+    func storeXcodeTarget(_ target: URL?, for path: String, now: Date = Date()) {
+        lock.lock()
+        defer { lock.unlock() }
+        targetEntries[path] = TargetEntry(target: target, loadedAt: now)
+    }
+
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        editorsEntry = nil
+        targetEntries.removeAll()
     }
 }

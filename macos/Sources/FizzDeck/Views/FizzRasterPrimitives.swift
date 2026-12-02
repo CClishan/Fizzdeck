@@ -86,22 +86,3 @@ struct FizzHeatmapDot: Shape {
         return Path(ellipseIn: CGRect(x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size))
     }
 }
-
-struct ProjectRasterStrip: View {
-    @Environment(\.calendar) private var calendar
-    let project: RepoProject
-    var ticks = 42
-
-    var body: some View {
-        let pattern = ProjectRasterPattern(weekly: project.weekly, sessions: project.sessions.recentSessions,
-                                           now: .now, calendar: calendar)
-        let ink = ProjectAccentColor.color(for: project.path)
-        Canvas { context, size in
-            var path = Path()
-            path.addRects(pattern.bars(in: size, ticks: ticks))
-            context.fill(path, with: .color(ink))
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}

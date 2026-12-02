@@ -66,6 +66,7 @@ struct CleanupTabView: View {
             }
             .padding(FizzSpacing.page)
         }
+        .scrollIndicators(.hidden)
         .fizzTracksScrollPastTop()
         .alert(
             FizzL10n.text("将目录移到废纸篓？", "Move this folder to the Trash?"),
