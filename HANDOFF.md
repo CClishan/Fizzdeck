@@ -2,12 +2,17 @@
 
 更新：2026-12-02。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
-## 网页端四页签收敛与原生弹层 · 2026-12-02 本地
+## v0.9.18 / Build 58 · 四页签、浏览器伴生舞台与公开 Release · 2026-12-02
 
 - Web 项目详情由 6 页签收敛为「进度 / 运行 / 版本 / 项目信息」，会话结束、Git fetch/checkout、永久删除执行入口移除；Git 改为只读查看并复制终端命令，清理只复制 `rm -rf` 命令。
-- 删除 `ProjectPage.jsx`、`components/ui/*`、`lib/utils.js` 与对应 `@base-ui/react`、CVA、clsx、tailwind-merge、kubai 依赖；网页 CSS 产物从 178.94 KB 降至 63.12 KB。
+- 删除 `ProjectPage.jsx`、30 个 `components/ui/*` 文件、`lib/utils.js` 与对应 `@base-ui/react`、CVA、clsx、tailwind-merge、kubai 依赖；网页主 CSS 从 178,305 字节降至 63,127 字节，主 JS 从 130,079 字节降至 127,065 字节。
 - `<dialog>` 的 `showModal()` 会把焦点放到首个可聚焦控件，`autoFocus` 不够；危险确认必须用 `data-autofocus` 在 `showModal()` 后的 rAF 中把焦点放回「取消」。Safari 无 `closedby` 时，用 dialog 边界内的 `pointerdown` + `pointerup` 判断遮罩关闭，不能只看 `event.target`。
-- `npx -y modern-web-guidance@latest legacy-scan src --json` 为 0；`npm run build` 通过；`/api/*` 未改，state/project/sessions/logs/doc/test-run/orphans 均实测 200。
+- 官网新增 [WebCompanionStage.jsx](src/landing/stages/WebCompanionStage.jsx) 浏览器伴生场景，`fa768dc` 修正窗口边界；1440px 宽舞台 1080 × 528、390px 窄版 358 × 360，中英文文案、FAQ 和页面元描述同步。
+- `npx -y modern-web-guidance@latest legacy-scan src --json` 为 **0**（123 个文件、38 份指南、52 条规则）；`npm run build` 通过，共 2190 modules，主 CSS gzip 11.14 KB、landing JS gzip 39.58 KB；`/api/*` 未改。
+- [GitHub Release v0.9.18](https://github.com/CClishan/Fizzdeck/releases/tag/v0.9.18) 于上海时间 22:45 发布为 Latest。标签对象 `e6b820afaa5b5a8f205c10186ef581176f6d9f69`，指向 `f7067722fe61d53085cb323bed6beb8a5fe5ef30`；后续舞台修正为 `fa768dc38be59bc4184618322de9b025228bbfb7`。
+- [arm64 DMG](https://github.com/CClishan/Fizzdeck/releases/download/v0.9.18/FizzDeck-0.9.18-arm64.dmg) 为 8,610,762 字节，SHA-256 `35a36d464482240309e5314201ccc11df19815e29da5edd64a2be8cb35ce7709`；只读挂载核对 `0.9.18 / 58`、`com.a003.fizzdeck`、arm64、macOS 26.0 起，`hdiutil verify` 与 `codesign --verify --deep --strict` 通过。ad-hoc 签名，无 Team ID，未经 Apple 公证；匿名重下与 draft 资产逐字节一致。首次 `dmg` 作业因 macOS runner 排队被取消，rerun 后工作流 [46898012341](https://github.com/CClishan/Fizzdeck/actions/runs/46898012341) 全部通过。
+- 官网发布提交 [`ae51069`](https://github.com/CClishan/koroo-blog/commit/ae51069cdc7840460ef9929010ddd67bd54d0278)；[线上 `/fizzdeck`](https://koroo.top/fizzdeck) HTML 3,730 字节、SHA-256 `7cbd4a67846383f33a401a9e0cebab1612f3ad43932260683965e7fc1f06929a`，与本地出口逐字节一致。7 个引用资源均 200，1440/390 中英文无横向溢出或控制台错误，下载入口 302 到 v0.9.18。
+- 未替换 `/Applications/FizzDeck.app`，未修改真实 `~/.repodeck/` 数据。工作区原有 macOS 测试改动与四张 `native-085-*.webp` 保持未提交。
 
 ## v0.9.17 / Build 57 · 能力分组技术栈、网站文案同步与 Release 筹备 · 2026-12-02
 
