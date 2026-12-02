@@ -14,14 +14,12 @@ const SORTS = [
 ];
 
 function sortProjects(projects, sort) {
-  const list = [...projects];
-  list.sort((a, b) => {
+  return projects.toSorted((a, b) => {
     if (sort === 'name') return a.displayName.localeCompare(b.displayName, 'zh-CN');
     if (sort === 'size') return b.size.totalBytes - a.size.totalBytes;
     if (sort === 'dirty') return (b.dirtyCount || 0) - (a.dirtyCount || 0) || String(b.recent || '').localeCompare(String(a.recent || ''));
     return String(b.recent || '').localeCompare(String(a.recent || ''));
   });
-  return list;
 }
 
 function activeFilterCount(query) {

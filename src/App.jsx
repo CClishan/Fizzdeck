@@ -15,6 +15,19 @@ const SIDEBAR_KEY = 'fizzdeck.sidebar.collapsed';
 
 const VIEWS = new Set(['workbench', 'library', 'cleanup']);
 const APPEARANCE_VALUES = new Set(['system', 'light', 'dark']);
+const PROJECT_TABS = new Set(['progress', 'run', 'git', 'info']);
+const LEGACY_PROJECT_TABS = {
+  overview: 'progress',
+  sessions: 'progress',
+  tests: 'run',
+  docs: 'info',
+  cleanup: 'info',
+};
+
+function normalizeProjectTab(tab) {
+  if (!tab) return null;
+  return LEGACY_PROJECT_TABS[tab] || (PROJECT_TABS.has(tab) ? tab : null);
+}
 
 function initialView() {
   const saved = localStorage.getItem(VIEW_KEY);
@@ -165,7 +178,7 @@ export function App() {
 
   const openProject = useCallback((path, tab = null) => {
     setSelectedPath(path);
-    setRequestedTab(tab);
+    setRequestedTab(normalizeProjectTab(tab));
     setPaletteOpen(false);
   }, []);
 
@@ -356,17 +369,6 @@ export function App() {
     }
   }, [load, toast]);
 
-  const endSession = useCallback(async (project, session) => {
-    try {
-      const result = await api.sessionAction(project.path, 'end', session.id);
-      toast(result.message);
-      setSessionsVersion((value) => value + 1);
-      load();
-    } catch (error) {
-      toast(error.message, true);
-    }
-  }, [load, toast]);
-
   const batchStar = useCallback(async (paths) => {
     const results = await Promise.allSettled(paths.map((path) => api.star(path, true)));
     const succeeded = new Set(paths.filter((path, index) => results[index].status === 'fulfilled'));
@@ -498,7 +500,6 @@ export function App() {
             requestedTab={requestedTab}
             sessionsVersion={sessionsVersion}
             onResumeSession={resumeSession}
-            onEndSession={endSession}
             onLaunch={launch}
             onStop={stop}
             onCopy={copy}

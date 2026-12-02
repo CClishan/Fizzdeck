@@ -2,6 +2,13 @@
 
 更新：2026-12-02。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
+## 网页端四页签收敛与原生弹层 · 2026-12-02 本地
+
+- Web 项目详情由 6 页签收敛为「进度 / 运行 / 版本 / 项目信息」，会话结束、Git fetch/checkout、永久删除执行入口移除；Git 改为只读查看并复制终端命令，清理只复制 `rm -rf` 命令。
+- 删除 `ProjectPage.jsx`、`components/ui/*`、`lib/utils.js` 与对应 `@base-ui/react`、CVA、clsx、tailwind-merge、kubai 依赖；网页 CSS 产物从 178.94 KB 降至 63.12 KB。
+- `<dialog>` 的 `showModal()` 会把焦点放到首个可聚焦控件，`autoFocus` 不够；危险确认必须用 `data-autofocus` 在 `showModal()` 后的 rAF 中把焦点放回「取消」。Safari 无 `closedby` 时，用 dialog 边界内的 `pointerdown` + `pointerup` 判断遮罩关闭，不能只看 `event.target`。
+- `npx -y modern-web-guidance@latest legacy-scan src --json` 为 0；`npm run build` 通过；`/api/*` 未改，state/project/sessions/logs/doc/test-run/orphans 均实测 200。
+
 ## v0.9.17 / Build 57 · 能力分组技术栈、网站文案同步与 Release 筹备 · 2026-12-02
 
 - 项目技术栈按能力分组整理（框架与界面 Frameworks / 语言与构建 Languages & Build / 数据与存储 Data & Storage / 部署与运行 Deploy & Infra / 业务与能力 Capabilities），同步官网与 README 文案，发布 GitHub `v0.9.17`（Build 57）。

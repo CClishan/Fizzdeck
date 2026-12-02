@@ -7,19 +7,9 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { Spinner } from '@/components/Fizz.jsx';
+import { useModalDialog } from '@/lib/dialog.js';
 import { fmtBytes, relativeTime, shortPath } from '@/lib/format.js';
 import { toolTitle } from '@/lib/tool.js';
-
-function closeOnEscape(open, onClose) {
-  useEffect(() => {
-    if (!open) return undefined;
-    const handler = (event) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
-}
 
 function baseName(path) {
   return String(path || '').split('/').filter(Boolean).pop() || path;
@@ -93,6 +83,7 @@ function CandidateRow({ candidate, checked, disabled, onToggle }) {
 }
 
 export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
+  const dialogRef = useModalDialog();
   const [depth, setDepth] = useState(() => {
     const saved = Number(localStorage.getItem('fizzdeck.web.scanDepth') || 3);
     return Math.min(4, Math.max(1, saved || 3));
@@ -104,8 +95,6 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState('');
-
-  closeOnEscape(true, onClose);
 
   const available = candidates.filter((candidate) => !candidate.added);
   const selectedCount = selected.size;
@@ -202,11 +191,16 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
   };
 
   return (
-    <div className="fizz-overlay" onClick={onClose}>
-      <div className="fizz-sheet fizz-add-sheet" onClick={(event) => event.stopPropagation()}>
+    <dialog
+      ref={dialogRef}
+      className="fizz-sheet fizz-add-sheet"
+      aria-labelledby="fizz-add-title"
+      closedby="any"
+      onClose={onClose}
+    >
         <div className="fizz-sheet-head">
           <FolderPlus size={14} style={{ color: 'var(--fizz-accent)' }} />
-          <div className="fizz-sheet-title">添加项目</div>
+          <h1 id="fizz-add-title" className="fizz-sheet-title">添加项目</h1>
           <button type="button" className="fizz-icon-btn plain" onClick={onClose} title="关闭">
             <X size={13} />
           </button>
@@ -251,10 +245,14 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
                 <Search size={12} />
                 <input
                   className="fizz-input mono"
+                  autoFocus
+                  data-autofocus
                   value={pathValue}
                   onChange={(event) => setPathValue(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') scan();
+                    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+                    event.preventDefault();
+                    scan();
                   }}
                   placeholder="~/Projects"
                 />
@@ -363,8 +361,7 @@ export function AddProjectsModal({ roots = [], onClose, onChanged, toast }) {
             </button>
           </div>
         ) : null}
-      </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -375,7 +372,7 @@ const APPEARANCES = [
 ];
 
 export function SettingsModal({ appearance, onAppearance, state, projects, onClose }) {
-  closeOnEscape(true, onClose);
+  const dialogRef = useModalDialog();
   const shortcuts = [
     ['搜索项目和操作', '⌘K'],
     ['工作台', '⌘1'],
@@ -388,11 +385,16 @@ export function SettingsModal({ appearance, onAppearance, state, projects, onClo
   ];
 
   return (
-    <div className="fizz-overlay" onClick={onClose}>
-      <div className="fizz-sheet fizz-settings-sheet" onClick={(event) => event.stopPropagation()}>
+    <dialog
+      ref={dialogRef}
+      className="fizz-sheet fizz-settings-sheet"
+      aria-labelledby="fizz-settings-title"
+      closedby="any"
+      onClose={onClose}
+    >
         <div className="fizz-sheet-head">
           <Settings size={14} style={{ color: 'var(--fizz-accent)' }} />
-          <div className="fizz-sheet-title">设置</div>
+          <h1 id="fizz-settings-title" className="fizz-sheet-title">设置</h1>
           <button type="button" className="fizz-icon-btn plain" onClick={onClose} title="关闭">
             <X size={13} />
           </button>
@@ -457,8 +459,7 @@ export function SettingsModal({ appearance, onAppearance, state, projects, onClo
           <span className="fizz-spacer" />
           <button type="button" className="fizz-btn primary" onClick={onClose}>完成</button>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -472,6 +473,7 @@ export function CommandPalette({
   open, onClose, projects, selectedProject, onView, onOpenProject, onAdd, onSettings,
   onRescan, onLaunch, onStop, onReveal, onCopy, onStar, onTest, onResumeSession,
 }) {
+  const dialogRef = useModalDialog(open);
   const [query, setQuery] = useState('');
   const [selection, setSelection] = useState(0);
   const inputRef = useRef(null);
@@ -678,23 +680,9 @@ export function CommandPalette({
   }, [selection, visible.length]);
 
   useEffect(() => {
-    if (!open) return undefined;
-    const handler = (event) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
-
-  useEffect(() => {
     const active = listRef.current?.querySelector('.fizz-palette-row.is-active');
     active?.scrollIntoView({ block: 'nearest' });
   }, [selection, visible]);
-
-  if (!open) return null;
 
   const activate = (item) => {
     if (!item) return;
@@ -703,7 +691,14 @@ export function CommandPalette({
   };
 
   return (
-    <div className="fizz-palette" onClick={onClose}>
+    <dialog
+      ref={dialogRef}
+      className="fizz-palette-dialog"
+      aria-labelledby="fizz-palette-title"
+      closedby="any"
+      onClose={onClose}
+    >
+      <h1 id="fizz-palette-title" hidden>命令面板</h1>
       <div className="fizz-palette-panel" onClick={(event) => event.stopPropagation()}>
         <div className="fizz-palette-search">
           <Search size={15} />
@@ -716,6 +711,7 @@ export function CommandPalette({
               setSelection(0);
             }}
             onKeyDown={(event) => {
+              if (event.isComposing || event.keyCode === 229) return;
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
                 setSelection((current) => Math.min(visible.length - 1, current + 1));
@@ -780,7 +776,7 @@ export function CommandPalette({
           <span>FizzDeck 本地</span>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 

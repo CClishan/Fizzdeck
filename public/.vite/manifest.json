@@ -1,18 +1,18 @@
 {
-  "_jsx-runtime-BtFJ6T1s.js": {
-    "file": "assets/jsx-runtime-BtFJ6T1s.js",
+  "_jsx-runtime-W7LaXTZj.js": {
+    "file": "assets/jsx-runtime-W7LaXTZj.js",
     "name": "jsx-runtime"
   },
   "index.html": {
-    "file": "assets/main-DXsfNtn-.js",
+    "file": "assets/main-xC4-f8MI.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-BtFJ6T1s.js"
+      "_jsx-runtime-W7LaXTZj.js"
     ],
     "css": [
-      "assets/main-BXQIJN1e.css"
+      "assets/main-unsghV-3.css"
     ],
     "assets": [
       "assets/fizzdeck-logo-light-DgHJRXZR.svg",
@@ -20,12 +20,12 @@
     ]
   },
   "landing.html": {
-    "file": "assets/landing-BieZlPoZ.js",
+    "file": "assets/landing-CDVM8hra.js",
     "name": "landing",
     "src": "landing.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-BtFJ6T1s.js"
+      "_jsx-runtime-W7LaXTZj.js"
     ],
     "css": [
       "assets/landing-CCDKunus.css"

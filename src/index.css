@@ -129,7 +129,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }
-html { color-scheme: light; }
+html { color-scheme: light dark; }
 html.dark { color-scheme: dark; }
 body {
   margin: 0;
@@ -605,17 +605,29 @@ a { color: inherit; }
 .fizz-clean-title span { color: var(--fizz-secondary); font-family: var(--font-sans); font-size: 10.5px; font-weight: 400; }
 .fizz-clean-sub { margin-top: 1px; color: var(--fizz-secondary); font-size: 10.5px; }
 
-.fizz-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(2px); }
-.dark .fizz-overlay { background: rgba(0, 0, 0, 0.55); }
-.fizz-sheet { display: flex; flex-direction: column; width: min(680px, 96vw); max-height: 86vh; border: 1px solid var(--fizz-stroke); border-radius: var(--fizz-radius-frame); background: var(--fizz-card); box-shadow: var(--fizz-shadow-floating); overflow: hidden; animation: fizzSheetIn 0.18s ease-out; }
+.fizz-hero-menu { width: 218px; padding: 5px; margin-top: 6px; border: 1px solid var(--fizz-stroke); }
+@supports (position-area: block-end) {
+  .fizz-hero-menu { position-area: block-end span-inline-end; inset: auto; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+}
+@supports not (position-area: block-end) {
+  .fizz-hero-menu { position: fixed; top: 74px; right: 24px; }
+}
+
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(2px); }
+.dark dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+
+.fizz-sheet { display: flex; flex-direction: column; width: min(680px, 96vw); max-height: 86vh; padding: 0; margin: auto; border: 1px solid var(--fizz-stroke); border-radius: var(--fizz-radius-frame); background: var(--fizz-card); box-shadow: var(--fizz-shadow-floating); overflow: hidden; animation: fizzSheetIn 0.18s ease-out; }
+dialog.fizz-sheet { max-width: none; }
+dialog.fizz-sheet:not([open]) { display: none; }
 .fizz-sheet.small { width: min(420px, 94vw); }
 .fizz-sheet-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--fizz-stroke); }
-.fizz-sheet-title { flex: 1; font-size: 13px; font-weight: 600; }
+.fizz-sheet-title { flex: 1; margin: 0; font-size: 13px; font-weight: 600; }
 .fizz-sheet-body { min-height: 0; overflow-y: auto; }
 .fizz-sheet-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--fizz-stroke); background: color-mix(in oklab, var(--fizz-recessed) 45%, transparent); }
 
-.fizz-palette { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 24px 24px; background: rgba(0, 0, 0, 0.26); backdrop-filter: blur(3px); }
-.dark .fizz-palette { background: rgba(0, 0, 0, 0.52); }
+.fizz-palette-dialog { position: fixed; inset: 12vh auto auto 50%; width: min(620px, 94vw); max-width: none; max-height: min(500px, 72vh); padding: 0; margin: 0; border: 0; background: transparent; overflow: visible; transform: translateX(-50%); }
+.fizz-palette-dialog:not([open]) { display: none; }
 .fizz-palette-panel { display: flex; flex-direction: column; width: min(620px, 94vw); max-height: min(500px, 72vh); border: 1px solid var(--fizz-stroke); border-radius: var(--fizz-radius-frame); background: color-mix(in oklab, var(--fizz-card) 97%, transparent); box-shadow: var(--fizz-shadow-floating); overflow: hidden; animation: fizzSheetIn 0.14s ease-out; }
 .fizz-palette-input { height: 44px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--fizz-hairline); background: transparent; color: var(--fizz-text); font-size: 13px; outline: none; }
 .fizz-palette-list { min-height: 0; overflow-y: auto; padding: 8px; }
@@ -735,9 +747,12 @@ a { color: inherit; }
 .fizz-spin { animation: fizzSpin 0.8s linear infinite; }
 
 * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--fizz-text) 18%, transparent) transparent; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: color-mix(in oklab, var(--fizz-text) 16%, transparent); background-clip: content-box; }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--fizz-text) 28%, transparent); background-clip: content-box; }
+@supports not (scrollbar-color: auto) {
+  * { scrollbar-width: auto; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 8px; background: color-mix(in oklab, var(--fizz-text) 16%, transparent); background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--fizz-text) 28%, transparent); background-clip: content-box; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
@@ -751,7 +766,7 @@ a { color: inherit; }
   .fizz-add-roots .fizz-root-row { min-width: 210px; }
   .fizz-add-side-empty { padding: 18px 8px; }
   .fizz-appearance-grid, .fizz-connection-grid { grid-template-columns: minmax(0, 1fr); }
-  .fizz-palette { padding: 8vh 14px 14px; }
+  .fizz-palette-dialog { inset: 8vh auto auto 50%; width: min(620px, calc(100vw - 28px)); }
   .fizz-head-kpis { flex-wrap: wrap; gap: 14px; }
   .fizz-hero { flex-wrap: wrap; }
   .fizz-hero-actions { margin-left: 56px; }

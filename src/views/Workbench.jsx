@@ -346,8 +346,8 @@ function StatusPanel({ projects, disk, onOpenProject, onOpenCleanup, onOpenLibra
 }
 
 function AllClear({ projects, onOpenProject }) {
-  const recent = [...projects]
-    .sort((a, b) => String(b.recent || '').localeCompare(String(a.recent || '')))
+  const recent = projects
+    .toSorted((a, b) => String(b.recent || '').localeCompare(String(a.recent || '')))
     .slice(0, 4);
   return (
     <section className="fizz-card" style={{ padding: 16 }}>

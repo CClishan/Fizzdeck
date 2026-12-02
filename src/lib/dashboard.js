@@ -2,11 +2,11 @@ import { addDays, dayKey, startOfDay } from '@/lib/format.js';
 import { groupTone, toolTitle, toolTone } from '@/lib/tool.js';
 
 export const ATTENTION_META = {
-  testFailed: { label: '测试失败', priority: 0, tab: 'tests', tone: 'red' },
+  testFailed: { label: '测试失败', priority: 0, tab: 'run', tone: 'red' },
   behind: { label: '落后远端', priority: 1, tab: 'git', tone: 'orange' },
   unpushed: { label: '未推送', priority: 2, tab: 'git', tone: 'orange' },
   dirty: { label: '未提交', priority: 3, tab: 'git', tone: 'orange' },
-  cleanup: { label: '可清理', priority: 4, tab: 'cleanup', tone: 'blue' },
+  cleanup: { label: '可清理', priority: 4, tab: 'info', tone: 'blue' },
 };
 
 export function attentionItems(projects, testRuns = {}) {

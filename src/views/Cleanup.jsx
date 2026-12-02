@@ -45,7 +45,7 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
   const [feedback, setFeedback] = useState('');
   const cleanable = useMemo(() => projects
     .filter((project) => project.cleandoc?.items?.length)
-    .sort((a, b) => b.cleandoc.reusableBytes - a.cleandoc.reusableBytes), [projects]);
+    .toSorted((a, b) => b.cleandoc.reusableBytes - a.cleandoc.reusableBytes), [projects]);
   const totalBytes = cleanable.reduce((sum, project) => sum + project.cleandoc.reusableBytes, 0);
   const totalItems = cleanable.reduce((sum, project) => sum + project.cleandoc.items.length, 0);
   const orphanBytes = orphans?.totalBytes || 0;
@@ -97,7 +97,7 @@ export function Cleanup({ projects, orphans, onOpenProject, onCopy }) {
                   <BadgeIcon project={project} size={26} />
                   <button
                     type="button"
-                    onClick={() => onOpenProject(project.path, 'cleanup')}
+                    onClick={() => onOpenProject(project.path, 'info')}
                     style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: 0, border: 0, background: 'transparent', minWidth: 0, flex: 1, textAlign: 'left' }}
                   >
                     <span className="title">{project.displayName}</span>
