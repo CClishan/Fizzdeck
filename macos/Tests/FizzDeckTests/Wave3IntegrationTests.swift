@@ -63,7 +63,7 @@ final class Wave3IntegrationTests: XCTestCase {
         final class MockProvider: SummaryProvider, @unchecked Sendable {
             var calls = 0
             var shouldFail = false
-            var replyText = "“把登录弹窗按钮圆角调大并补充提示”\nsk-live-secret1234567890abcd"
+            var replyText = "“把登录弹窗按钮圆角调大并补充提示”\n\(SyntheticCredentials.openAI)"
 
             func generate(_ request: SummaryRequest, config: SummaryProviderConfiguration) async throws -> SummaryResponse {
                 calls += 1
@@ -104,7 +104,7 @@ final class Wave3IntegrationTests: XCTestCase {
         let onHandoff = await engine.generateHandoffMarkdown(for: project)
         let onCommit = await engine.generateCommitMessage(for: project, changedFiles: ["App.swift"])
         XCTAssertNotNil(onHandoff)
-        XCTAssertFalse(onHandoff?.contains("sk-live-secret1234567890abcd") ?? true)
+        XCTAssertFalse(onHandoff?.contains(SyntheticCredentials.openAI) ?? true)
         XCTAssertEqual(onCommit, "把登录弹窗按钮圆角调大并补充提示")
         XCTAssertEqual(provider.calls, 2)
 

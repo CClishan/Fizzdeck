@@ -98,7 +98,7 @@ final class SessionSearchIndexTests: ChineseInterfaceTestCase {
                     lastUser: "登录页点击没反应",
                     firstUser: "修复登录弹窗和支付结算页报错",
                     touchedFiles: ["/tmp/shop-app/src/CheckoutView.swift"],
-                    lastError: "Missing Stripe secret sk-live-1234567890abcdef1234",
+                    lastError: "Missing Stripe secret \(SyntheticCredentials.openAI)",
                     endedWithError: true
                 ),
             ]
@@ -133,7 +133,7 @@ final class SessionSearchIndexTests: ChineseInterfaceTestCase {
         XCTAssertTrue(summaryHits.isEmpty)
 
         // Secret tokens are redacted before persisting to SQLite
-        let rawSecretHits = await index.search(query: "sk-live-1234567890abcdef1234")
+        let rawSecretHits = await index.search(query: SyntheticCredentials.openAI)
         XCTAssertTrue(rawSecretHits.isEmpty)
 
         // Rebuild replaces stale sessions cleanly

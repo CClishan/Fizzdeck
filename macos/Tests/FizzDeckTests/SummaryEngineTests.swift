@@ -69,10 +69,10 @@ final class SummaryEngineTests: ChineseInterfaceTestCase {
             kind: .openAICompatible,
             baseURL: "https://api.openai.com/v1",
             model: "gpt-4o-mini",
-            apiKey: "sk-test-1234567890"
+            apiKey: SyntheticCredentials.openAI
         )
         let byokResp = try await provider.generate(req, config: byokConfig)
-        XCTAssertEqual(recorder.captured.last?.value(forHTTPHeaderField: "Authorization"), "Bearer sk-test-1234567890")
+        XCTAssertEqual(recorder.captured.last?.value(forHTTPHeaderField: "Authorization"), "Bearer \(SyntheticCredentials.openAI)")
         XCTAssertEqual(byokResp.inputTokens, 120)
         XCTAssertEqual(byokResp.outputTokens, 30)
         XCTAssertNotNil(byokResp.estimatedCostUSD)
@@ -108,10 +108,10 @@ final class SummaryEngineTests: ChineseInterfaceTestCase {
             cwd: "/tmp/app",
             startedAt: Date().addingTimeInterval(-600),
             modified: Date(),
-            lastUser: "token sk-live-secret9876543210123456 " + longText,
-            firstUser: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9 " + longText,
+            lastUser: "token \(SyntheticCredentials.openAI) " + longText,
+            firstUser: "Bearer \(SyntheticCredentials.bearer) " + longText,
             touchedFiles: ["/tmp/app/.env.secret", "/tmp/app/Sources/App.swift"],
-            lastError: "ghp_1234567890abcdefghijklmnopqrstuvwxyz failed",
+            lastError: "\(SyntheticCredentials.github) failed",
             endedWithError: true,
             turnCount: 4,
             durationMinutes: 10
@@ -120,8 +120,8 @@ final class SummaryEngineTests: ChineseInterfaceTestCase {
         let request = SummaryPromptBuilder.sessionPrompt(session: session, projectName: "demo")
         XCTAssertLessThanOrEqual(request.userPrompt.count, SummaryPromptBuilder.maxPromptCharacters)
         XCTAssertFalse(SecretRedactor.containsSecret(request.userPrompt))
-        XCTAssertFalse(request.userPrompt.contains("sk-live-secret9876543210123456"))
-        XCTAssertFalse(request.userPrompt.contains("ghp_1234567890abcdefghijklmnopqrstuvwxyz"))
+        XCTAssertFalse(request.userPrompt.contains(SyntheticCredentials.openAI))
+        XCTAssertFalse(request.userPrompt.contains(SyntheticCredentials.github))
 
         let preview = SummaryPromptBuilder.sampleRedactedPromptPreview()
         XCTAssertFalse(SecretRedactor.containsSecret(preview))

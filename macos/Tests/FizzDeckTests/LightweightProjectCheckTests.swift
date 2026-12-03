@@ -25,7 +25,7 @@ final class LightweightProjectCheckTests: ChineseInterfaceTestCase {
 
         try runGit(["init"], in: dir)
         try "{\"name\":\"demo\"}\n".write(to: dir.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
-        try "API_KEY=secret123456\n".write(to: dir.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
+        try "API_KEY=\(SyntheticCredentials.plain)\n".write(to: dir.appendingPathComponent(".env"), atomically: true, encoding: .utf8)
 
         let first = await LightweightProjectCheckService.check(directory: dir, copyMode: .plain)
         XCTAssertEqual(Set(first.map(\.kind)), Set([.missingDependencies, .unignoredEnvFile]))
@@ -55,7 +55,7 @@ final class LightweightProjectCheckTests: ChineseInterfaceTestCase {
             startedAt: nil,
             modified: now.addingTimeInterval(-300),
             lastUser: "fallback",
-            firstUser: "加上拖拽排序 sk-proj-1234567890abcdefghij"
+            firstUser: "加上拖拽排序 \(SyntheticCredentials.openAI)"
         )
         let projectWithSession = makeProject(sessions: [recent])
         let msg1 = CommitMessageGenerator.ruleBased(

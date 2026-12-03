@@ -612,7 +612,7 @@ final class SessionIndexTests: ChineseInterfaceTestCase {
         {"timestamp":"2026-11-26T10:01:00Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\\n*** Update File: /tmp/demo-app/src/App.jsx\\n*** Add File: src/TodoList.jsx\\n*** Update File: /tmp/demo-app/src/App.jsx\\n*** End Patch"}}
         {"timestamp":"2026-11-26T10:02:00Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"text":"顺便跑一下测试"}]}}}
         {"timestamp":"2026-11-26T10:03:00Z","type":"response_item","payload":{"type":"function_call","name":"write_file","arguments":"{\\"file_path\\":\\"/tmp/demo-app/src/Helper.js\\"}"}}
-        {"timestamp":"2026-11-26T10:05:00Z","type":"response_item","payload":{"type":"function_call_output","output":"{\\"output\\":\\"Error: Missing script test sk-proj-1234567890abcdefghij\\",\\"metadata\\":{\\"exit_code\\":1}}"}}
+        {"timestamp":"2026-11-26T10:05:00Z","type":"response_item","payload":{"type":"function_call_output","output":"{\\"output\\":\\"Error: Missing script test \(SyntheticCredentials.openAI)\\",\\"metadata\\":{\\"exit_code\\":1}}"}}
         """
         try failingContent.write(to: failingRollout, atomically: true, encoding: .utf8)
 

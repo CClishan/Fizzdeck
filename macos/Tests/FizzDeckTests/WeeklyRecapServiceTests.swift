@@ -266,7 +266,7 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         XCTAssertFalse(empty.hasActivity)
         XCTAssertTrue(empty.markdown.contains("还没有新的 AI 对话"))
 
-        let syntheticToken = "ghp_abcdefghijklmnopqrstuvwx"
+        let syntheticToken = SyntheticCredentials.github
         let caught = makeProject(
             path: "/tmp/weekly-secret",
             name: "Secret",
@@ -288,7 +288,7 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
 
     func testAlreadyBuiltRecapCopiesEnglishMarkdownButSendsOnlyFiguresToAI() {
         let now = Date(timeIntervalSince1970: 1_750_000_000)
-        let secret = "ghp_" + String(repeating: "x", count: 28)
+        let secret = SyntheticCredentials.github
         let path = "/fixture/客户资料"
         let record = SessionRecord(tool: "codex", id: "private-session", cwd: path, startedAt: nil, modified: now,
                                    lastUser: "保留我的输入", touchedFiles: ["Sources/中文-\(secret).swift"], agentTimeSeconds: 90)
@@ -469,7 +469,7 @@ final class WeeklyRecapServiceTests: ChineseInterfaceTestCase {
         let ledger = dir.appendingPathComponent("usage.json")
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: dir) }
         let path = "/fixture/private-folder"
-        let token = "ghp_" + String(repeating: "a", count: 25)
+        let token = SyntheticCredentials.github
         let session = SessionRecord(tool: "private-tool", id: "private-session", cwd: path, startedAt: nil, modified: Date(),
                                     lastUser: "private-chat", model: "private-model", touchedFiles: ["src/private-file"], lastError: token)
         let recap = WeeklyRecapService.build(projects: [makeProject(path: path, name: "private-name", sessions: [session])])

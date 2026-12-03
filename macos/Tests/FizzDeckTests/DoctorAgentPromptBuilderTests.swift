@@ -3,7 +3,8 @@ import XCTest
 @testable import FizzDeck
 
 final class DoctorAgentPromptBuilderTests: XCTestCase {
-    private let secret = "sk-proj-abcdefghijklmnopqrst"
+    // Synthetic fixture for redaction tests; not a real credential.
+    private let secret = SyntheticCredentials.openAI
 
     func testTrackedSecretsPromptListsRelativePathsAndHidesSecretValues() {
         let project = makeProject(path: "/Users/dev/studio", branch: "main")

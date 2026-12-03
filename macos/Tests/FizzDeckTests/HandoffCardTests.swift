@@ -4,23 +4,23 @@ import XCTest
 final class HandoffCardTests: ChineseInterfaceTestCase {
     func testSecretRedactorMasksKnownFormatsAndCountsMatches() {
         let input = """
-        OpenAI: sk-proj-1234567890abcdefghij
-        Claude: sk-ant-api03-abcdef1234567890
-        GitHub: ghp_1234567890abcdefghij123456
-        AWS: AKIA1234567890ABCDEF
-        Header: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.payload
-        Env: OPENAI_API_KEY="my_plain_secret_value_999"
+        OpenAI: \(SyntheticCredentials.openAI)
+        Claude: \(SyntheticCredentials.anthropic)
+        GitHub: \(SyntheticCredentials.github)
+        AWS: \(SyntheticCredentials.aws)
+        Header: Bearer \(SyntheticCredentials.bearer)
+        Env: OPENAI_API_KEY="\(SyntheticCredentials.plain)"
         """
 
         let result = SecretRedactor.redact(input)
 
         XCTAssertEqual(result.redactedCount, 6)
-        XCTAssertFalse(result.text.contains("sk-proj-1234567890"))
-        XCTAssertFalse(result.text.contains("sk-ant-api03"))
-        XCTAssertFalse(result.text.contains("ghp_1234567890"))
-        XCTAssertFalse(result.text.contains("AKIA1234567890ABCDEF"))
-        XCTAssertFalse(result.text.contains("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"))
-        XCTAssertFalse(result.text.contains("my_plain_secret_value_999"))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.openAI))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.anthropic))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.github))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.aws))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.bearer))
+        XCTAssertFalse(result.text.contains(SyntheticCredentials.plain))
         XCTAssertTrue(result.text.contains("OPENAI_API_KEY=\"[已脱敏]\""))
         XCTAssertTrue(result.text.contains("Bearer [已脱敏]"))
         XCTAssertTrue(SecretRedactor.containsSecret(input))
@@ -45,9 +45,9 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
             modified: now.addingTimeInterval(-300),
             lastUser: "Continue touch support",
             kind: .conversation,
-            firstUser: "加上拖拽排序，密钥是 sk-proj-1234567890abcdefghij",
+            firstUser: "加上拖拽排序，密钥是 \(SyntheticCredentials.openAI)",
             touchedFiles: ["src/App.jsx", "src/TodoList.jsx"],
-            lastError: "Error: Cannot find module 'react-dnd' using ghp_1234567890abcdefghij1234",
+            lastError: "Error: Cannot find module 'react-dnd' using \(SyntheticCredentials.github)",
             endedWithError: true,
             turnCount: 2,
             durationMinutes: 5
@@ -279,7 +279,7 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
             var project = makeProject(displayName: "客户项目")
             project.stacks = [.init(key: "feature", label: "能力", items: ["其他"])]
             XCTAssertTrue(HandoffCardBuilder.build(project: project).markdown.contains("- Stack: Other"))
-            let secret = "ghp_" + String(repeating: "x", count: 28)
+            let secret = SyntheticCredentials.github
             project.note = "保留备注 TEST_API_KEY=\(secret)"
             let notes = HandoffCardBuilder.build(project: project, scenario: .notes)
             XCTAssertTrue(notes.markdown.contains("# Handoff notes: 客户项目"))
@@ -339,7 +339,7 @@ final class HandoffCardTests: ChineseInterfaceTestCase {
 
     func testSnapshotProjectsThreeScenariosAndMatchesRedactedMarkdown() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let secret = "sk-proj-" + String(repeating: "b", count: 24)
+        let secret = SyntheticCredentials.openAI
         let session = SessionRecord(
             tool: "claude", id: "s1", cwd: "/tmp/todo-app", startedAt: now.addingTimeInterval(-600),
             modified: now.addingTimeInterval(-300), lastUser: "Continue touch support", kind: .conversation,

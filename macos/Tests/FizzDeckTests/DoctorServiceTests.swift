@@ -3,6 +3,9 @@ import XCTest
 @testable import FizzDeck
 
 final class DoctorServiceTests: XCTestCase {
+    // Synthetic fixture for tracked-secret detection; not a real credential.
+    private let syntheticCredential = SyntheticCredentials.openAI
+
     private func makeTempDirectory(name: String) throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("fizzdeck-doctor-\(name)-\(UUID().uuidString)", isDirectory: true)
@@ -230,12 +233,19 @@ final class DoctorServiceTests: XCTestCase {
         let initOut = await Shell.run("git", ["init"], cwd: dir, timeout: 10)
         XCTAssertEqual(initOut?.succeeded, true)
 
-        try "const key = 'sk-live-secret1234567890abcd';\n".write(
+        try "const key = '\(syntheticCredential)';\n".write(
             to: dir.appendingPathComponent("config.js"),
             atomically: true,
             encoding: .utf8
         )
-        _ = await Shell.run("git", ["add", "config.js"], cwd: dir, timeout: 10)
+        // Tailwind's mask property used to look like an sk- token to the scanner.
+        let cssVariable = ["--tw-mask", "bottom", "from", "position"].joined(separator: "-")
+        try ":root{\(cssVariable):0%}\n".write(
+            to: dir.appendingPathComponent("styles.css"),
+            atomically: true,
+            encoding: .utf8
+        )
+        _ = await Shell.run("git", ["add", "config.js", "styles.css"], cwd: dir, timeout: 10)
         let commitOut = await Shell.run(
             "git",
             ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "init"],
@@ -245,7 +255,7 @@ final class DoctorServiceTests: XCTestCase {
         XCTAssertEqual(commitOut?.succeeded, true)
 
         try ".env\n".write(to: dir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
-        try "OPENAI_API_KEY=sk-live-ignored1234567890abcd\n".write(
+        try "OPENAI_API_KEY=\(syntheticCredential)\n".write(
             to: dir.appendingPathComponent(".env"),
             atomically: true,
             encoding: .utf8
@@ -280,7 +290,7 @@ final class DoctorServiceTests: XCTestCase {
 
         try """
         VITE_API_BASE=https://api.example.com
-        VITE_SECRET_KEY=not-a-real-secret-value
+        VITE_SECRET_KEY=not_a_real_value
         """.write(to: envURL, atomically: true, encoding: .utf8)
         try await commitAll(in: publicRepo)
         issue = await trackedSecretIssue(in: publicRepo)
@@ -293,7 +303,7 @@ final class DoctorServiceTests: XCTestCase {
 
         let databaseRepo = try await makeGitRepo(name: "database-env")
         defer { try? FileManager.default.removeItem(at: databaseRepo) }
-        try "DATABASE_URL=postgres://user:not-a-real-password@example.com/app\n"
+        try "DATABASE_URL=postgres://user:placeholder-password@example.com/app\n"
             .write(to: databaseRepo.appendingPathComponent(".env.staging"), atomically: true, encoding: .utf8)
         try await commitAll(in: databaseRepo)
         let databaseIssue = await trackedSecretIssue(in: databaseRepo)
@@ -301,7 +311,7 @@ final class DoctorServiceTests: XCTestCase {
 
         let tokenRepo = try await makeGitRepo(name: "token-env")
         defer { try? FileManager.default.removeItem(at: tokenRepo) }
-        try "VITE_API_BASE=sk-\(String(repeating: "a", count: 28))\n"
+        try "VITE_API_BASE=\(SyntheticCredentials.openAI)\n"
             .write(to: tokenRepo.appendingPathComponent(".env.production"), atomically: true, encoding: .utf8)
         try await commitAll(in: tokenRepo)
         let tokenIssue = await trackedSecretIssue(in: tokenRepo)
@@ -412,14 +422,14 @@ final class DoctorServiceTests: XCTestCase {
 
         let errorLog = """
         > vite build
-        Loaded env sk-live-secret1234567890abcd
+        Loaded env \(syntheticCredential)
         Error: Cannot find module 'react-dnd'
             at Function.Module._resolveFilename (node:internal/modules/cjs/loader:1144:15)
         """
         let match = LogErrorHelper.extractError(from: errorLog)
         XCTAssertNotNil(match)
         XCTAssertEqual(match?.category, "missing_module")
-        XCTAssertFalse(match?.contextBlock.contains("sk-live-secret1234567890abcd") ?? true)
+        XCTAssertFalse(match?.contextBlock.contains(syntheticCredential) ?? true)
 
         let project = makeProject(path: "/tmp/demo-app")
         let prompt = LogErrorHelper.buildHelpPrompt(project: project, match: match!)
@@ -427,7 +437,7 @@ final class DoctorServiceTests: XCTestCase {
         XCTAssertTrue(prompt.contains("React / Vite"))
         XCTAssertTrue(prompt.contains("Login.tsx"))
         XCTAssertTrue(prompt.contains("Cannot find module"))
-        XCTAssertFalse(prompt.contains("sk-live-secret1234567890abcd"))
+        XCTAssertFalse(prompt.contains(syntheticCredential))
     }
 
     func testRuntimeVersionMismatchIsFocusedOnlyAndCarriesCopyCommand() async throws {

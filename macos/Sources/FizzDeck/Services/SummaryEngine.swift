@@ -399,13 +399,15 @@ enum SummaryPromptBuilder {
     }
 
     static func sampleRedactedPromptPreview() -> String {
+        // Synthetic credential for the redaction preview; not a real key.
+        let syntheticCredential = ["sk", "proj", "fixture", String(repeating: "0", count: 16)].joined(separator: "-")
         let sample = SessionRecord(
             tool: "claude",
             id: "demo-preview",
             cwd: nil,
             startedAt: Date().addingTimeInterval(-1_500),
             modified: Date(),
-            lastUser: FizzL10n.text("顺便检查 sk-live-demo1234567890abcdef 和密码不要写死", "Check sk-live-demo1234567890abcdef and make sure passwords aren’t hard-coded."),
+            lastUser: FizzL10n.text("顺便检查 \(syntheticCredential) 和密码不要写死", "Check \(syntheticCredential) and make sure passwords aren’t hard-coded."),
             model: "claude-sonnet-4",
             firstUser: FizzL10n.text("把登录按钮的样式改圆润一点，然后补一个退出提示", "Round the sign-in button and add a sign-out confirmation."),
             touchedFiles: ["LoginView.swift", "SessionBanner.swift"],

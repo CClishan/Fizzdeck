@@ -238,7 +238,7 @@ struct MachineEnvironmentReport: Equatable, Sendable {
 
 enum DoctorService {
     private static let secretPattern =
-        #"(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[0-9A-Za-z-]{10,})"#
+        #"(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[0-9A-Za-z-]{10,})"#
 
     static func detectInstallCommand(in directory: URL) -> String {
         if FileTools.exists(directory.appendingPathComponent("pnpm-lock.yaml")) {
