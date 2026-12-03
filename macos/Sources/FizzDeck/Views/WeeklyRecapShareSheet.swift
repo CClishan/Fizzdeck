@@ -173,8 +173,8 @@ struct WeeklyRecapShareContent: Sendable {
                 return hideProjectNames && lhs.project.buckets.lexicographicallyPrecedes(rhs.project.buckets, by: >)
             }
         // Anonymous labels describe ranks, not project identities. Give each visible rank its own ink.
-        let rankColors = [ProjectAccentColor.slate, ProjectAccentColor.sage, ProjectAccentColor.ochre,
-                          ProjectAccentColor.mauve, ProjectAccentColor.rose]
+        let rankColors = [ProjectAccentColor.blue, ProjectAccentColor.teal, ProjectAccentColor.amber,
+                          ProjectAccentColor.violet, ProjectAccentColor.rose]
         let limit = ranked.count <= rankColors.count ? rankColors.count : rankColors.count - 1
         var bands = ranked.prefix(limit).enumerated().map { index, entry in
             let project = entry.project

@@ -144,19 +144,17 @@ enum FizzControlHeight: CGFloat, CaseIterable {
 
 enum FizzTheme {
     static let hairlineWidth: CGFloat = 0.5
-    static let accent = ProjectAccentColor.mauve
+    static let accent = ProjectAccentColor.violet
     static let primaryButtonTint = controlInk
     static let primaryButtonInk = fizzAdaptiveColor(light: .white, dark: .black)
-    static let slateInk = secondaryInk
-    static let blueInk = paletteInk(ProjectAccentColor.slate)
-    static let greenInk = paletteInk(ProjectAccentColor.olive)
-    static let amberInk = paletteInk(ProjectAccentColor.ochre)
-    static let violetInk = paletteInk(ProjectAccentColor.mauve)
+    static let blueInk = paletteInk(ProjectAccentColor.blue)
+    static let greenInk = paletteInk(ProjectAccentColor.green)
+    static let amberInk = paletteInk(ProjectAccentColor.amber)
+    static let violetInk = paletteInk(ProjectAccentColor.violet)
     static let statusDanger = paletteInk(ProjectAccentColor.rose)
     static let statusWarning = amberInk
     static let statusSuccess = greenInk
     static let page = fizzAdaptiveColor(light: 0xF8F9FB, dark: 0x1E1E1F)
-    static let sidebar = fizzAdaptiveColor(light: 0xF2F4F7, dark: 0x252526)
     static let cardFill = fizzAdaptiveColor(light: 0xFDFEFF, dark: 0x29292A)
     static let recessedFill = fizzAdaptiveColor(light: 0xF3F5F8, dark: 0x232324)
     static let elevatedFill = fizzAdaptiveColor(light: 0xFFFFFF, dark: 0x333334)
@@ -164,37 +162,14 @@ enum FizzTheme {
     static let secondaryInk = fizzAdaptiveColor(light: 0x535D6C, dark: 0xB9C1CE)
     static let tertiaryInk = fizzAdaptiveColor(light: 0x616C7B, dark: 0x9BA5B4)
     static let hairline = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.075), dark: NSColor.white.withAlphaComponent(0.065)
+        light: NSColor.black.withAlphaComponent(0.055), dark: NSColor.white.withAlphaComponent(0.065)
     )
     static let stroke = fizzAdaptiveColor(
-        light: NSColor.black.withAlphaComponent(0.085), dark: NSColor.white.withAlphaComponent(0.11)
+        light: NSColor.black.withAlphaComponent(0.10), dark: NSColor.white.withAlphaComponent(0.11)
     )
     static let focusStroke = controlInk.opacity(0.26)
     static let paperWhite = Color.white
     static let shadowInk = Color.black
-    static let folderSpine = Color(nsColor: fizzHexColor(0x333335))
-    static let folderGlass = fizzAdaptiveColor(light: 0xD9DCE2, dark: 0x373739)
-    /// Light folder back plate: cool silver-gray so the tab and outline stand off the page.
-    static let folderBackTop = fizzAdaptiveColor(light: 0xC3C8D1, dark: 0x333335)
-    static let folderBackBottom = fizzAdaptiveColor(light: 0xB0B6C1, dark: 0x2C2C2E)
-    /// Opaque frost at the lower-right of the light folder pocket.
-    static let folderPocketFrost = fizzAdaptiveColor(light: 0xDDE2EA, dark: 0x373739)
-
-    // Frosted mascot: dark shell, light-gray screen, charcoal face, matte true red antenna.
-    static let mascotShell = fizzHexColor(0x2C2D30)
-    static let mascotShellLight = fizzHexColor(0x333335)
-    static let mascotScreen = fizzHexColor(0xC2C6CC)
-    static let mascotScreenLight = fizzHexColor(0xD8DADF)
-    static let mascotInk = fizzHexColor(0x26282C)
-    static let mascotInkLight = fizzHexColor(0x26282C)
-    static let mascotStudio = fizzHexColor(0x242528)
-    static let mascotStudioLift = fizzHexColor(0x3C3E42)
-    static let mascotRim = fizzHexColor(0xECF3FF)
-    static let mascotAntenna = fizzHexColor(0xD9363E)
-    static let mascotGlowReady = fizzHexColor(0x867CC0)
-    static let mascotGlowScan = fizzHexColor(0x51BECE)
-    static let mascotGlowJoy = fizzHexColor(0x60C9A6)
-    static let mascotGlowAttention = fizzHexColor(0xD29564)
     static let selectedFill = fizzAdaptiveColor(
         light: NSColor.black.withAlphaComponent(0.06), dark: NSColor.white.withAlphaComponent(0.10)
     )
@@ -202,30 +177,36 @@ enum FizzTheme {
         light: NSColor.black.withAlphaComponent(0.035), dark: NSColor.white.withAlphaComponent(0.055)
     )
 
+    // Small text uses the same swatch with more contrast against the current surface.
+    private static func paletteInk(_ color: Color) -> Color {
+        color.mix(with: controlInk, by: 0.28, in: .perceptual)
+    }
+}
+
+enum FizzMaterial {
+    static let folderSpine = Color(nsColor: fizzHexColor(0x333335))
+    /// Light folder back plate: cool silver-gray so the tab and outline stand off the page.
+    static let folderBackTop = Color(nsColor: fizzHexColor(0xC3C8D1))
+    static let folderBackBottom = Color(nsColor: fizzHexColor(0xB0B6C1))
+    static let folderPocket = fizzAdaptiveColor(light: 0xDDE2EA, dark: 0x373739)
+
+    // Frosted mascot: dark shell, light-gray screen, charcoal face, matte true red antenna.
+    static let mascotShell = fizzHexColor(0x2C2D30)
+    static let mascotShellLight = fizzHexColor(0x333335)
+    static let mascotScreen = fizzHexColor(0xC2C6CC)
+    static let mascotScreenLight = fizzHexColor(0xD8DADF)
+    static let mascotInk = fizzHexColor(0x26282C)
+    static let mascotStudio = fizzHexColor(0x242528)
+    static let mascotStudioLift = fizzHexColor(0x3C3E42)
+    static let mascotRim = fizzHexColor(0xECF3FF)
+    static let mascotAntenna = fizzHexColor(0xD9363E)
+
     static func mascotShell(for colorScheme: ColorScheme) -> NSColor {
         colorScheme == .dark ? mascotShell : mascotShellLight
     }
 
     static func mascotScreen(for colorScheme: ColorScheme) -> NSColor {
         colorScheme == .dark ? mascotScreen : mascotScreenLight
-    }
-
-    static func mascotInk(for colorScheme: ColorScheme) -> NSColor {
-        colorScheme == .dark ? mascotInk : mascotInkLight
-    }
-
-    static func mascotGlow(for expression: DiscoveryMascotExpression) -> NSColor {
-        switch expression {
-        case .ready: mascotGlowReady
-        case .scanStart, .looking: mascotGlowScan
-        case .found, .ingesting, .delighted, .celebrating: mascotGlowJoy
-        case .empty, .needsAttention: mascotGlowAttention
-        }
-    }
-
-    // Small text uses the same swatch with more contrast against the current surface.
-    private static func paletteInk(_ color: Color) -> Color {
-        color.mix(with: controlInk, by: 0.28, in: .perceptual)
     }
 }
 
@@ -241,13 +222,13 @@ extension WeeklyRecapMetric {
 }
 
 enum ProjectAccentColor {
-    static let mauve = fizzAdaptiveColor(light: 0x744CE8, dark: 0xA88BFF)
-    static let slate = fizzAdaptiveColor(light: 0x2B6EF2, dark: 0x6BA4FF)
-    static let sage = fizzAdaptiveColor(light: 0x0E9384, dark: 0x35D8C0)
-    static let olive = fizzAdaptiveColor(light: 0x1D9A56, dark: 0x4CE08A)
-    static let ochre = fizzAdaptiveColor(light: 0xD96218, dark: 0xFF984F)
+    static let violet = fizzAdaptiveColor(light: 0x744CE8, dark: 0xA88BFF)
+    static let blue = fizzAdaptiveColor(light: 0x2B6EF2, dark: 0x6BA4FF)
+    static let teal = fizzAdaptiveColor(light: 0x0E9384, dark: 0x35D8C0)
+    static let green = fizzAdaptiveColor(light: 0x1D9A56, dark: 0x4CE08A)
+    static let amber = fizzAdaptiveColor(light: 0xD96218, dark: 0xFF984F)
     static let rose = fizzAdaptiveColor(light: 0xD9327A, dark: 0xFF70B5)
-    static let palette = [mauve, slate, sage, olive, ochre, rose]
+    static let palette = [violet, blue, teal, green, amber, rose]
 
     static func color(for projectID: String) -> Color {
         // FNV-1a keeps project colors stable between launches.

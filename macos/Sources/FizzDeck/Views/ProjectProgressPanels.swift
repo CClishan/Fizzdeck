@@ -145,7 +145,7 @@ struct ProjectSessionsPanel: View {
                                 .xs,
                                 symbol: mark.kind == .gitSnapshot ? "diamond.fill" : "diamond",
                                 ink: markAvailability.byID[mark.id] == true
-                                    ? ProjectAccentColor.olive
+                                    ? FizzTheme.greenInk
                                     : FizzTheme.tertiaryInk
                             )
                             Text(mark.projectCheckpointTitle)
@@ -179,7 +179,7 @@ struct ProjectSessionsPanel: View {
         let toolName = tool?.shortTitle ?? HomeDashboardModel.toolTitle(session.tool)
         let title = session.primaryIntent ?? FizzL10n.text("\(toolName) 会话", "\(toolName) session")
         let date = shortDate(session.modified)
-        let tint = ProjectAccentColor.color(for: project.path)
+        let tint = sessionProgressInk(session)
         let live = store.activeAISessionIDs.contains(session.stableID)
         let selected = inspector?.isSameSelection(as: .session(session)) == true
         let metric = progressMetric(session)
@@ -252,11 +252,11 @@ struct ProjectSessionsPanel: View {
         let result: (String, Color, Color) = if live {
             (FizzL10n.text("进行中", "Live"), FizzTheme.greenInk, FizzTheme.greenInk)
         } else if session.testResult == .passed {
-            (FizzL10n.text("通过", "Passed"), ProjectAccentColor.olive, ProjectAccentColor.olive)
+            (FizzL10n.text("通过", "Passed"), FizzTheme.statusSuccess, ProjectAccentColor.green)
         } else if session.testResult == .failed {
-            (FizzL10n.text("失败", "Failed"), ProjectAccentColor.rose, ProjectAccentColor.rose)
+            (FizzL10n.text("失败", "Failed"), FizzTheme.statusDanger, ProjectAccentColor.rose)
         } else if session.endedWithError {
-            (FizzL10n.text("报错", "Error"), ProjectAccentColor.ochre, ProjectAccentColor.ochre)
+            (FizzL10n.text("报错", "Error"), FizzTheme.statusWarning, ProjectAccentColor.amber)
         } else {
             (FizzL10n.text("未运行", "Not run"), FizzTheme.tertiaryInk, FizzTheme.recessedFill)
         }
@@ -281,6 +281,13 @@ struct ProjectSessionsPanel: View {
         if let seconds = session.agentTimeSeconds, seconds > 0 { return Double(seconds) }
         if let minutes = session.durationMinutes, minutes > 0 { return Double(minutes * 60) }
         return Double(session.usage?.totalTokens ?? 0)
+    }
+
+    private func sessionProgressInk(_ session: SessionRecord) -> Color {
+        if (session.agentTimeSeconds ?? 0) > 0 || (session.durationMinutes ?? 0) > 0 {
+            return WeeklyRecapMetric.agentTime.ink
+        }
+        return WeeklyRecapMetric.tokens.ink
     }
 
     private func shortDate(_ date: Date) -> String {
@@ -352,13 +359,13 @@ struct ProjectHexActivityPanel: View {
                         title: FizzL10n.text("活跃天数", "Active days"),
                         value: "\(stats.activeDays)",
                         caption: FizzL10n.text("近 84 天占比 \(stats.activePercentage)%", "\(stats.activePercentage)% of the last 84 days"),
-                        tint: ProjectAccentColor.sage
+                        tint: WeeklyRecapMetric.sessions.ink
                     )
                     activityHero(
                         title: FizzL10n.text("连续活跃", "Streak"),
                         value: FizzL10n.text("\(stats.currentStreak) 天", "\(stats.currentStreak) \(stats.currentStreak == 1 ? "day" : "days")"),
                         caption: FizzL10n.text("最长 \(stats.longestStreak) 天", "Longest \(stats.longestStreak) \(stats.longestStreak == 1 ? "day" : "days")"),
-                        tint: ProjectAccentColor.ochre
+                        tint: WeeklyRecapMetric.sessions.ink
                     )
                 }
                 VStack(spacing: 0) {
@@ -498,13 +505,8 @@ struct ProjectHexActivityPanel: View {
     }
 
     private func heatColor(_ level: Int) -> (fill: Color, stroke: Color) {
-        switch level {
-        case 1: (ProjectAccentColor.mauve.opacity(0.36), FizzTheme.hairline)
-        case 2: (ProjectAccentColor.mauve.opacity(0.72), FizzTheme.hairline)
-        case 3: (ProjectAccentColor.rose.opacity(0.84), FizzTheme.hairline)
-        case 4: (ProjectAccentColor.ochre, FizzTheme.hairline)
-        default: (FizzTheme.recessedFill, FizzTheme.hairline)
-        }
+        guard level > 0 else { return (FizzTheme.recessedFill, FizzTheme.hairline) }
+        return (FizzHeatmapDot.ink(level: level, tint: WeeklyRecapMetric.sessions.ink), FizzTheme.hairline)
     }
 
     private func hexPath(center: CGPoint, radius: CGFloat) -> Path {

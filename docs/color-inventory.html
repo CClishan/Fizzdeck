@@ -1,0 +1,1491 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FizzDeck · Color Inventory</title>
+<style>
+  :root {
+    --bg: #f3f1ec;
+    --panel: #ffffff;
+    --panel-2: #faf9f6;
+    --ink: #1a1916;
+    --muted: #6e6a62;
+    --faint: #9b968c;
+    --line: rgba(26, 25, 22, .12);
+    --line-strong: rgba(26, 25, 22, .22);
+    --nav-bg: rgba(243, 241, 236, .88);
+    --accent: #744ce8;
+    --shadow: 0 1px 2px rgba(20, 18, 14, .04), 0 14px 34px rgba(20, 18, 14, .06);
+    --radius: 18px;
+    --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  }
+
+  [data-theme="dark"] {
+    --bg: #151412;
+    --panel: #24231f;
+    --panel-2: #2b2a25;
+    --ink: #f3f0e9;
+    --muted: #aaa398;
+    --faint: #7d776d;
+    --line: rgba(243, 240, 233, .12);
+    --line-strong: rgba(243, 240, 233, .24);
+    --nav-bg: rgba(21, 20, 18, .9);
+    --accent: #a88bff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 20px 44px rgba(0, 0, 0, .28);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 24px 24px,
+      var(--bg);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .25s ease, color .25s ease;
+  }
+
+  button { font: inherit; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+
+  .hero {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 58px 32px 22px;
+  }
+
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .17em;
+    text-transform: uppercase;
+  }
+
+  .brand-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px rgba(116, 76, 232, .12);
+  }
+
+  .brand-sep { color: var(--faint); }
+
+  .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 34px;
+    padding: 0 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, .03);
+    transition: border-color .2s ease, color .2s ease, transform .2s ease;
+  }
+
+  .theme-toggle:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    transform: translateY(-1px);
+  }
+
+  .theme-toggle i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--panel);
+  }
+
+  .hero h1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 14px 22px;
+    margin: 34px 0 0;
+    font-size: clamp(46px, 7.4vw, 92px);
+    font-weight: 650;
+    letter-spacing: -.065em;
+    line-height: .95;
+  }
+
+  .hero h1 span {
+    color: var(--faint);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+
+  .lede {
+    max-width: 690px;
+    margin: 22px 0 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.72;
+  }
+
+  .lede strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 40px;
+    margin-top: 38px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+
+  .stat {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .stat b {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -.04em;
+  }
+
+  .stat span {
+    color: var(--muted);
+    font-size: 10.5px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+
+  .toc {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding: 10px 32px;
+    border-bottom: 1px solid var(--line);
+    background: var(--nav-bg);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    scrollbar-width: none;
+  }
+
+  .toc::-webkit-scrollbar { display: none; }
+
+  .toc a {
+    flex: none;
+    padding: 7px 11px;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 11px;
+    transition: background .18s ease, color .18s ease;
+  }
+
+  .toc a:hover {
+    background: var(--panel);
+    color: var(--ink);
+  }
+
+  main {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 6px 32px 100px;
+  }
+
+  section {
+    padding: 54px 0;
+    border-bottom: 1px solid var(--line);
+    scroll-margin-top: 60px;
+  }
+
+  section:last-of-type { border-bottom: 0; }
+
+  .section-head {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 18px;
+    align-items: start;
+    margin-bottom: 30px;
+  }
+
+  .section-no {
+    padding-top: 7px;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .08em;
+  }
+
+  .section-head h2 {
+    margin: 0 0 7px;
+    font-size: 27px;
+    font-weight: 650;
+    letter-spacing: -.035em;
+  }
+
+  .section-head p {
+    max-width: 800px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 28px 0 12px;
+    color: var(--faint);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  .group-title::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(238px, 1fr));
+    gap: 13px;
+  }
+
+  .grid.palette {
+    grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
+  }
+
+  .card {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+    transition: border-color .2s ease, transform .2s ease;
+  }
+
+  .card:hover {
+    border-color: var(--line-strong);
+    transform: translateY(-2px);
+  }
+
+  .split {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 112px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .split::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    z-index: 1;
+    width: 1px;
+    background: rgba(0, 0, 0, .07);
+    pointer-events: none;
+  }
+
+  [data-theme="dark"] .split::after {
+    background: rgba(255, 255, 255, .12);
+  }
+
+  .card.large .split { height: 176px; }
+
+  .half {
+    position: relative;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .035);
+  }
+
+  [data-theme="dark"] .half {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+  }
+
+  .half.solid { background: var(--c); }
+
+  .mode-label {
+    position: absolute;
+    top: 9px;
+    left: 9px;
+    z-index: 2;
+    padding: 3px 6px;
+    border: 1px solid rgba(0, 0, 0, .1);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, .78);
+    color: #151412;
+    font-size: 8.5px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    line-height: 1;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+
+  .half.dark .mode-label {
+    border-color: rgba(255, 255, 255, .16);
+    background: rgba(0, 0, 0, .5);
+    color: #fff;
+  }
+
+  .sample-line {
+    position: absolute;
+    top: 50%;
+    left: 10%;
+    right: 10%;
+    height: 1px;
+  }
+
+  .sample-outline {
+    position: absolute;
+    inset: 27% 14%;
+    border: 1px solid;
+    border-radius: 10px;
+  }
+
+  .sample-focus {
+    position: absolute;
+    inset: 31% 20%;
+    border-radius: 9px;
+    background: #fff;
+    box-shadow: 0 0 0 2px var(--focus);
+  }
+
+  .half.dark .sample-focus { background: #29292a; }
+
+  .sample-selected {
+    position: absolute;
+    top: 50%;
+    left: 9%;
+    right: 9%;
+    height: 28px;
+    border-radius: 7px;
+    transform: translateY(-50%);
+  }
+
+  .sample-muted {
+    position: absolute;
+    top: 50%;
+    left: 9%;
+    right: 9%;
+    height: 38px;
+    border-radius: 7px;
+    transform: translateY(-50%);
+  }
+
+  .sample-shadow {
+    position: absolute;
+    inset: 28% 24%;
+    border-radius: 9px;
+    background: #fff;
+  }
+
+  .half.dark .sample-shadow { background: #29292a; }
+
+  .sample-text {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
+  .card-body { padding: 13px 15px 15px; }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .card h3 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+  }
+
+  .card.large h3 { font-size: 15px; }
+
+  .badge {
+    flex: none;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--faint);
+    font-size: 8.5px;
+    letter-spacing: .05em;
+    white-space: nowrap;
+  }
+
+  .hex-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 9px;
+  }
+
+  .hex {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: border-color .18s ease, background .18s ease;
+  }
+
+  .hex:hover {
+    border-color: var(--line-strong);
+    background: var(--panel);
+  }
+
+  .hex span {
+    color: var(--faint);
+    font-family: var(--sans);
+    font-size: 8px;
+    font-weight: 600;
+    letter-spacing: .06em;
+  }
+
+  .card p {
+    margin: 9px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.55;
+  }
+
+  .card.large p { font-size: 11.5px; }
+
+  .tier-board {
+    display: grid;
+    grid-template-columns: 1fr 150px 1fr;
+    gap: 22px;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+
+  .tier-col h3 {
+    margin: 0 0 12px;
+    color: var(--faint);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+
+  .tier-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 30px;
+    border-top: 1px solid var(--line);
+    font-size: 10.5px;
+  }
+
+  .tier-row:first-of-type { border-top: 0; }
+
+  .tier-swatch {
+    display: flex;
+    width: 30px;
+    height: 18px;
+    overflow: hidden;
+    flex: none;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+
+  .tier-swatch i { flex: 1; }
+
+  .tier-row b {
+    min-width: 86px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  .tier-row code {
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 9.5px;
+  }
+
+  .tier-row.muted b,
+  .tier-row.muted code { color: var(--faint); }
+
+  .tier-arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: var(--faint);
+    text-align: center;
+  }
+
+  .tier-arrow b {
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .tier-arrow small {
+    max-width: 110px;
+    font-size: 9px;
+    line-height: 1.45;
+    letter-spacing: .04em;
+  }
+
+  .tier-arrow::before,
+  .tier-arrow::after {
+    content: "";
+    width: 1px;
+    height: 44px;
+    background: var(--line);
+  }
+
+  .metric-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 18px;
+  }
+
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+
+  .metric-pill i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .metric-pill b {
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 500;
+  }
+
+  .semantic-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 13px;
+  }
+
+  .rule-card {
+    padding: 17px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+
+  .rule-card h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: -.01em;
+  }
+
+  .rule-card .note {
+    margin: 5px 0 12px;
+    color: var(--faint);
+    font-size: 10px;
+    line-height: 1.5;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 7px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.2;
+  }
+
+  .chip i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+  }
+
+  .chip b {
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 8.5px;
+    font-weight: 500;
+  }
+
+  .heat-demo {
+    display: grid;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .heat-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .heat-label {
+    width: 20px;
+    color: var(--faint);
+    font-size: 9px;
+  }
+
+  .heat-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+  }
+
+  .heat-note {
+    margin-left: 4px;
+    color: var(--faint);
+    font-family: var(--mono);
+    font-size: 8.5px;
+  }
+
+  .progress-demo {
+    display: grid;
+    gap: 9px;
+    margin-top: 4px;
+  }
+
+  .progress-line {
+    display: grid;
+    grid-template-columns: 92px 1fr;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .progress-line em {
+    position: relative;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-style: normal;
+  }
+
+  .progress-line em::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: var(--w);
+    border-radius: inherit;
+    background: var(--c);
+  }
+
+  .progress-line span {
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 8.5px;
+  }
+
+  .local-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 12px;
+  }
+
+  .local-card {
+    display: grid;
+    grid-template-columns: 54px 1fr;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+
+  .local-tile {
+    width: 54px;
+    height: 54px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--tile);
+    box-shadow: var(--tile-shadow, none);
+  }
+
+  .local-card h3 {
+    margin: 1px 0 5px;
+    font-size: 11.5px;
+    font-weight: 650;
+  }
+
+  .local-card p {
+    margin: 0 0 6px;
+    color: var(--muted);
+    font-size: 9.5px;
+    line-height: 1.45;
+  }
+
+  .local-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .local-values code {
+    padding: 2px 5px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--panel-2);
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 8.5px;
+  }
+
+  .rule-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
+
+  .rule {
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+  }
+
+  .rule b {
+    display: block;
+    margin-bottom: 7px;
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: .06em;
+  }
+
+  .rule h3 {
+    margin: 0 0 7px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .rule p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.6;
+  }
+
+  footer {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 32px 56px;
+    color: var(--faint);
+    font-size: 10px;
+    line-height: 1.7;
+  }
+
+  footer code {
+    font-family: var(--mono);
+    font-size: 9.5px;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 50;
+    padding: 9px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 10.5px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 8px);
+    transition: opacity .18s ease, transform .18s ease;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  @media (max-width: 760px) {
+    .hero { padding: 38px 18px 18px; }
+    .hero h1 { font-size: clamp(42px, 13vw, 70px); }
+    .hero h1 span { width: 100%; }
+    .stats { gap: 12px 24px; }
+    .toc { padding: 8px 18px; }
+    main { padding: 4px 18px 70px; }
+    section { padding: 42px 0; }
+    .section-head { grid-template-columns: 34px 1fr; gap: 10px; }
+    .tier-board { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
+    .tier-arrow { flex-direction: row; justify-content: flex-start; text-align: left; }
+    .tier-arrow::before { width: 26px; height: 1px; }
+    .tier-arrow::after { display: none; }
+    .semantic-grid { grid-template-columns: 1fr; }
+    .local-grid { grid-template-columns: 1fr; }
+    footer { padding: 0 18px 44px; }
+  }
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-top">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        FizzDeck <span class="brand-sep">/</span> Native macOS
+      </div>
+      <button class="theme-toggle" id="themeToggle" type="button">
+        <i></i><span id="themeLabel">暗色预览</span>
+      </button>
+    </div>
+    <h1>颜色总览 <span>Color Inventory</span></h1>
+    <p class="lede">
+      当前 App 的全部主题色、派生指标色与材质色。每张色卡
+      <strong>左边是浅色模式，右边是暗色模式</strong>；色值就是实际运行值，不是近似示意。
+    </p>
+    <div class="stats">
+      <div class="stat"><b>17</b><span>中性 Token</span></div>
+      <div class="stat"><b>7</b><span>指标 / 状态</span></div>
+      <div class="stat"><b>6</b><span>项目色</span></div>
+      <div class="stat"><b>13</b><span>材质色</span></div>
+      <div class="stat"><b>16</b><span>局部用法</span></div>
+    </div>
+  </header>
+
+  <nav class="toc">
+    <a href="#overview">概览</a>
+    <a href="#neutral">中性骨架</a>
+    <a href="#metrics">指标 / 状态</a>
+    <a href="#palette">项目六色</a>
+    <a href="#materials">材质</a>
+    <a href="#semantics">语义映射</a>
+    <a href="#local">局部颜色</a>
+    <a href="#rules">规则</a>
+  </nav>
+
+  <main>
+    <section id="overview">
+      <div class="section-head">
+        <span class="section-no">00</span>
+        <div>
+          <h2>两层色，不要混用</h2>
+          <p>六色原值负责“面积”和“身份”；Ink 负责“小字、图标、状态点”。同一个语义因此会有一深一浅两个值。</p>
+        </div>
+      </div>
+      <div class="tier-board">
+        <div class="tier-col">
+          <h3>ProjectAccentColor · 原值</h3>
+          <div id="tierBase"></div>
+        </div>
+        <div class="tier-arrow">
+          <b>+28%</b>
+          <small>与 controlInk<br>感知混合</small>
+        </div>
+        <div class="tier-col">
+          <h3>Ink · 小字 / 图标</h3>
+          <div id="tierInk"></div>
+        </div>
+      </div>
+      <div class="metric-strip">
+        <span class="metric-pill"><i style="background:#2E5BB6"></i>对话数 <b>blueInk</b></span>
+        <span class="metric-pill"><i style="background:#2D784A"></i>AI 时长 <b>greenInk</b></span>
+        <span class="metric-pill"><i style="background:#A45329"></i>费用 <b>amberInk</b></span>
+        <span class="metric-pill"><i style="background:#5C45AF"></i>Tokens <b>violetInk</b></span>
+        <span class="metric-pill"><i style="background:#A53762"></i>失败 / 危险 <b>statusDanger</b></span>
+      </div>
+    </section>
+
+    <section id="neutral">
+      <div class="section-head">
+        <span class="section-no">01</span>
+        <div>
+          <h2>中性骨架</h2>
+          <p>页面、卡片、文字、描边、选中态和按钮。浅色是冷灰纸面，暗色是低饱和炭灰层级，不做高饱和暗色主题。</p>
+        </div>
+      </div>
+      <div id="neutralGroups"></div>
+    </section>
+
+    <section id="metrics">
+      <div class="section-head">
+        <span class="section-no">02</span>
+        <div>
+          <h2>指标与状态</h2>
+          <p>小字/图标不要直接用六色原值；这里都是 Ink 派生色。状态色是别名，改 amberInk / greenInk 会同时改状态。</p>
+        </div>
+      </div>
+      <div class="grid" id="metricGrid"></div>
+    </section>
+
+    <section id="palette">
+      <div class="section-head">
+        <span class="section-no">03</span>
+        <div>
+          <h2>项目六色</h2>
+          <p>项目身份由 FNV-1a 稳定散列取色，用于项目点、图标、文件夹标签、拓扑连线、趋势线和分享卡。</p>
+        </div>
+      </div>
+      <div class="grid palette" id="paletteGrid"></div>
+    </section>
+
+    <section id="materials">
+      <div class="section-head">
+        <span class="section-no">04</span>
+        <div>
+          <h2>文件夹与机器人</h2>
+          <p><code>FizzMaterial</code> 独立材质色：只服务首启文件夹、玻璃材质和 3D 机器人，不参与按钮、选中态或告警。</p>
+        </div>
+      </div>
+      <div id="materialGroups"></div>
+    </section>
+
+    <section id="semantics">
+      <div class="section-head">
+        <span class="section-no">05</span>
+        <div>
+          <h2>按用途取色</h2>
+          <p>图标、标签、AI 模型、体检、Git、测试、热力图和项目进度。这里回答“什么时候用哪个色”。</p>
+        </div>
+      </div>
+      <div class="semantic-grid" id="semanticGrid"></div>
+    </section>
+
+    <section id="local">
+      <div class="section-head">
+        <span class="section-no">06</span>
+        <div>
+          <h2>局部颜色</h2>
+          <p>不进入 Token 的遮罩、阴影、纹理、分享卡和局部透明度。它们都是同一中性体系的局部强弱。</p>
+        </div>
+      </div>
+      <div class="local-grid" id="localGrid"></div>
+    </section>
+
+    <section id="rules">
+      <div class="section-head">
+        <span class="section-no">07</span>
+        <div>
+          <h2>规则与入口</h2>
+          <p>新增颜色只改 FizzTheme.swift 的 <code>FizzTheme</code> / <code>FizzMaterial</code>；视图层不写裸 RGB。测试会拦截白名单之外的色值。</p>
+        </div>
+      </div>
+      <div class="rule-grid">
+        <article class="rule">
+          <b>01</b>
+          <h3>只改 FizzTheme.swift</h3>
+          <p>固定 RGB 全部集中在 <code>FizzTheme.swift</code>；界面 Token 在 <code>FizzTheme</code>，文件夹与机器人材质在 <code>FizzMaterial</code>。视图、Toast、共用样式不新增裸色值。</p>
+        </article>
+        <article class="rule">
+          <b>02</b>
+          <h3>面积用原值，小字用 Ink</h3>
+          <p>色块、胶囊、项目识别用六色原值；小字、图标、状态点用 <code>*Ink</code>，保证浅暗对比。</p>
+        </article>
+        <article class="rule">
+          <b>03</b>
+          <h3>标签绿与状态绿同源</h3>
+          <p>标签绿、成功绿和运行绿统一为 <code>green</code>；<code>teal</code> 只服务第 6 个项目散列色、体检临时文件、扫描分组和匿名 Top 5。</p>
+        </article>
+        <article class="rule">
+          <b>04</b>
+          <h3>材质色独立命名空间</h3>
+          <p>文件夹 4 色与机器人 9 色只存在于 <code>FizzMaterial</code>。磨砂机器人统一使用单个 <code>mascotInk</code>，没有双色 Ink 或独立辉光色。</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    数据来源：<code>macos/Sources/FizzDeck/Support/FizzTheme.swift</code> ·
+    <code>docs/COLOR_RULES.md</code> · 浅/暗值均已按当前代码解析。图片 Logo、AI 模型 PNG、工具 SVG 的颜色由素材决定，未逐项列出。
+  </footer>
+
+  <div class="toast" id="toast">已复制</div>
+
+  <script>
+    const neutral = [
+      { group: "表面", name: "page", light: "#F8F9FB", dark: "#1E1E1F", usage: "窗口底 / 分享卡彩色底 / 暗色回执槽" },
+      { group: "表面", name: "cardFill", light: "#FDFEFF", dark: "#29292A", usage: "卡片、面板" },
+      { group: "表面", name: "recessedFill", light: "#F3F5F8", dark: "#232324", usage: "内嵌区 / 轨道 / 空热力格 / shimmer 底" },
+      { group: "表面", name: "elevatedFill", light: "#FFFFFF", dark: "#333334", usage: "浮层 / 菜单 / 暗色按钮与分段" },
+      { group: "表面", name: "paperWhite", light: "#FFFFFF", dark: "#FFFFFF", usage: "文件夹纸页 / 物理高光" },
+      { group: "文字", name: "controlInk", light: "#28282A", dark: "#EBEBED", usage: "正文 / 主按钮底 / 选中文字" },
+      { group: "文字", name: "secondaryInk", light: "#535D6C", dark: "#B9C1CE", usage: "次级文字 / 导航图标 / 常规功能图标" },
+      { group: "文字", name: "tertiaryInk", light: "#616C7B", dark: "#9BA5B4", usage: "三级文字 / 弱提示" },
+      {
+        group: "边框与状态", name: "hairline", light: "rgba(0,0,0,.055)", dark: "rgba(255,255,255,.065)",
+        lightLabel: "黑 5.5%", darkLabel: "白 6.5%", kind: "line",
+        lightSurface: "#FDFEFF", darkSurface: "#29292A", usage: "0.5px 分割线 / 热力格描边"
+      },
+      {
+        group: "边框与状态", name: "stroke", light: "rgba(0,0,0,.10)", dark: "rgba(255,255,255,.11)",
+        lightLabel: "黑 10%", darkLabel: "白 11%", kind: "outline",
+        lightSurface: "#FDFEFF", darkSurface: "#29292A", usage: "卡片与控件 1px 描边"
+      },
+      {
+        group: "边框与状态", name: "focusStroke", light: "rgba(40,40,42,.26)", dark: "rgba(235,235,237,.26)",
+        lightLabel: "26%", darkLabel: "26%", kind: "focus",
+        lightSurface: "#FDFEFF", darkSurface: "#29292A", usage: "键盘焦点框"
+      },
+      {
+        group: "边框与状态", name: "selectedFill", light: "rgba(0,0,0,.06)", dark: "rgba(255,255,255,.10)",
+        lightLabel: "黑 6%", darkLabel: "白 10%", kind: "selected",
+        lightSurface: "#F8F9FB", darkSurface: "#1E1E1F", usage: "行选中 / 选中底"
+      },
+      {
+        group: "边框与状态", name: "mutedFill", light: "rgba(0,0,0,.035)", dark: "rgba(255,255,255,.055)",
+        lightLabel: "黑 3.5%", darkLabel: "白 5.5%", kind: "muted",
+        lightSurface: "#FDFEFF", darkSurface: "#29292A", usage: "表头 / 轻量底"
+      },
+      {
+        group: "边框与状态", name: "shadowInk", light: "#000000", dark: "#000000", kind: "shadow",
+        lightSurface: "#FDFEFF", darkSurface: "#29292A", usage: "阴影与遮罩基础色"
+      },
+      { group: "按钮与强调", name: "primaryButtonTint", light: "#28282A", dark: "#EBEBED", usage: "主按钮底（= controlInk）" },
+      {
+        group: "按钮与强调", name: "primaryButtonInk", light: "#FFFFFF", dark: "#000000", kind: "text",
+        lightSurface: "#28282A", darkSurface: "#EBEBED", usage: "主按钮文字反色"
+      },
+      { group: "按钮与强调", name: "accent", light: "#744CE8", dark: "#A88BFF", usage: "拖放目标 / 扫描图焦点" }
+    ];
+
+    const metrics = [
+      { name: "blueInk", light: "#2E5BB6", dark: "#8FB9FC", usage: "对话次数 / 活动分布 / 项目进度活动 / 蓝色图标" },
+      { name: "greenInk", light: "#2D784A", dark: "#86E4A7", usage: "AI 时长 / 成功 / 运行中 / 绿色图标" },
+      { name: "amberInk", light: "#A45329", dark: "#FCB181", usage: "费用 / 警告 / 修改 / 橙色图标" },
+      { name: "violetInk", light: "#5C45AF", dark: "#B9A7FC", usage: "Tokens / AI / 提交热力图 / 紫色图标" },
+      { name: "statusDanger", light: "#A53762", dark: "#FE96C4", usage: "失败 / 冲突 / 删除 / 严重问题" },
+      { name: "statusWarning", light: "#A45329", dark: "#FCB181", badge: "别名 = amberInk", usage: "警告 / 修改状态" },
+      { name: "statusSuccess", light: "#2D784A", dark: "#86E4A7", badge: "别名 = greenInk", usage: "通过 / 健康 / 添加状态" }
+    ];
+
+    const palette = [
+      { name: "violet", light: "#744CE8", dark: "#A88BFF", usage: "品牌紫 / AI / 聊天 / 紫色项目 / 体检构建" },
+      { name: "blue", light: "#2B6EF2", dark: "#6BA4FF", usage: "蓝 / 依赖 / 蓝色项目与标签" },
+      { name: "teal", light: "#0E9384", dark: "#35D8C0", usage: "青 / 项目第 6 色 / 临时文件 / 扫描分组 / 匿名 Top 5" },
+      { name: "green", light: "#1D9A56", dark: "#4CE08A", usage: "绿 / 成功 / 运行 / 标签绿 / 绿色项目" },
+      { name: "amber", light: "#D96218", dark: "#FF984F", usage: "橙 / 费用 / 警告 / 归档 / 橙色项目" },
+      { name: "rose", light: "#D9327A", dark: "#FF70B5", usage: "玫红 / 失败 / 危险 / 红色项目" }
+    ];
+
+    const materials = [
+      { group: "FizzMaterial · 文件夹", name: "folderSpine", light: "#333335", dark: "#333335", usage: "书脊 / 暗色背板 / 纸页描边" },
+      { group: "FizzMaterial · 文件夹", name: "folderBackTop", light: "#C3C8D1", dark: "#C3C8D1", usage: "浅色背板顶部" },
+      { group: "FizzMaterial · 文件夹", name: "folderBackBottom", light: "#B0B6C1", dark: "#B0B6C1", usage: "浅色背板底部" },
+      { group: "FizzMaterial · 文件夹", name: "folderPocket", light: "#DDE2EA", dark: "#373739", usage: "自适应磨砂前袋" },
+      { group: "FizzMaterial · 机器人", name: "mascotShell", light: "#2C2D30", dark: "#2C2D30", usage: "暗色机身外壳" },
+      { group: "FizzMaterial · 机器人", name: "mascotShellLight", light: "#333335", dark: "#333335", usage: "浅色机身外壳" },
+      { group: "FizzMaterial · 机器人", name: "mascotScreen", light: "#C2C6CC", dark: "#C2C6CC", usage: "暗色屏幕玻璃" },
+      { group: "FizzMaterial · 机器人", name: "mascotScreenLight", light: "#D8DADF", dark: "#D8DADF", usage: "浅色屏幕玻璃" },
+      { group: "FizzMaterial · 机器人", name: "mascotInk", light: "#26282C", dark: "#26282C", usage: "统一屏幕表情" },
+      { group: "FizzMaterial · 机器人", name: "mascotStudio", light: "#242528", dark: "#242528", usage: "3D 舞台背景" },
+      { group: "FizzMaterial · 机器人", name: "mascotStudioLift", light: "#3C3E42", dark: "#3C3E42", usage: "舞台提亮" },
+      { group: "FizzMaterial · 机器人", name: "mascotRim", light: "#ECF3FF", dark: "#ECF3FF", usage: "轮廓补光" },
+      { group: "FizzMaterial · 机器人", name: "mascotAntenna", light: "#D9363E", dark: "#D9363E", usage: "哑光天线球" }
+    ];
+
+    const local = [
+      {
+        name: "模态遮罩", tile: "linear-gradient(135deg, rgba(0,0,0,.30), rgba(0,0,0,.55))",
+        values: ["浅 32% / 30%", "暗 55%"], usage: "添加项目 / 命令面板"
+      },
+      {
+        name: "侧栏文字", tile: "linear-gradient(90deg, color-mix(in srgb, var(--ink) 78%, transparent) 0 48%, color-mix(in srgb, var(--ink) 64%, transparent) 48% 100%)",
+        values: ["controlInk 78% / 64%"], usage: "标签 / 次级信息"
+      },
+      {
+        name: "回执卡阴影", tile: "var(--panel)", tileShadow: "0 10px 26px rgba(0,0,0,.22)",
+        values: ["暗 28% / 6%", "浅 8% / 2%"], usage: "回执卡浮起"
+      },
+      {
+        name: "回执槽", tile: "linear-gradient(180deg, rgba(0,0,0,.45), rgba(0,0,0,.14))",
+        values: ["黑 45/14", "24/8", "55/24"], usage: "槽内渐变 / 卡口 / 槽底线"
+      },
+      {
+        name: "加载闪光", tile: "linear-gradient(90deg, transparent, rgba(255,255,255,.52), transparent), #46443f",
+        values: ["白 52% / 12%"], usage: "骨架加载高光"
+      },
+      {
+        name: "空态 / 扫描纹理", tile: "radial-gradient(circle at 2px 2px, color-mix(in srgb, var(--ink) 10%, transparent) 1px, transparent 0) 0 0/8px 8px, var(--panel)",
+        values: ["primary 10%"], usage: "空态、扫描底纹"
+      },
+      {
+        name: "拓扑未聚焦线", tile: "linear-gradient(90deg, rgba(83,93,108,.42), rgba(83,93,108,.08))",
+        values: ["secondary 42%"], usage: "未聚焦连线"
+      },
+      {
+        name: "服务轨道", tile: "linear-gradient(90deg, rgba(83,93,108,.45), rgba(83,93,108,.10))",
+        values: ["secondary 45%"], usage: "服务 / 任务轨道"
+      },
+      {
+        name: "测试区底", tile: "rgba(120,120,128,.35)",
+        values: ["quaternary 35%"], usage: "测试块轻底"
+      },
+      {
+        name: "项目详情迷你图", tile: "linear-gradient(180deg, transparent 45%, color-mix(in srgb, var(--ink) 16%, transparent) 45% 55%, transparent 55%)",
+        values: ["primary 16%"], usage: "微型趋势描边"
+      },
+      {
+        name: "列表未选中图标", tile: "radial-gradient(circle, rgba(83,93,108,.55) 0 28%, transparent 30%)",
+        values: ["secondary 55%"], usage: "列表行图标"
+      },
+      {
+        name: "分享卡单色", tile: "linear-gradient(90deg,#FFFFFF 50%,#000000 50%)",
+        values: ["白底黑字 / 黑底白字"], usage: "单色分享卡"
+      },
+      {
+        name: "分享卡彩色暗底", tile: "linear-gradient(135deg,#1E1E1F,#141313)",
+        values: ["page + 黑 42%"], usage: "暗色彩色分享卡"
+      },
+      {
+        name: "分享卡网格 / 扫描", tile: "linear-gradient(0deg, rgba(0,0,0,.22) 0 2px, transparent 2px 6px), #1E1E1F",
+        values: ["primary 4.5 / 3.5%", "黑 22% / 白 16%", "白 40% / 24%"], usage: "栅格 / 扫描线 / 高光"
+      },
+      {
+        name: "分享卡单色柱", tile: "linear-gradient(90deg, rgba(255,255,255,.94) 0 20%, rgba(255,255,255,.81) 20% 40%, rgba(255,255,255,.68) 40% 60%, rgba(255,255,255,.55) 60% 80%, rgba(255,255,255,.42) 80% 100%), #1E1E1F",
+        values: ["94% 起，每层 −13%"], usage: "单色柱状趋势"
+      },
+      {
+        name: "分享卡排行色", tile: "linear-gradient(90deg,#2B6EF2 0 20%,#0E9384 20% 40%,#D96218 40% 60%,#744CE8 60% 80%,#D9327A 80% 100%)",
+        values: ["blue / teal / amber / violet / rose"], usage: "匿名项目 1–5"
+      }
+    ];
+
+    const semantics = [
+      {
+        title: "功能图标", note: "只保留核心语义着色；常规容器与工具图标收归中性。",
+        chips: [
+          ["导航", "secondaryInk", "#535D6C"],
+          ["AI / 聊天", "violetInk", "#5C45AF"],
+          ["运行 / 健康 / 勾选", "greenInk", "#2D784A"],
+          ["日程 / 费用 / 提醒 / 星标", "amberInk", "#A45329"],
+          ["首页 / 图表 / 活动", "blueInk", "#2E5BB6"],
+          ["警告", "statusWarning", "#A45329"],
+          ["失败 / 删除 / 停止", "statusDanger", "#A53762"],
+          ["文件夹 / 文档 / 搜索 / 设置", "secondaryInk", "#535D6C"]
+        ]
+      },
+      {
+        title: "标签", note: "标签用原色，不用 Ink；绿色标签与状态绿统一为 green。",
+        chips: [
+          ["红", "rose", "#D9327A"],
+          ["琥珀", "amber", "#D96218"],
+          ["绿", "green", "#1D9A56"],
+          ["蓝", "blue", "#2B6EF2"],
+          ["紫", "violet", "#744CE8"]
+        ]
+      },
+      {
+        title: "AI 模型标识", note: "单色模板随浅暗着色；模型 PNG 本身颜色由素材决定。",
+        chips: [
+          ["OpenAI / Windsurf", "greenInk", "#2D784A"],
+          ["GLM / Kimi / Codex", "blueInk", "#2E5BB6"],
+          ["Qwen / OpenCode", "violetInk", "#5C45AF"],
+          ["其他", "secondaryInk", "#535D6C"]
+        ]
+      },
+      {
+        title: "体检", note: "分类用六色原值；容量和严重度用状态色。",
+        chips: [
+          ["依赖", "blue", "#2B6EF2"],
+          ["构建缓存", "violet", "#744CE8"],
+          ["临时文件", "teal", "#0E9384"],
+          ["归档", "amber", "#D96218"],
+          ["< 60%", "statusSuccess", "#2D784A"],
+          ["≥ 60%", "statusWarning", "#A45329"],
+          ["≥ 85%", "statusDanger", "#A53762"],
+          ["其他", "secondaryInk", "#535D6C"]
+        ]
+      },
+      {
+        title: "Git / 测试", note: "状态只看色相 + 文字，不靠整行红绿底。",
+        chips: [
+          ["未跟踪", "secondary", "#535D6C"],
+          ["冲突 / 删除", "statusDanger", "#A53762"],
+          ["新增 A", "statusSuccess", "#2D784A"],
+          ["修改 M", "statusWarning", "#A45329"],
+          ["通过 / 成功", "statusSuccess", "#2D784A"],
+          ["失败", "statusDanger", "#A53762"]
+        ]
+      },
+      {
+        title: "热力图与进度", note: "热力图 0 级是 controlInk 15%；提交紫，活动蓝。",
+        custom: "heat"
+      }
+    ];
+
+    const tierPairs = [
+      { base: "violet", baseLight: "#744CE8", baseDark: "#A88BFF", ink: "violetInk", inkLight: "#5C45AF", inkDark: "#B9A7FC" },
+      { base: "blue", baseLight: "#2B6EF2", baseDark: "#6BA4FF", ink: "blueInk", inkLight: "#2E5BB6", inkDark: "#8FB9FC" },
+      { base: "teal", baseLight: "#0E9384", baseDark: "#35D8C0", ink: "—", inkLight: "", inkDark: "" },
+      { base: "green", baseLight: "#1D9A56", baseDark: "#4CE08A", ink: "greenInk", inkLight: "#2D784A", inkDark: "#86E4A7" },
+      { base: "amber", baseLight: "#D96218", baseDark: "#FF984F", ink: "amberInk", inkLight: "#A45329", inkDark: "#FCB181" },
+      { base: "rose", baseLight: "#D9327A", baseDark: "#FF70B5", ink: "statusDanger", inkLight: "#A53762", inkDark: "#FE96C4" }
+    ];
+
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function swatch(t, mode) {
+      const color = mode === "light" ? t.light : t.dark;
+      const surface = mode === "light" ? (t.lightSurface || "#FFFFFF") : (t.darkSurface || "#1E1E1F");
+      const label = `<span class="mode-label">${mode === "light" ? "浅" : "暗"}</span>`;
+      if (!t.kind) {
+        return `<div class="half solid ${mode}" style="--c:${color}">${label}</div>`;
+      }
+      if (t.kind === "text") {
+        return `<div class="half ${mode}" style="background:${surface};color:${color}">${label}<div class="sample-text">Action</div></div>`;
+      }
+      let sample = "";
+      if (t.kind === "line") sample = `<div class="sample-line" style="background:${color}"></div>`;
+      if (t.kind === "outline") sample = `<div class="sample-outline" style="border-color:${color}"></div>`;
+      if (t.kind === "focus") sample = `<div class="sample-focus" style="--focus:${color}"></div>`;
+      if (t.kind === "selected") sample = `<div class="sample-selected" style="background:${color}"></div>`;
+      if (t.kind === "muted") sample = `<div class="sample-muted" style="background:${color}"></div>`;
+      if (t.kind === "shadow") sample = `<div class="sample-shadow" style="box-shadow:0 12px 30px ${color}"></div>`;
+      return `<div class="half ${mode}" style="background:${surface}">${label}${sample}</div>`;
+    }
+
+    function card(t, large = false) {
+      const lightLabel = t.lightLabel || t.light;
+      const darkLabel = t.darkLabel || t.dark;
+      return `
+        <article class="card${large ? " large" : ""}">
+          <div class="split">${swatch(t, "light")}${swatch(t, "dark")}</div>
+          <div class="card-body">
+            <div class="title-row">
+              <h3>${esc(t.name)}</h3>
+              ${t.badge ? `<span class="badge">${esc(t.badge)}</span>` : ""}
+            </div>
+            <div class="hex-row">
+              <button class="hex" type="button" data-copy="${esc(lightLabel)}"><span>浅</span>${esc(lightLabel)}</button>
+              <button class="hex" type="button" data-copy="${esc(darkLabel)}"><span>暗</span>${esc(darkLabel)}</button>
+            </div>
+            <p>${esc(t.usage)}</p>
+          </div>
+        </article>`;
+    }
+
+    function renderGroups(items, mount, large = false) {
+      const groups = [...new Set(items.map(item => item.group))];
+      mount.innerHTML = groups.map(group => `
+        <h3 class="group-title">${esc(group)}</h3>
+        <div class="grid${large ? " palette" : ""}">
+          ${items.filter(item => item.group === group).map(item => card(item, large)).join("")}
+        </div>
+      `).join("");
+    }
+
+    function renderTier() {
+      document.getElementById("tierBase").innerHTML = tierPairs.map(pair => `
+        <div class="tier-row${pair.ink === "—" ? " muted" : ""}">
+          <span class="tier-swatch">
+            <i style="background:${pair.baseLight}"></i><i style="background:${pair.baseDark}"></i>
+          </span>
+          <b>${pair.base}</b>
+          <code>${pair.ink === "—" ? "无对应 Ink" : pair.ink}</code>
+        </div>
+      `).join("");
+      document.getElementById("tierInk").innerHTML = tierPairs.map(pair => `
+        <div class="tier-row${pair.ink === "—" ? " muted" : ""}">
+          <span class="tier-swatch">
+            ${pair.ink === "—"
+              ? `<i style="background:#B9B4AA"></i><i style="background:#6E6A62"></i>`
+              : `<i style="background:${pair.inkLight}"></i><i style="background:${pair.inkDark}"></i>`}
+          </span>
+          <b>${pair.ink}</b>
+          <code>${pair.ink === "—" ? "—" : pair.inkLight}</code>
+        </div>
+      `).join("");
+    }
+
+    function renderSemantics() {
+      document.getElementById("semanticGrid").innerHTML = semantics.map(item => {
+        if (item.custom === "heat") {
+          return `
+            <article class="rule-card">
+              <h3>${esc(item.title)}</h3>
+              <p class="note">${esc(item.note)}</p>
+              <div class="heat-demo">
+                <div class="heat-row">
+                  <span class="heat-label">浅</span>
+                  <span class="heat-dot" style="background:rgba(40,40,42,.15)"></span>
+                  <span class="heat-dot" style="background:rgba(46,91,182,.49)"></span>
+                  <span class="heat-dot" style="background:rgba(46,91,182,.66)"></span>
+                  <span class="heat-dot" style="background:rgba(46,91,182,.83)"></span>
+                  <span class="heat-dot" style="background:#2E5BB6"></span>
+                  <span class="heat-note">0 → 4</span>
+                </div>
+                <div class="heat-row">
+                  <span class="heat-label">暗</span>
+                  <span class="heat-dot" style="background:rgba(235,235,237,.15)"></span>
+                  <span class="heat-dot" style="background:rgba(143,185,252,.49)"></span>
+                  <span class="heat-dot" style="background:rgba(143,185,252,.66)"></span>
+                  <span class="heat-dot" style="background:rgba(143,185,252,.83)"></span>
+                  <span class="heat-dot" style="background:#8FB9FC"></span>
+                </div>
+                <div class="heat-row">
+                  <span class="heat-label">色</span>
+                  <span class="heat-dot" style="background:#2E5BB6"></span>
+                  <span class="heat-note">活动 blueInk</span>
+                  <span class="heat-dot" style="background:#5C45AF;margin-left:8px"></span>
+                  <span class="heat-note">提交 violetInk</span>
+                </div>
+              </div>
+              <div class="progress-demo" style="margin-top:14px">
+                <div class="progress-line"><span>有时长</span><em style="--c:#2D784A;--w:58%"></em></div>
+                <div class="progress-line"><span>仅 Tokens</span><em style="--c:#5C45AF;--w:42%"></em></div>
+                <div class="progress-line"><span>活动</span><em style="--c:#2E5BB6;--w:72%"></em></div>
+              </div>
+            </article>`;
+        }
+        return `
+          <article class="rule-card">
+            <h3>${esc(item.title)}</h3>
+            <p class="note">${esc(item.note)}</p>
+            <div class="chips">
+              ${item.chips.map(([label, token, color]) => `
+                <span class="chip"><i style="background:${color}"></i>${esc(label)} <b>${esc(token)}</b></span>
+              `).join("")}
+            </div>
+          </article>`;
+      }).join("");
+    }
+
+    function renderLocal() {
+      document.getElementById("localGrid").innerHTML = local.map(item => `
+        <article class="local-card">
+          <div class="local-tile" style="--tile:${item.tile};--tile-shadow:${item.tileShadow || "none"}"></div>
+          <div>
+            <h3>${esc(item.name)}</h3>
+            <p>${esc(item.usage)}</p>
+            <div class="local-values">${item.values.map(value => `<code>${esc(value)}</code>`).join("")}</div>
+          </div>
+        </article>
+      `).join("");
+    }
+
+    function render() {
+      renderTier();
+      renderGroups(neutral, document.getElementById("neutralGroups"));
+      document.getElementById("metricGrid").innerHTML = metrics.map(item => card(item)).join("");
+      document.getElementById("paletteGrid").innerHTML = palette.map(item => card(item, true)).join("");
+      renderGroups(materials, document.getElementById("materialGroups"));
+      renderSemantics();
+      renderLocal();
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => toast.classList.remove("show"), 1300);
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      showToast("已复制 " + text);
+    }
+
+    document.addEventListener("click", event => {
+      const hex = event.target.closest("[data-copy]");
+      if (hex) copyText(hex.dataset.copy);
+    });
+
+    const themeToggle = document.getElementById("themeToggle");
+    const themeLabel = document.getElementById("themeLabel");
+    themeToggle.addEventListener("click", () => {
+      const dark = document.documentElement.dataset.theme === "dark";
+      document.documentElement.dataset.theme = dark ? "light" : "dark";
+      themeLabel.textContent = dark ? "暗色预览" : "浅色预览";
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -169,7 +169,7 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
 
             scene.lightingEnvironment.contents = MascotStudioLighting.softboxImage()
             scene.lightingEnvironment.intensity = 0.27
-            let lamp = FizzTheme.mascotRim
+            let lamp = FizzMaterial.mascotRim
             light(.omni, lamp, 110, at: SCNVector3(-1.6, 2.6, 3.6))
             light(.omni, lamp, 65, at: SCNVector3(1.6, 0.2, 2.8))
             light(.omni, lamp, 45, at: SCNVector3(0.4, 2.4, -1.6))
@@ -391,7 +391,7 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
 
         private func updateGlow(for expression: DiscoveryMascotExpression, animated: Bool) {
             let isDark = lastColorScheme == .dark
-            glass.emission.contents = FizzTheme.mascotScreen(for: isDark ? .dark : .light)
+            glass.emission.contents = FizzMaterial.mascotScreen(for: isDark ? .dark : .light)
             glass.emission.intensity = 0.02
             glass.removeAnimation(forKey: "breathe")
             orb.removeAnimation(forKey: "breathe")
@@ -436,24 +436,24 @@ private struct MascotSceneRepresentable: NSViewRepresentable {
         }
 
         private func applyFrostedAppearance(_ colorScheme: ColorScheme) {
-            material(shell, FizzTheme.mascotShell(for: colorScheme), roughness: 0.86, metalness: 0, coat: 0)
+            material(shell, FizzMaterial.mascotShell(for: colorScheme), roughness: 0.86, metalness: 0, coat: 0)
             shell.clearCoatRoughness.contents = NSNumber(value: 1)
             shell.transparency = 0.88
             shell.transparencyMode = .aOne
 
-            material(bezel, FizzTheme.mascotShell, roughness: 0.88, metalness: 0, coat: 0)
+            material(bezel, FizzMaterial.mascotShell, roughness: 0.88, metalness: 0, coat: 0)
             bezel.clearCoatRoughness.contents = NSNumber(value: 1)
 
-            material(glass, FizzTheme.mascotScreen(for: colorScheme), roughness: 0.84, metalness: 0, coat: 0)
+            material(glass, FizzMaterial.mascotScreen(for: colorScheme), roughness: 0.84, metalness: 0, coat: 0)
             glass.transparency = 0.90
             glass.transparencyMode = .aOne
             glass.clearCoatRoughness.contents = NSNumber(value: 1)
-            glass.emission.contents = FizzTheme.mascotScreen(for: colorScheme)
+            glass.emission.contents = FizzMaterial.mascotScreen(for: colorScheme)
             glass.emission.intensity = 0.02
 
-            material(orb, FizzTheme.mascotAntenna, roughness: 0.80, metalness: 0, coat: 0)
+            material(orb, FizzMaterial.mascotAntenna, roughness: 0.80, metalness: 0, coat: 0)
             orb.clearCoatRoughness.contents = NSNumber(value: 1)
-            orb.emission.contents = FizzTheme.mascotAntenna
+            orb.emission.contents = FizzMaterial.mascotAntenna
             orb.emission.intensity = 0.02
         }
 
@@ -477,9 +477,9 @@ private enum MascotStudioLighting {
         let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                   space: space, bitmapInfo: flags) else { return nil }
-        ctx.setFillColor(FizzTheme.mascotStudio.cgColor)
+        ctx.setFillColor(FizzMaterial.mascotStudio.cgColor)
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let lift = FizzTheme.mascotStudioLift
+        let lift = FizzMaterial.mascotStudioLift
         let stops = [lift.withAlphaComponent(0.28).cgColor, lift.withAlphaComponent(0.08).cgColor,
                      lift.withAlphaComponent(0).cgColor]
         if let gradient = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, 0.43, 1]) {
@@ -551,7 +551,7 @@ private enum MascotOLEDVisorRenderer {
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                   space: space, bitmapInfo: flags) else { return nil }
 
-        let inkColor = FizzTheme.mascotInk(for: colorScheme)
+        let inkColor = FizzMaterial.mascotInk
         let offsetX = CGFloat(stepX) * 12 / 16
         let offsetY = CGFloat(-stepY) * 11 / 16
         let left = CGPoint(x: 86 + offsetX, y: 114 + offsetY)

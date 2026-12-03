@@ -37,13 +37,13 @@ struct FizzIcon: View {
         // The outline star is a neutral control. Only star.fill is the amber mark.
         if symbol == "star" { return FizzTheme.controlInk }
         return switch symbol.prefix(while: { $0 != "." }) {
-        case "bubble", "text", "sparkles", "wand", "atom", "cpu", "brain", "point", "paintpalette", "square", "number": FizzTheme.violetInk
+        case "bubble", "sparkles", "wand", "atom", "cpu", "brain": FizzTheme.violetInk
         case "terminal", "play", "checkmark", "checklist", "stethoscope", "lock", "bolt", "power": FizzTheme.greenInk
-        case "calendar", "clock", "star", "pin", "bookmark", "folder", "shippingbox", "archivebox", "bell", "key", "diamond", "creditcard": FizzTheme.amberInk
+        case "calendar", "bell", "creditcard", "star": FizzTheme.amberInk
         case "exclamationmark": symbol.contains("triangle") ? FizzTheme.statusWarning : FizzTheme.statusDanger
         case "trash", "stop": FizzTheme.statusDanger
-        case "house", "doc", "chart", "globe", "magnifyingglass", "info", "slider", "network", "link", "photo", "desktopcomputer", "book", "plus": FizzTheme.blueInk
-        default: FizzTheme.slateInk
+        case "house", "chart", "globe": FizzTheme.blueInk
+        default: FizzTheme.secondaryInk
         }
     }
 

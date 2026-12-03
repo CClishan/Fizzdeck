@@ -126,7 +126,7 @@ struct MarkDiffRestoreSheet: View {
             .frame(minHeight: FizzControlHeight.compact.rawValue)
             .padding(.horizontal, FizzSpacing.page)
             .padding(.vertical, FizzSpacing.row)
-            .background(FizzTheme.sidebar)
+            .background(FizzTheme.recessedFill)
 
             FizzSectionDivider()
         }
@@ -161,7 +161,7 @@ struct MarkDiffRestoreSheet: View {
             HStack(spacing: 0) {
                 fileSidebar(summary)
                     .frame(width: 270)
-                    .background(FizzTheme.sidebar)
+                    .background(FizzTheme.recessedFill)
 
                 FizzSectionDivider(axis: .vertical)
 

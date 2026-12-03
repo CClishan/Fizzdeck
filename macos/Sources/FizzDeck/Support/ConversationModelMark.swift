@@ -82,7 +82,7 @@ enum ConversationModelMark: String, CaseIterable {
         case .openAI, .windsurf: FizzTheme.greenInk
         case .glm, .kimi, .codex: FizzTheme.blueInk
         case .qwen, .opencode: FizzTheme.violetInk
-        default: FizzTheme.slateInk
+        default: FizzTheme.secondaryInk
         }
     }
 

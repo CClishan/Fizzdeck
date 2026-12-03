@@ -93,11 +93,11 @@ enum DoctorCleanupCategory: String, CaseIterable, Identifiable, Sendable {
 
     var tint: Color {
         switch self {
-        case .dependencies: ProjectAccentColor.slate
-        case .builds: ProjectAccentColor.mauve
-        case .temporary: ProjectAccentColor.sage
-        case .archives: ProjectAccentColor.ochre
-        case .other: Color.secondary
+        case .dependencies: ProjectAccentColor.blue
+        case .builds: ProjectAccentColor.violet
+        case .temporary: ProjectAccentColor.teal
+        case .archives: ProjectAccentColor.amber
+        case .other: FizzTheme.secondaryInk
         }
     }
 }

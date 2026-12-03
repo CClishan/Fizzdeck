@@ -210,7 +210,7 @@ struct WeeklyRecapDistributionPanel: View {
                         let name = byWeekday ? weekdays.full[index] : hourLabel(index)
                         let label = FizzL10n.text("\(name) · \(count) 次对话", "\(name) · \(SessionSummaryText.englishCount(count, "session"))")
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(count == 0 ? FizzTheme.hairline : ProjectAccentColor.slate.opacity(count == peak ? 1 : 0.50))
+                            .fill(count == 0 ? FizzTheme.hairline : ProjectAccentColor.blue.opacity(count == peak ? 1 : 0.50))
                             .frame(height: max(2, CGFloat(count) * 112 / CGFloat(peak)))
                             .frame(maxWidth: .infinity).frame(height: 112, alignment: .bottom)
                             .animation(WeeklyRecapTransition.barAnimation(reduceMotion: reduceMotion), value: count)

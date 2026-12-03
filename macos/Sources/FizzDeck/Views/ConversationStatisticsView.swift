@@ -12,7 +12,7 @@ struct ConversationMetricBand: View {
         let tokens = metric("Tokens", totals.withUsage > 0 ? Format.compactCount(totals.tokens) : "—",
                             coverage(totals.withUsage, total: totals.sessions), ink: WeeklyRecapMetric.tokens.ink)
         let cache = metric(FizzL10n.text("缓存读取", "Cache read"), totals.withCacheReads > 0 ? Format.compactCount(totals.cacheRead) : "—",
-                           totals.withCacheReads > 0 ? FizzL10n.text("\(totals.withCacheReads) 次有缓存读记录", "\(totals.withCacheReads) with cache reads") : nil, ink: FizzTheme.slateInk)
+                           totals.withCacheReads > 0 ? FizzL10n.text("\(totals.withCacheReads) 次有缓存读记录", "\(totals.withCacheReads) with cache reads") : nil, ink: FizzTheme.secondaryInk)
         let cost = metric(FizzL10n.text("费用 · USD", "Cost · USD"), Format.cost(totals.value(.cost), estimated: totals.estimated) ?? "—",
                           unknownCosts > 0 ? FizzL10n.text("\(unknownCosts) 次未计价", SessionSummaryText.englishCount(unknownCosts, "unpriced session")) : totals.estimated ? FizzL10n.text("含估算", "Includes estimates") : nil, ink: WeeklyRecapMetric.cost.ink)
         let time = metric(WeeklyRecapMetric.agentTime.title, WeeklyRecapMetric.agentTime.label(totals.value(.agentTime)),

@@ -270,9 +270,9 @@ extension DiscoveredProject.Group {
 
     var tint: Color {
         switch self {
-        case .git: ProjectAccentColor.mauve
-        case .project: ProjectAccentColor.sage
-        case .unconfirmed: ProjectAccentColor.ochre
+        case .git: ProjectAccentColor.violet
+        case .project: ProjectAccentColor.teal
+        case .unconfirmed: ProjectAccentColor.amber
         }
     }
 }

@@ -401,7 +401,7 @@ struct FirstRunScanView: View {
                                 else { selectedAgentTools.insert(tool) }
                             } label: {
                                 HStack(spacing: 5) {
-                                    FizzStatusDot(tint: selected ? ProjectAccentColor.mauve : FizzTheme.tertiaryInk)
+                                    FizzStatusDot(tint: FizzTheme.violetInk)
                                     Text(verbatim: tool.shortTitle)
                                     if selected { FizzIcon(.xs, symbol: "checkmark") }
                                 }

@@ -413,7 +413,7 @@ private struct FirstRunCelebrationLayer: View {
                 context.stroke(ring, with: .color(FizzTheme.controlInk.opacity(ringOpacity)), lineWidth: 1)
                 for dot in dots {
                     let color = dot.star
-                        ? ProjectAccentColor.slate.opacity(dot.opacity * 0.85)
+                        ? ProjectAccentColor.blue.opacity(dot.opacity * 0.85)
                         : FizzTheme.controlInk.opacity(dot.opacity)
                     let point = CGPoint(x: center.x + dot.x, y: center.y + dot.y)
                     if dot.star {

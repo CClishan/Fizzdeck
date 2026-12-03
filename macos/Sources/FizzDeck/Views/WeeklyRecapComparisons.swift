@@ -110,7 +110,7 @@ struct WeeklyRecapRankingPanel: View {
             .frame(minWidth: 70, maxWidth: 128, alignment: .leading)
             GeometryReader { geometry in
                 Capsule().fill(FizzTheme.selectedFill).overlay(alignment: .leading) {
-                    Capsule().fill(ProjectAccentColor.slate)
+                    Capsule().fill(ProjectAccentColor.blue)
                         .frame(width: geometry.size.width * CGFloat(value / max(1, peak)))
                 }
             }

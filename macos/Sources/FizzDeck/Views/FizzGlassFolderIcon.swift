@@ -9,9 +9,9 @@ enum GlassFolderChrome {
 
     static func backColors(for colorScheme: ColorScheme) -> [Color] {
         if colorScheme == .dark {
-            return [FizzTheme.folderSpine, FizzTheme.shadowInk.opacity(0.92)]
+            return [FizzMaterial.folderSpine, FizzTheme.shadowInk.opacity(0.92)]
         }
-        return [FizzTheme.folderBackTop, FizzTheme.folderBackBottom]
+        return [FizzMaterial.folderBackTop, FizzMaterial.folderBackBottom]
     }
 
     static func backStroke(for colorScheme: ColorScheme) -> Color {
@@ -29,11 +29,11 @@ enum GlassFolderChrome {
     static func pocketColors(for colorScheme: ColorScheme, card: Bool) -> [Color] {
         if colorScheme == .dark {
             return card
-                ? [FizzTheme.folderGlass.opacity(0.74), FizzTheme.folderGlass.opacity(0.96)]
-                : [FizzTheme.folderGlass.opacity(0.58), FizzTheme.folderGlass.opacity(0.92)]
+                ? [FizzMaterial.folderPocket.opacity(0.74), FizzMaterial.folderPocket.opacity(0.96)]
+                : [FizzMaterial.folderPocket.opacity(0.58), FizzMaterial.folderPocket.opacity(0.92)]
         }
         // Cool gray-white frost. The lip stays lighter; the foot holds the title.
-        return [FizzTheme.recessedFill.opacity(0.84), FizzTheme.folderPocketFrost.opacity(0.92)]
+        return [FizzTheme.recessedFill.opacity(0.84), FizzMaterial.folderPocket.opacity(0.92)]
     }
 
     static func pocketFill(for colorScheme: ColorScheme, card: Bool) -> LinearGradient {
@@ -217,14 +217,14 @@ struct GlassFolderRuledFan: View {
 
     private func sheet(ink: Double) -> some View {
         let paper = RoundedRectangle(cornerRadius: height * 0.042)
-        return paper.fill(FizzTheme.paperWhite.mix(with: FizzTheme.folderSpine, by: 1 - ink, in: .perceptual))
+        return paper.fill(FizzTheme.paperWhite.mix(with: FizzMaterial.folderSpine, by: 1 - ink, in: .perceptual))
             .overlay {
                 Canvas { context, size in
                     for (index, length) in [0.44, 0.71, 0.62, 0.71, 0.48].enumerated() {
                         let rule = CGRect(x: size.width * 0.14, y: size.height * (0.19 + CGFloat(index) * 0.13),
                                           width: size.width * length, height: index == 0 ? 1.1 : 0.55)
                         context.fill(Path(roundedRect: rule, cornerRadius: 0.5),
-                                     with: .color(FizzTheme.folderSpine.opacity(index == 0 ? 0.23 : 0.15)))
+                                     with: .color(FizzMaterial.folderSpine.opacity(index == 0 ? 0.23 : 0.15)))
                     }
                 }
             }
@@ -456,7 +456,7 @@ private struct GlassFolderCoverPage: View {
                 }
             }
             .clipShape(shape)
-            .overlay { shape.strokeBorder(FizzTheme.folderSpine.opacity(0.14), lineWidth: 0.6) }
+            .overlay { shape.strokeBorder(FizzMaterial.folderSpine.opacity(0.14), lineWidth: 0.6) }
             .shadow(color: FizzTheme.shadowInk.opacity(0.18), radius: 2, y: 1)
             .frame(width: width, height: height)
     }
@@ -474,7 +474,7 @@ private struct GlassFolderCoverPage: View {
                 )
                 context.fill(
                     Path(roundedRect: rule, cornerRadius: 0.5),
-                    with: .color(FizzTheme.folderSpine.opacity(index == 0 ? 0.26 : 0.15))
+                    with: .color(FizzMaterial.folderSpine.opacity(index == 0 ? 0.26 : 0.15))
                 )
             }
         }

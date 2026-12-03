@@ -48,7 +48,7 @@ struct AppSettingsView: View {
             }
             .padding(FizzSpacing.grid)
             .frame(width: 170)
-            .background(FizzTheme.sidebar)
+            .background(FizzTheme.recessedFill)
 
             FizzSectionDivider(axis: .vertical)
 
