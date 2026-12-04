@@ -239,6 +239,7 @@ function Hero({ t, onToggleLang, docsHref }) {
           <img src={fizzDeckWordmark} alt="FizzDeck" width={125} height={24} />
         </a>
         <div className="hero-links">
+          <a className="docs-link" href="/fizzdeck/avatar">Avatar Lab</a>
           <DocsLink href={docsHref} label={t.nav.docs} />
           <button
             type="button"

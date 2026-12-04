@@ -765,6 +765,18 @@ button:not(:where(.ss-stage *)) {
   }
 }
 
+@media (max-width: 380px) {
+  .hero-brand-bar {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .hero-links {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

@@ -1,6 +1,25 @@
 # FizzDeck 交接文档
 
-更新：2026-12-02。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-12-04。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## Avatar Lab 第四版 · 表情几何 morph 与 13 类形变装饰 · 2026-12-04 · 已发布 Web
+
+- 表情从 0.28s 截止换型改为逐点几何 morph：[motion.js](src/avatar/motion.js) 新增 `blendExpressionPresets()`，与 bridge 同时起跑，沿 `[0.4,0.06,0.18,1]` 缓动混合 offset、线宽和 8 个眼型点；两个形象共用该过渡，`calm` 的 oval 与折线无法直接同构，改为闭眼 dip 后换型。主舞台 14 次采样得到 14 个不同中间路径，过渡区间约 0.28s，并暴露 `data-face-morphing` 供核对；bridge 缓动同步为参考页的 `dx`。
+- 接入参考页的 13 类环境装饰映射：`thinking→dots`、`orbit→orbit`、`radar→radar`、`progress/loading→progress`、`spawning→gather`、`dictating→wave`、`sending→send`、`receiving→receive`、`uploading→dock`、`writing→pencil`、`alerting→bang`、`bouncing→ball`、`powering-down→standby`。[MorphDecor.jsx](src/avatar/MorphDecor.jsx) 用程序化 SVG + CSS keyframes，不引动画库；装饰切换 360ms 交叉淡化，非形态状态时身体缩至 0.84 让位，减少动态时全部静止。
+- 主舞台已接装饰，帧读数新增 `morph → kind`，页头改为 13 种形变。1440/860/520/390/320 均无横向溢出；320px 下装饰宽 258px、控制台 0 错误；陈列馆缩略图仍只跑身体与表情。
+- `npm run build` 通过：avatar JS 79,359 字节、gzip 22,413 字节；avatar CSS 36,828 字节、gzip 7,458 字节。生产 `server.mjs` 的 `/avatar` 与依赖资源均返回 200，页面无横向溢出或控制台错误。截屏与状态证据在 [output/avatar-lab-v4-20261204/](output/avatar-lab-v4-20261204/)。
+- 官网已发布为 [https://koroo.top/fizzdeck/avatar](https://koroo.top/fizzdeck/avatar)，landing 顶部新增 `Avatar Lab` 入口，380px 以下自动换行。官网提交 [`2c47e97`](https://github.com/CClishan/koroo-blog/commit/2c47e97e89351ba715fc17e5f7ace40cb0632510)，Vercel 生产成功；线上 HTML 与本地逐字节一致，全部 5 个资源 200，1440/320 无溢出、控制台 0 错误。
+- 发布包由 [export_avatar.mjs](script/export_avatar.mjs) 独立导出，只复制 Avatar 的 Vite 依赖图；未带入工作区未提交的 hero mascot，也未发布 dashboard 的 `server.mjs` 或项目数据。
+- `Skipped:` 未把装饰铺到 56px 陈列馆缩略图，避免图元压住眼睛。`Add when:` 缩略图提升到 80px 以上，再做 compact 装饰版本。Web 版已发布；未改真实数据或原生端。
+
+## Avatar Lab 第三版 · 53 状态、clip 与表情直达 · 2026-12-04 · 本地未提交
+
+- `/avatar` 补齐 53 个状态、5 个分组、28 条 clip 与 9 个表情：主舞台可切精选状态、单条 clip 循环或强制表情，新增当前 clip、轨道值、序列进度和分组状态陈列馆。数据在 [states.js](src/avatar/states.js)，采样与伪状态入口在 [motion.js](src/avatar/motion.js)。
+- 状态切换加入 0.35s bridge：从切换前当前帧混到新状态，表情在 0.28s 截止时换型。`next + holdSeconds` 自动转移已接：`waking` 1.6s、`finished` 5.5s、`blocked` 120s；减少动态时暂停自动转移。
+- 坑：引擎实例的 CSS 宽度小于组件 `size` 时，`overflow: hidden` 会先裁掉眼睛；陈列馆缩略图最终用 56px 引擎和 62×72 容器，不要只缩容器。
+- `npm run build` 通过；生产 `server.mjs` 的 `/avatar` 返回 200，avatar JS 70,890 字节、gzip 20.52 KB。默认「生命周期」17 张实时卡片，53/28/9 计数与分组总数一致；bridge 经 `data-bridging` 核对约 350ms，`waking` 与 `finished` 自动回 `idle`。1440/860/520/390/320 无横向溢出，控制台无错误。截屏在 [output/avatar-lab-v3-20261204/](output/avatar-lab-v3-20261204/)。
+- 表情目前是 0.28s 截止换型，不是逐点几何 morph；morph 装饰图元仍未接。
+- 未 commit、未部署；未改真实数据和原生端。
 
 ## v0.9.18 / Build 58 · 四页签、浏览器伴生舞台与公开 Release · 2026-12-02
 
