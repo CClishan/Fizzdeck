@@ -2,7 +2,7 @@
 
 更新：2026-12-05。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
 
-## Avatar Lab 第九版 · 五形状真实 3D 与参考动效 · 2026-12-05 · 本地未部署
+## Avatar Lab 第九版 · 五形状真实 3D 与参考动效 · 2026-12-05 · 已发布 Web
 
 - 形象库只保留小电视、章鱼和 `sphere / cloud / square / sparkle / clover` 五个 Grok 形状，共 7 个；电视和章鱼未改。快捷区同步为这 7 个，数量读取 `FORM_CATALOG.length`。
 - [shape3d.js](src/avatar/shape3d.js) 按参考 `t4 / tQ` 重做几何：extrusion 的 `faceZ` 是真正的 halfDepth，`bevel` 单独计算；square 的 `faceZ 31.02 / bevel 18.93`，cloud 的 loft 为 `depth 61.43 / rh 0.72 / 16 层`。眼睛通过 `surfaceZFromOutline()` 和法线落座，不再套正面 2D 轮廓。
@@ -10,10 +10,11 @@
 - 眼睛由参考表情中轴生成：happy 是拱形、surprised 拉长竖线、calm 是填充椭圆，过渡 0.28s 且带 dip。extrusion 用 `front` seat；sphere / loft 逐点取曲面高度和法线，裁掉背面段，stroke 按朝向衰减。随机扫视只动眼睛，鼠标进入才转头部。
 - 动作对齐参考：`blink` 0.26s；`nod` 0.5s / 16°；`bounce` 0.62s；`spin` 时长 `0.9 + 0.4 × (turns - 1)`，公式 `180 × turns × (1 - cos πt)`。bridge 旋转先吸附到最短等价角；state clip 按 `stateId + cycle` 确定性洗牌，同一轮不抖、每轮顺序变化。导出包升到 version 8，包含 `kind / viewHalfSize`、extrusion 的 `faceZ / bevel`、loft 的 `depth / rh` 和真实眼睛。
 - 修复「复制给 Agent」：`navigator.clipboard.writeText` 被浏览器拒绝时回退到 textarea + `execCommand('copy')`，不再直接报复制失败。
-- 验证：`npm run build` 通过，`public/assets/avatar-D05nbpqn.js` 158.08 kB / gzip 56.78 kB，avatar CSS 49.50 kB / gzip 9.56 kB。五个形状 idle 均有 2 条有效眼睛；cloud / square / sparkle / clover 各 10 条有效 mesh path，sphere 走球体。square 转圈背面 23 帧眼睛全隐藏、无正面残影；cloud / sphere 只在刚过 90° 和 270° 前保留朝向相机的一侧眼睛。四种表情形态不同；1440 / 390 / 320 无横向溢出；150 帧平均 16.59ms（约 60.3 FPS）、P95 18.7ms；控制台 0 错误。生产 `server.mjs` 4770 上 7 张卡、眼睛 / mesh、复制提示和导出 version 8 + 两类 primitive 元数据均通过，控制台 0 错误。
+- 验证：`npm run build` 通过，`public/assets/avatar-_PDkYwaF.js` 158.08 kB / gzip 56.78 kB，avatar CSS 49.50 kB / gzip 9.56 kB。五个形状 idle 均有 2 条有效眼睛；cloud / square / sparkle / clover 各 10 条有效 mesh path，sphere 走球体。square 转圈背面 23 帧眼睛全隐藏、无正面残影；cloud / sphere 只在刚过 90° 和 270° 前保留朝向相机的一侧眼睛。四种表情形态不同；1440 / 390 / 320 无横向溢出；150 帧平均 16.59ms（约 60.3 FPS）、P95 18.7ms；控制台 0 错误。生产 `server.mjs` 4770 上 7 张卡、眼睛 / mesh、复制提示和导出 version 8 + 两类 primitive 元数据均通过，控制台 0 错误。
 - 截图在 [output/avatar-lab-v9-20261205/](output/avatar-lab-v9-20261205/)：形象库、方糖四表情、球体/云朵开心、方糖/云朵转圈 15 帧、390/320 响应式。
 - 限制：还没接参考的身体 morph 交叉淡化；图片表面仍用当前 SVG 多边形，不做真实 UV；其余 20 个 Grok 形状已从本轮形象库移除。
-- `Skipped:` 未提交、推送、签名、发布或部署；未改电视、章鱼、真实数据和原生端。
+- 发布：页面已迁到 [https://koroo.top/avatar](https://koroo.top/avatar)，旧地址 `/fizzdeck/avatar` 308 到 `/avatar`；FizzDeck landing 的中英文首屏和滚动导航都已移除 Avatar Lab 入口。官网首页 Lab 为 4 张卡，桌面三列、390/320 两列，Avatar Lab 排第一。生产验证 16 项 Playwright 全过；线上 7 个形象切换、连续 3D mesh、资源 200、控制台 0 错误和无横向溢出均通过。
+- `Skipped:` 未接 13 种 body morph、剩余 20 个形状和图片 UV；未改电视、章鱼、真实数据和原生端。
 - `Add when:` 五个形状稳定后，再接参考的 13 种身体 morph 和剩余 20 个形状。
 
 ## Avatar Lab 第八版 · 25 个形状接入通用动效 · 2026-12-05 · 本地未部署
