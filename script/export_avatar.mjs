@@ -8,7 +8,7 @@ const [output, buildDir] = process.argv.slice(2);
 if (!output) throw new Error('Usage: node script/export_avatar.mjs /path/to/koroo-blog [vite-output-dir]');
 
 const publicDir = buildDir ? pathToFileURL(path.resolve(buildDir) + path.sep) : new URL('../public/', import.meta.url);
-await readFile(path.join(output, 'app/fizzdeck/avatar/route.ts'));
+await readFile(path.join(output, 'app/avatar/route.ts'));
 
 const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', publicDir), 'utf8'));
 const files = new Set();
@@ -35,5 +35,5 @@ for (const file of files) {
   await copyFile(new URL(file, publicDir), destination);
 }
 
-await copyFile(new URL('avatar.html', publicDir), path.join(output, 'app/fizzdeck/avatar.html'));
+await copyFile(new URL('avatar.html', publicDir), path.join(output, 'app/avatar/avatar.html'));
 console.log(`Exported avatar.html and ${files.size} assets.`);

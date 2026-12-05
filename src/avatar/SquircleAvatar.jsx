@@ -190,6 +190,7 @@ export function SquircleAvatar({
   gazeRef = null,
   depth = 1,
   tone = 'light',
+  palette = null,
   reducedMotion = false,
   className = '',
 }) {
@@ -638,7 +639,20 @@ export function SquircleAvatar({
     <div
       ref={rootRef}
       className={`fizz-squircle${className ? ` ${className}` : ''}`}
-      style={{ '--size': `${size}px` }}
+      style={{
+        '--size': `${size}px`,
+        ...(palette ? {
+          '--squircle-body-hi': palette.bodyHi,
+          '--squircle-body-mid': palette.bodyMid,
+          '--squircle-body-lo': palette.bodyLo,
+          '--squircle-side-hi': palette.sideHi,
+          '--squircle-side-mid': palette.sideMid,
+          '--squircle-side-lo': palette.sideLo,
+          '--squircle-eye': palette.eye,
+          '--squircle-eye-glow': palette.eyeGlow,
+          '--squircle-shadow': palette.shadow,
+        } : null),
+      }}
       data-tone={tone}
       data-expression={stateInfo.expression}
       data-compact={compact ? 'true' : undefined}

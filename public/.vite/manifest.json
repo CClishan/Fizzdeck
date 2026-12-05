@@ -1,18 +1,49 @@
 {
-  "_jsx-runtime-W7LaXTZj.js": {
-    "file": "assets/jsx-runtime-W7LaXTZj.js",
+  "_FizzAvatar-IO6QpqJY.js": {
+    "file": "assets/FizzAvatar-IO6QpqJY.js",
+    "name": "FizzAvatar",
+    "imports": [
+      "_jsx-runtime-BrntCUzc.js"
+    ]
+  },
+  "_jsx-runtime-BrntCUzc.js": {
+    "file": "assets/jsx-runtime-BrntCUzc.js",
     "name": "jsx-runtime"
   },
+  "_x-DmGupynE.js": {
+    "file": "assets/x-DmGupynE.js",
+    "name": "x",
+    "imports": [
+      "_jsx-runtime-BrntCUzc.js"
+    ]
+  },
+  "avatar.html": {
+    "file": "assets/avatar-_PDkYwaF.js",
+    "name": "avatar",
+    "src": "avatar.html",
+    "isEntry": true,
+    "imports": [
+      "_jsx-runtime-BrntCUzc.js",
+      "_FizzAvatar-IO6QpqJY.js"
+    ],
+    "css": [
+      "assets/avatar-D0VArAxe.css"
+    ],
+    "assets": [
+      "assets/fizzdeck-logo-light-DgHJRXZR.svg"
+    ]
+  },
   "index.html": {
-    "file": "assets/main-xC4-f8MI.js",
+    "file": "assets/main-BLTOwUTp.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-W7LaXTZj.js"
+      "_jsx-runtime-BrntCUzc.js",
+      "_x-DmGupynE.js"
     ],
     "css": [
-      "assets/main-unsghV-3.css"
+      "assets/main-CkFGQFBn.css"
     ],
     "assets": [
       "assets/fizzdeck-logo-light-DgHJRXZR.svg",
@@ -20,15 +51,17 @@
     ]
   },
   "landing.html": {
-    "file": "assets/landing-BFdy6TnL.js",
+    "file": "assets/landing-i3An1M87.js",
     "name": "landing",
     "src": "landing.html",
     "isEntry": true,
     "imports": [
-      "_jsx-runtime-W7LaXTZj.js"
+      "_jsx-runtime-BrntCUzc.js",
+      "_x-DmGupynE.js",
+      "_FizzAvatar-IO6QpqJY.js"
     ],
     "css": [
-      "assets/landing-DZVuTFZf.css"
+      "assets/landing-C8szT5Mb.css"
     ],
     "assets": [
       "assets/fizzdeck-wordmark-DuTDg3of.svg",

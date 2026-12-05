@@ -258,7 +258,168 @@ button:not(:where(.ss-stage *)) {
 
 /* Hero */
 .hero {
+  position: relative;
   padding-top: 38px;
+}
+
+.hero-mascot {
+  position: absolute;
+  z-index: 4;
+  top: 72px;
+  right: 0;
+  width: clamp(184px, 18.5vw, 252px);
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  animation: fizzmallow-float 5.6s ease-in-out infinite;
+}
+
+@keyframes fizzmallow-float {
+  0%, 100% { transform: translateY(0) rotate(-0.7deg); }
+  50% { transform: translateY(-8px) rotate(0.7deg); }
+}
+
+.hero-mascot .fizz-avatar {
+  --logo-body: #19191c;
+  --logo-body-hi: #303036;
+  --logo-body-mid: #1b1b1f;
+  --logo-body-lo: #0a0a0c;
+  --logo-face: #fffdf7;
+  --logo-ink: #17171a;
+  --logo-back: #0d0d10;
+  --logo-side-hi: #3a3a40;
+  --logo-side-mid: #222226;
+  --logo-side-lo: #0d0d10;
+  --logo-side-top-hi: #45454b;
+  --logo-side-top-mid: #26262a;
+  --logo-side-top-lo: #111114;
+  --logo-bevel-hi: #48484e;
+  --logo-bevel-mid: #26262a;
+  --logo-bevel-lo: #111114;
+  --logo-back-bevel-hi: #2e2e33;
+  --logo-back-bevel-mid: #1c1c20;
+  --logo-back-bevel-lo: #0d0d10;
+  --logo-inner: #050506;
+  --logo-screen-hi: #fffdf8;
+  --logo-screen-mid: #f7ecd5;
+  --logo-screen-lo: #e3d5b9;
+  --logo-screen-shade-top: rgba(24, 20, 14, 0.15);
+  --logo-screen-shade-mid: rgba(24, 20, 14, 0);
+  --logo-screen-shade-bottom: rgba(24, 20, 14, 0.1);
+  --logo-rim: rgba(255, 250, 240, 0.24);
+  --logo-inner-rim: rgba(255, 250, 240, 0.14);
+  --logo-stem-hi: #36363c;
+  --logo-stem-mid: #1c1c20;
+  --logo-stem-lo: #0c0c0e;
+  --logo-ball-hi: #404046;
+  --logo-ball-mid: #232327;
+  --logo-ball-lo: #0b0b0e;
+  --logo-shine: rgba(255, 255, 255, 0.24);
+  --logo-shadow: rgba(23, 22, 20, 0.22);
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 310 / 372;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hero-mascot .fizz-avatar-shadow {
+  --shadow-scale: 1;
+  --shadow-opacity: 0.46;
+  position: absolute;
+  bottom: -1%;
+  left: 50%;
+  width: 58%;
+  height: 10%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--logo-shadow), transparent 70%);
+  filter: blur(7px);
+  opacity: var(--shadow-opacity);
+  transform: translateX(-50%) scale(var(--shadow-scale));
+}
+
+.hero-mascot .fizz-avatar-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hero-mascot .fizz-avatar-back { fill: var(--logo-back); }
+.hero-mascot .fizz-avatar-side { fill: var(--logo-side-mid); }
+.hero-mascot .fizz-avatar-side-top { fill: var(--logo-side-top-mid); }
+.hero-mascot .fizz-avatar-bevel { fill: var(--logo-bevel-mid); }
+.hero-mascot .fizz-avatar-back-bevel { fill: var(--logo-back-bevel-mid); }
+.hero-mascot .fizz-avatar-screen { fill: var(--logo-face); }
+.hero-mascot .fizz-avatar-screen-well,
+.hero-mascot .fizz-avatar-inner { fill: var(--logo-inner); }
+.hero-mascot .fizz-avatar-front-face { fill: var(--logo-body); }
+
+.hero-mascot .fizz-avatar-side-stop-hi { stop-color: var(--logo-side-hi); }
+.hero-mascot .fizz-avatar-side-stop-mid { stop-color: var(--logo-side-mid); }
+.hero-mascot .fizz-avatar-side-stop-lo { stop-color: var(--logo-side-lo); }
+.hero-mascot .fizz-avatar-side-top-stop-hi { stop-color: var(--logo-side-top-hi); }
+.hero-mascot .fizz-avatar-side-top-stop-mid { stop-color: var(--logo-side-top-mid); }
+.hero-mascot .fizz-avatar-side-top-stop-lo { stop-color: var(--logo-side-top-lo); }
+.hero-mascot .fizz-avatar-bevel-stop-hi { stop-color: var(--logo-bevel-hi); }
+.hero-mascot .fizz-avatar-bevel-stop-mid { stop-color: var(--logo-bevel-mid); }
+.hero-mascot .fizz-avatar-bevel-stop-lo { stop-color: var(--logo-bevel-lo); }
+.hero-mascot .fizz-avatar-back-bevel-stop-hi { stop-color: var(--logo-back-bevel-hi); }
+.hero-mascot .fizz-avatar-back-bevel-stop-mid { stop-color: var(--logo-back-bevel-mid); }
+.hero-mascot .fizz-avatar-back-bevel-stop-lo { stop-color: var(--logo-back-bevel-lo); }
+.hero-mascot .fizz-avatar-screen-stop-hi { stop-color: var(--logo-screen-hi); }
+.hero-mascot .fizz-avatar-screen-stop-mid { stop-color: var(--logo-screen-mid); }
+.hero-mascot .fizz-avatar-screen-stop-lo { stop-color: var(--logo-screen-lo); }
+.hero-mascot .fizz-avatar-shade-stop-top { stop-color: var(--logo-screen-shade-top); }
+.hero-mascot .fizz-avatar-shade-stop-mid { stop-color: var(--logo-screen-shade-mid); }
+.hero-mascot .fizz-avatar-shade-stop-bottom { stop-color: var(--logo-screen-shade-bottom); }
+.hero-mascot .fizz-avatar-front-stop-hi { stop-color: var(--logo-body-hi); }
+.hero-mascot .fizz-avatar-front-stop-mid { stop-color: var(--logo-body-mid); }
+.hero-mascot .fizz-avatar-front-stop-lo { stop-color: var(--logo-body-lo); }
+.hero-mascot .fizz-avatar-stem-stop-hi { stop-color: var(--logo-stem-hi); }
+.hero-mascot .fizz-avatar-stem-stop-mid { stop-color: var(--logo-stem-mid); }
+.hero-mascot .fizz-avatar-stem-stop-lo { stop-color: var(--logo-stem-lo); }
+.hero-mascot .fizz-avatar-ball-stop-hi { stop-color: var(--logo-ball-hi); }
+.hero-mascot .fizz-avatar-ball-stop-mid { stop-color: var(--logo-ball-mid); }
+.hero-mascot .fizz-avatar-ball-stop-lo { stop-color: var(--logo-ball-lo); }
+
+.hero-mascot .fizz-avatar-rim {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.hero-mascot .fizz-avatar-rim-outer {
+  stroke: var(--logo-rim);
+  stroke-width: 1.2;
+}
+
+.hero-mascot .fizz-avatar-rim-inner {
+  stroke: var(--logo-inner-rim);
+  stroke-width: 1;
+}
+
+.hero-mascot .fizz-avatar-eye-shape { fill: var(--logo-ink); }
+.hero-mascot .fizz-avatar-eye-arc {
+  fill: none;
+  stroke: var(--logo-ink);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hero-mascot .fizz-avatar[data-expression="happy"] .fizz-avatar-eye-shape,
+.hero-mascot .fizz-avatar:not([data-expression="happy"]) .fizz-avatar-eye-arc {
+  display: none;
+}
+
+.hero-mascot .fizz-avatar-antenna-stem,
+.hero-mascot .fizz-avatar-antenna-base,
+.hero-mascot .fizz-avatar-antenna-ball { fill: var(--logo-body); }
+.hero-mascot .fizz-avatar-antenna-shine { fill: var(--logo-shine); }
+
+@media (max-width: 1020px) {
+  .hero-mascot { display: none; }
 }
 
 .hero-brand-bar {
@@ -784,6 +945,10 @@ button:not(:where(.ss-stage *)) {
 
   .pill-nav-wrap {
     transition: none;
+  }
+
+  .hero-mascot {
+    animation: none;
   }
 }
 

@@ -16,9 +16,9 @@ import fizzDeckWordmark from '../assets/fizzdeck-wordmark.svg';
 import studioDisplay from '../assets/studio-display.webp';
 import copyIcon from '../assets/fizzdeck-icons/copy.svg';
 import doctorIcon from '../assets/fizzdeck-icons/doctor.svg';
-import documentIcon from '../assets/fizzdeck-icons/document.svg';
 import shieldIcon from '../assets/fizzdeck-icons/shield.svg';
 import trialIcon from '../assets/fizzdeck-icons/trial.svg';
+import { FizzAvatar } from '../avatar/FizzAvatar.jsx';
 import { COPY, DMG_URL, REPO_URL } from './i18n.js';
 import { HeroStage } from './stages/HeroStage.jsx';
 import { SHOWCASE_STAGES } from './stages/ShowcaseStages.jsx';
@@ -99,7 +99,6 @@ function ProductMark({ source, size }) {
 function DocsLink({ href, label }) {
   return (
     <a className="docs-link" href={href} aria-label={label}>
-      <ProductMark source={documentIcon} size={16} />
       <span className="docs-link-label">{label}</span>
     </a>
   );
@@ -239,7 +238,6 @@ function Hero({ t, onToggleLang, docsHref }) {
           <img src={fizzDeckWordmark} alt="FizzDeck" width={125} height={24} />
         </a>
         <div className="hero-links">
-          <a className="docs-link" href="/fizzdeck/avatar">Avatar Lab</a>
           <DocsLink href={docsHref} label={t.nav.docs} />
           <button
             type="button"
@@ -280,6 +278,9 @@ function Hero({ t, onToggleLang, docsHref }) {
             </div>
           </figure>
         </div>
+      </div>
+      <div className="hero-mascot" aria-hidden="true">
+        <FizzAvatar size={250} state="idle" tone="light" />
       </div>
     </section>
   );

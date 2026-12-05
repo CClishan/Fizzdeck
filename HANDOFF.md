@@ -1,6 +1,58 @@
 # FizzDeck 交接文档
 
-更新：2026-12-04。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-12-05。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## Avatar Lab 第九版 · 五形状真实 3D 与参考动效 · 2026-12-05 · 本地未部署
+
+- 形象库只保留小电视、章鱼和 `sphere / cloud / square / sparkle / clover` 五个 Grok 形状，共 7 个；电视和章鱼未改。快捷区同步为这 7 个，数量读取 `FORM_CATALOG.length`。
+- [shape3d.js](src/avatar/shape3d.js) 按参考 `t4 / tQ` 重做几何：extrusion 的 `faceZ` 是真正的 halfDepth，`bevel` 单独计算；square 的 `faceZ 31.02 / bevel 18.93`，cloud 的 loft 为 `depth 61.43 / rh 0.72 / 16 层`。眼睛通过 `surfaceZFromOutline()` 和法线落座，不再套正面 2D 轮廓。
+- [ShapeAvatar.jsx](src/avatar/ShapeAvatar.jsx) 每帧生成环、旋转、叉积求面法线，剔除 `nz <= 0` 的背面；可见面按 10 个亮度桶合并 path，再按平均深度从远到近绘制，同色细描边补面片缝。extrusion 正面只在 `matrix3[8] > 0.03` 时显示眼睛，没有永久置顶的正面轮廓。
+- 眼睛由参考表情中轴生成：happy 是拱形、surprised 拉长竖线、calm 是填充椭圆，过渡 0.28s 且带 dip。extrusion 用 `front` seat；sphere / loft 逐点取曲面高度和法线，裁掉背面段，stroke 按朝向衰减。随机扫视只动眼睛，鼠标进入才转头部。
+- 动作对齐参考：`blink` 0.26s；`nod` 0.5s / 16°；`bounce` 0.62s；`spin` 时长 `0.9 + 0.4 × (turns - 1)`，公式 `180 × turns × (1 - cos πt)`。bridge 旋转先吸附到最短等价角；state clip 按 `stateId + cycle` 确定性洗牌，同一轮不抖、每轮顺序变化。导出包升到 version 8，包含 `kind / viewHalfSize`、extrusion 的 `faceZ / bevel`、loft 的 `depth / rh` 和真实眼睛。
+- 修复「复制给 Agent」：`navigator.clipboard.writeText` 被浏览器拒绝时回退到 textarea + `execCommand('copy')`，不再直接报复制失败。
+- 验证：`npm run build` 通过，`public/assets/avatar-D05nbpqn.js` 158.08 kB / gzip 56.78 kB，avatar CSS 49.50 kB / gzip 9.56 kB。五个形状 idle 均有 2 条有效眼睛；cloud / square / sparkle / clover 各 10 条有效 mesh path，sphere 走球体。square 转圈背面 23 帧眼睛全隐藏、无正面残影；cloud / sphere 只在刚过 90° 和 270° 前保留朝向相机的一侧眼睛。四种表情形态不同；1440 / 390 / 320 无横向溢出；150 帧平均 16.59ms（约 60.3 FPS）、P95 18.7ms；控制台 0 错误。生产 `server.mjs` 4770 上 7 张卡、眼睛 / mesh、复制提示和导出 version 8 + 两类 primitive 元数据均通过，控制台 0 错误。
+- 截图在 [output/avatar-lab-v9-20261205/](output/avatar-lab-v9-20261205/)：形象库、方糖四表情、球体/云朵开心、方糖/云朵转圈 15 帧、390/320 响应式。
+- 限制：还没接参考的身体 morph 交叉淡化；图片表面仍用当前 SVG 多边形，不做真实 UV；其余 20 个 Grok 形状已从本轮形象库移除。
+- `Skipped:` 未提交、推送、签名、发布或部署；未改电视、章鱼、真实数据和原生端。
+- `Add when:` 五个形状稳定后，再接参考的 13 种身体 morph 和剩余 20 个形状。
+
+## Avatar Lab 第八版 · 25 个形状接入通用动效 · 2026-12-05 · 本地未部署
+
+- [ShapeAvatar.jsx](src/avatar/ShapeAvatar.jsx) 不再只做静态表情和通用弹跳，而是和章鱼、小电视共用 `sampleState()` 动效数据：逐帧读取位置、三轴旋转、挤压、缩放和眼睑，状态切换走 0.35s bridge。3D 旋转在 2D 轮廓上映射为横向缩放、翻转、倾斜、旋转和挤压，保留轮廓与两只原始眼睛路径。
+- 25 个 Grok 形状现在都跟鼠标看、随机眨眼/扫视，并分别响应眨眼、点头、弹跳、转圈。形状缩略图按 `shape.id` 错开起始相位，避免一整墙同步晃动；`prefers-reduced-motion` 或「减少动态」时停在静帧。
+- 形象库说明和 Agent 导出提示改为真实能力；快捷区与完整库仍为「小电视 + 章鱼 + 25 个形状」共 27 张。
+- 验证：临时 `vite build` 通过；27 张卡中的 25 个形状都有逐帧 `transform`，状态「庆祝」可看到连续 3 帧不同姿态；眨眼、点头、弹跳、转圈产生不同结果，转圈结束后恢复原位；1440/390 均无横向溢出，390 舞台 342×400；25 个形状卡同时可见时实测平均帧间隔 16.67ms、P95 16.7ms；减少动态时连续采样静帧一致；页面错误 0。头像 JS 121.39 kB / gzip 41.00 kB，CSS 49.50 kB / gzip 9.56 kB。
+- 限制：25 个 Grok 形状仍是 2D 投影轮廓，转身、翻转和滚动是仿 3D 变换，不是章鱼那种真实放样几何。
+- `Skipped:` 未提交、推送、发布或部署；未改真实数据和原生端。
+
+## Avatar Lab 第七版 · 动态首屏与真实投影轮廓 · 2026-12-05 · 本地未部署
+
+- 官网首屏的小电视从静态 WebP 换成 [FizzAvatar.jsx](src/avatar/FizzAvatar.jsx)，保留呼吸、随机眨眼、扫视和系统减少动态；桌面端尺寸与原来的首屏摆位一致，1020px 以下仍隐藏。[Landing.jsx](src/landing/Landing.jsx) 只新增动态组件和对应的限定样式，没有把 Avatar Lab 的整份 CSS 带进官网。
+- 25 个 Grokbot 形象不再使用正面轮廓和 2–4 层平移伪厚度，改为参考实现中真实的投影外框、两只眼睛路径和统一坐标变换；方糖、蛋、胖心、六角星、胶囊等形状的眼睛不再被统一成同一条正面竖条。眼睛路径保留各自被压扁、倾斜和错位的结果，呼吸、眨眼、点击弹跳和上传图片表面继续可用。
+- 形状数据拆到 [shape-presets.json](src/avatar/shape-presets.json)，由 [shape-presets.js](src/avatar/shape-presets.js) 补中文标签；[ShapeAvatar.jsx](src/avatar/ShapeAvatar.jsx) 只画一层真实轮廓、渐变和高光。Squircle 也改走同一套 Grokbot 几何，不再混用另一套 3D 方圆形。旧的伪体积滑块不再出现在形状上。
+- 顶部统计、底部统计、调试摘要和形象/状态标题里的数量文案都已移除；保留功能入口和白话操作提示。导出包升到 version 7，形状几何从旧的 `path/box/eye` 改为 `transform/body/eyes`，Agent prompt 同步给出轮廓、眼睛和坐标变换。
+- 修复：上一轮重做形象库时漏掉章鱼入口；现在恢复「章鱼 3D」到完整形象库和快捷入口，保留原体积滑块和 `octopus-3d` 导出类型。形象库共 27 张，其中 25 个 Grok 形状。
+- 验证：临时 `vite build` 通过；1440/390/320 无横向溢出，27 张形象卡齐全，25 个 Grok 形状均为两只眼睛和 `projected` 体积；胖心、蛋等切换及图片填充正常；导出 JSON 可解析并确认 version 7、2 条眼睛路径、无旧 `path/box/eye`；官网 1440/1024/390 正常，首屏 SVG 轮廓随时间变化，控制台 0 错误。构建体积：avatar JS 116.86 kB / gzip 39.57 kB，landing JS 117.21 kB / gzip 39.23 kB，FizzAvatar 共用块 18.49 kB / gzip 6.03 kB。
+- 限制：9 种表情目前是在真实中性眼睛上做缩放、位移和轻微旋转，不是参考实现另一套完整表情网格。圆球的投影提取被原引擎的挖空路径干扰，已改为原版圆形加原始眼睛路径。
+- `Skipped:` 未提交、推送、发布或部署；未改真实数据和原生端。
+
+## Avatar Lab 第六版 · 形象库、换色与交付 · 2026-12-05 · 本地未部署
+
+- 页眉按 `https://koroo.top/classic-shells` 对齐：1224px 版心、48px 高、13px 导航和 44px 标题；窄屏保留同一层级，不额外加标签。
+- 导入 Grokbot 的 25 个轮廓，加 FizzDeck 章鱼共 26 个形象。轮廓被压成 171×171 的 48 点轻量路径，保留眼睛位置、随机眨眼、呼吸和点击弹跳；完整形象库可直接点选并同步到主预览。数据在 [shape-presets.js](src/avatar/shape-presets.js)，渲染在 [ShapeAvatar.jsx](src/avatar/ShapeAvatar.jsx)。
+- 设置抽屉的第一项改为「形象」，提供 6 个快捷形象和完整形象库入口。颜色支持随主题、8 个预设色、自定义主色和眼睛色。
+- 支持上传 PNG/JPG/WebP（最大 12 MB）作为轮廓表面；本地裁成 1024px WebP，不上传。章鱼没有可贴图的轮廓，选择图片时会切到圆球并明确提示；切换其他轮廓会保留图片，清除后恢复纯色。
+- 形象确认区新增「导出动画包」「下载 SVG」「复制给 Agent」。动画包是自包含 JSON：2D 轮廓带 `path/box/eye`，图片表面带 WebP data URL；SVG 使用当前实时 DOM 内联样式，独立打开即可显示。若带图片的圆角方被切换为 2D 表面，导出会正确标成 `shape-svg`。
+- 验证：临时构建通过；1440/860/520/390/320 无横向溢出，抽屉可开合；真实 PNG 上传、换形状保留、清除、JSON/SVG 下载和剪贴板提示均通过；导出 JSON 可解析，SVG 通过 `xmllint` 和 Quick Look 渲染；控制台无报错。未写入 `public/`，未部署。
+- 限制：25 个 Grokbot 轮廓目前是 2D SVG 轮廓加分层伪厚度，不是原版完整 3D 几何；完整 3D 仍只有章鱼和 Squircle。上传图片只作为表面，不会自动生成新角色。
+
+## Avatar Lab 第五版 · 大预览与设置抽屉 · 2026-12-05 · 本地未部署
+
+- `/fizzdeck/avatar` 首屏参照 `https://koroo.top/classic-shells`：大预览占满宽度，设置默认收起；桌面端从右侧滑出 310px 抽屉，移动端落在预览下方。舞台顶部保留返回、当前状态和设置入口，舞台底部保留调节按钮。动作库、表情库和实时数据不再单独占第二个大预览卡，而是收进同一外壳底部的「高级调试」，默认收起，并明确标注改动会同步到上方预览。
+- 文案从引擎术语改为日常表达：「动作与播放 → 动作、表情和当前播放」「Clip bank → 动作库」「Face bank → 表情库」「Frame telemetry → 播放详情 / 正在播放」；状态卡标签同步改为「表情：…」「自动转…」等中文说明。
+- MCP 文档入口移除前置文档图标，只保留文字链接。
+- 验证：`vite build` 通过；1440/860/520/390/320 无横向溢出；设置开合、状态切换、Esc 收起正常；控制台无错误。未写入 `public/` 构建产物，未部署。
+- 坑：移动端自动高度容器里用 `0fr` 折叠固定高度抽屉不会归零，改用显式 `0` 与固定行高。
 
 ## Avatar Lab 第四版 · 表情几何 morph 与 13 类形变装饰 · 2026-12-04 · 已发布 Web
 

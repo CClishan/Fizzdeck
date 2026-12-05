@@ -223,6 +223,7 @@ export function OctopusAvatar({
   gazeRef = null,
   depth = 1,
   tone = 'light',
+  palette = null,
   reducedMotion = false,
   className = '',
 }) {
@@ -661,7 +662,17 @@ export function OctopusAvatar({
     <div
       ref={rootRef}
       className={`fizz-octopus${className ? ` ${className}` : ''}`}
-      style={{ '--size': `${size}px` }}
+      style={{
+        '--size': `${size}px`,
+        ...(palette ? {
+          '--octopus-body-hi': palette.bodyHi,
+          '--octopus-body-mid': palette.bodyMid,
+          '--octopus-body-lo': palette.bodyLo,
+          '--octopus-eye': palette.eye,
+          '--octopus-eye-glow': palette.eyeGlow,
+          '--octopus-shadow': palette.shadow,
+        } : null),
+      }}
       data-tone={tone}
       data-expression={stateInfo.expression}
       data-compact={compact ? 'true' : undefined}

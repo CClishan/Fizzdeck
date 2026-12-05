@@ -1564,6 +1564,8 @@ const server = http.createServer(async (req, res) => {
       ? 'index.html'
       : url.pathname === '/landing' || url.pathname === '/landing/'
         ? 'landing.html'
+        : url.pathname === '/avatar' || url.pathname === '/avatar/'
+          ? 'avatar.html'
         : url.pathname.replace(/^\//, '');
     const file = path.join(PUBLIC, rel);
     if (!path.resolve(file).startsWith(path.resolve(PUBLIC))) return send(res, 403, 'forbidden', 'text/plain');

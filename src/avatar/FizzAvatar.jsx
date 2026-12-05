@@ -26,6 +26,61 @@ const SPRINGS = {
 };
 const DEG = Math.PI / 180;
 
+function normalizeHex(value) {
+  const hex = String(value || '').trim().replace(/^#/, '');
+  return /^[0-9a-f]{6}$/i.test(hex) ? `#${hex.toLowerCase()}` : '#171614';
+}
+
+function mixHex(from, to, amount) {
+  const parse = (value) => {
+    const hex = normalizeHex(value).slice(1);
+    return [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16));
+  };
+  const a = parse(from);
+  const b = parse(to);
+  return `#${[0, 1, 2]
+    .map((index) => Math.round(a[index] + (b[index] - a[index]) * amount)
+      .toString(16)
+      .padStart(2, '0'))
+    .join('')}`;
+}
+
+function paletteStyle(palette) {
+  if (!palette) return undefined;
+  const body = normalizeHex(palette.body);
+  const bodyHi = normalizeHex(palette.bodyHi);
+  const bodyMid = normalizeHex(palette.bodyMid);
+  const bodyLo = normalizeHex(palette.bodyLo);
+  return {
+    '--logo-body': body,
+    '--logo-body-hi': bodyHi,
+    '--logo-body-mid': bodyMid,
+    '--logo-body-lo': bodyLo,
+    '--logo-back': bodyLo,
+    '--logo-side-hi': bodyHi,
+    '--logo-side-mid': bodyMid,
+    '--logo-side-lo': bodyLo,
+    '--logo-side-top-hi': bodyHi,
+    '--logo-side-top-mid': bodyMid,
+    '--logo-side-top-lo': bodyLo,
+    '--logo-bevel-hi': bodyHi,
+    '--logo-bevel-mid': bodyMid,
+    '--logo-bevel-lo': bodyLo,
+    '--logo-back-bevel-hi': bodyMid,
+    '--logo-back-bevel-mid': bodyLo,
+    '--logo-back-bevel-lo': bodyLo,
+    '--logo-face': mixHex(body, '#fff6dd', 0.84),
+    '--logo-ink': mixHex(bodyLo, palette.eye, 0.18),
+    '--logo-stem-hi': bodyHi,
+    '--logo-stem-mid': bodyMid,
+    '--logo-stem-lo': bodyLo,
+    '--logo-ball-hi': bodyHi,
+    '--logo-ball-mid': bodyMid,
+    '--logo-ball-lo': bodyLo,
+    '--logo-shadow': palette.shadow,
+  };
+}
+
 const PRESETS = {
   idle: {
     yaw: 0,
@@ -419,6 +474,9 @@ function renderAvatar(refs, pose, segments) {
   if (refs.screenShade.current) {
     refs.screenShade.current.setAttribute('d', toPath(projectedScreen));
   }
+  if (refs.screenClip.current) {
+    refs.screenClip.current.setAttribute('d', toPath(projectedScreen));
+  }
 
   if (refs.inner.current) {
     const walls = [];
@@ -515,6 +573,8 @@ export function FizzAvatar({
   action = null,
   gazeRef = null,
   tone = 'light',
+  palette = null,
+  imageUrl = '',
   reducedMotion = false,
   className = '',
 }) {
@@ -528,6 +588,7 @@ export function FizzAvatar({
   const screenRef = useRef(null);
   const screenWellRef = useRef(null);
   const screenShadeRef = useRef(null);
+  const screenClipRef = useRef(null);
   const eyeLeftRef = useRef(null);
   const eyeRightRef = useRef(null);
   const happyLeftRef = useRef(null);
@@ -555,7 +616,7 @@ export function FizzAvatar({
   const compact = size < 48;
   const compactRef = useRef(compact);
   const triggeredActionRef = useRef(null);
-  const sceneRefs = { back: backRef, backBevel: backBevelRef, side: sideRef, sideTop: sideTopRef, bevel: bevelRef, inner: innerRef, screen: screenRef, screenWell: screenWellRef, screenShade: screenShadeRef, front: frontRef, outerRim: outerRimRef, innerRim: innerRimRef, eyeLeft: eyeLeftRef, eyeRight: eyeRightRef, happyLeft: happyLeftRef, happyRight: happyRightRef, stem: stemRef, base: baseRef, ball: ballRef, shine: shineRef };
+  const sceneRefs = { back: backRef, backBevel: backBevelRef, side: sideRef, sideTop: sideTopRef, bevel: bevelRef, inner: innerRef, screen: screenRef, screenWell: screenWellRef, screenShade: screenShadeRef, screenClip: screenClipRef, front: frontRef, outerRim: outerRimRef, innerRim: innerRimRef, eyeLeft: eyeLeftRef, eyeRight: eyeRightRef, happyLeft: happyLeftRef, happyRight: happyRightRef, stem: stemRef, base: baseRef, ball: ballRef, shine: shineRef };
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '') || 'default';
   const sideGradientId = `fizz-side-${uid}`;
   const sideTopGradientId = `fizz-side-top-${uid}`;
@@ -566,6 +627,7 @@ export function FizzAvatar({
   const frontGradientId = `fizz-front-${uid}`;
   const stemGradientId = `fizz-stem-${uid}`;
   const ballGradientId = `fizz-ball-${uid}`;
+  const screenClipId = `fizz-screen-clip-${uid}`;
 
   const later = (callback, delay) => {
     const id = window.setTimeout(() => {
@@ -816,7 +878,7 @@ export function FizzAvatar({
     <div
       ref={rootRef}
       className={`fizz-avatar${className ? ` ${className}` : ''}`}
-      style={{ '--size': `${size}px` }}
+      style={{ '--size': `${size}px`, ...paletteStyle(palette) }}
       data-tone={tone}
       data-expression={(PRESETS[state] || PRESETS.idle).expression}
       data-compact={compact ? 'true' : undefined}
@@ -871,6 +933,9 @@ export function FizzAvatar({
             <stop offset="0.44" className="fizz-avatar-ball-stop-mid" />
             <stop offset="1" className="fizz-avatar-ball-stop-lo" />
           </radialGradient>
+          <clipPath id={screenClipId}>
+            <path ref={screenClipRef} />
+          </clipPath>
         </defs>
         <path ref={backRef} className="fizz-avatar-back" />
         <path ref={backBevelRef} className="fizz-avatar-back-bevel" style={{ fill: `url(#${backBevelGradientId})` }} />
@@ -879,6 +944,18 @@ export function FizzAvatar({
         <path ref={bevelRef} className="fizz-avatar-bevel" style={{ fill: `url(#${bevelGradientId})` }} />
         <path ref={screenWellRef} className="fizz-avatar-screen-well" />
         <path ref={screenRef} className="fizz-avatar-screen" style={{ fill: `url(#${screenGradientId})` }} />
+        {imageUrl && (
+          <image
+            className="fizz-avatar-upload"
+            href={imageUrl}
+            x="0"
+            y="0"
+            width={SCENE.width}
+            height={SCENE.height}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${screenClipId})`}
+          />
+        )}
         <path ref={screenShadeRef} className="fizz-avatar-screen-shade" style={{ fill: `url(#${screenShadeId})` }} />
         <path ref={innerRef} className="fizz-avatar-inner" />
         <path ref={eyeLeftRef} className="fizz-avatar-eye-shape" />

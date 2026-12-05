@@ -203,9 +203,14 @@ export function bridgeMotion(from, to, progress) {
   const blend = (start, end) => start.map((value, index) => (
     value + ((end[index] ?? value) - value) * t
   ));
+  const blendRotation = from.rotation.map((value, index) => {
+    const target = to.rotation[index] ?? value;
+    const nearest = target + 360 * Math.round((value - target) / 360);
+    return value + (nearest - value) * t;
+  });
   return {
     ...to,
-    rotation: blend(from.rotation, to.rotation),
+    rotation: blendRotation,
     position: blend(from.position, to.position),
     squash: blend(from.squash, to.squash),
     scale: to.scale || from.scale ? blend(fromScale, toScale) : null,
@@ -216,6 +221,33 @@ export function bridgeMotion(from, to, progress) {
 
 function lerp(from, to, progress) {
   return from + (to - from) * progress;
+}
+
+function hashSeed(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function shuffleClips(clips, stateId, cycle) {
+  if (clips.length < 2) return clips;
+  let seed = hashSeed(`${stateId}:${cycle}`);
+  const random = () => {
+    seed += 0x6d2b79f5;
+    let value = seed;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+  const shuffled = [...clips];
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(random() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
 }
 
 export function blendExpressionPresets(from, to, progress) {
@@ -272,8 +304,8 @@ export function sampleState(stateId, elapsed, fallbackExpression = null) {
 
   const state = stateDefinition(stateId) || MOTION_STATES[0];
   const fallback = fallbackExpression || state.expression || 'neutral';
-  const clips = state.clips.map((name) => CLIPS[name]).filter(Boolean);
-  if (!clips.length) {
+  const sourceClips = state.clips.map((name) => CLIPS[name]).filter(Boolean);
+  if (!sourceClips.length) {
     return {
       ...sampleClip('', 0, fallback),
       stateId: state.id,
@@ -285,7 +317,9 @@ export function sampleState(stateId, elapsed, fallbackExpression = null) {
       clips: [],
     };
   }
-  const totalDuration = clips.reduce((sum, clip) => sum + clip.duration, 0);
+  const totalDuration = sourceClips.reduce((sum, clip) => sum + clip.duration, 0);
+  const cycle = totalDuration > 0 ? Math.floor(Math.max(0, elapsed) / totalDuration) : 0;
+  const clips = shuffleClips(sourceClips, state.id, cycle);
   const time = wrapTime(elapsed, totalDuration);
   let offset = 0;
   for (let index = 0; index < clips.length; index += 1) {

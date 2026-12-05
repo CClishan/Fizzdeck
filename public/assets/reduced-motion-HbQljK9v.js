@@ -1,1 +1,0 @@
-import{a as e,i as t}from"./jsx-runtime-BrntCUzc.js";var n=e(t(),1),r=(0,n.createContext)(!1);function i(){let e=(0,n.useContext)(r),[t,i]=(0,n.useState)(!1);return(0,n.useEffect)(()=>{let e=window.matchMedia(`(prefers-reduced-motion: reduce)`),t=()=>i(e.matches);return t(),e.addEventListener(`change`,t),()=>e.removeEventListener(`change`,t)},[]),e||t}export{i as n,r as t};
