@@ -1,5 +1,7 @@
 import XCTest
+import AppKit
 import SceneKit
+import SwiftUI
 @testable import FizzDeck
 
 final class FirstRunStageTests: XCTestCase {
@@ -78,159 +80,46 @@ final class FirstRunStageTests: XCTestCase {
         )
     }
 
-    func testMascotEyesUseTallCapsuleBarsAndSquashWhenBlinking() {
-        func assertEyes(
-            _ expression: DiscoveryMascotExpression,
-            happyEyes: Bool = false,
-            blinking: Bool = false,
-            width: CGFloat,
-            height: CGFloat,
-            cornerRadius: CGFloat,
-            spacing: CGFloat,
-            rightHeight: CGFloat? = nil
-        ) {
-            let spec = MascotEyeSpecification.spec(
-                expression: expression,
-                happyEyes: happyEyes,
-                blinking: blinking
-            )
-            XCTAssertEqual(spec.width, width, accuracy: 0.001, "\(expression)")
-            XCTAssertEqual(spec.height, height, accuracy: 0.001, "\(expression)")
-            XCTAssertEqual(spec.cornerRadius, cornerRadius, accuracy: 0.001, "\(expression)")
-            XCTAssertEqual(spec.spacing, spacing, accuracy: 0.001, "\(expression)")
-            XCTAssertEqual(spec.rightHeight, rightHeight ?? height, accuracy: 0.001, "\(expression)")
-            XCTAssertEqual(spec.lift, 0, accuracy: 0.001, "\(expression)")
-        }
+    func testAvatarLabTVPresetsMatchBrandStates() {
+        let idle = FizzAvatarPose.target(expression: .ready, gazeX: 0, gazeY: 0)
+        XCTAssertEqual(idle.yaw, -25, accuracy: 0.001)
+        XCTAssertEqual(idle.pitch, -12, accuracy: 0.001)
+        XCTAssertEqual(idle.eyeOpen, 1, accuracy: 0.001)
+        XCTAssertEqual(idle.eyeWidth, 1, accuracy: 0.001)
 
-        assertEyes(.ready, width: 42, height: 108, cornerRadius: 21, spacing: 92)
-        assertEyes(.looking, width: 42, height: 108, cornerRadius: 21, spacing: 92)
-        assertEyes(.ready, happyEyes: true, width: 44, height: 114, cornerRadius: 22, spacing: 88)
-        for expression in [DiscoveryMascotExpression.found, .delighted, .celebrating, .ingesting] {
-            assertEyes(expression, width: 44, height: 114, cornerRadius: 22, spacing: 88)
-        }
-        assertEyes(.scanStart, width: 42, height: 112, cornerRadius: 21, spacing: 92)
-        assertEyes(.empty, width: 38, height: 90, cornerRadius: 19, spacing: 96)
-        assertEyes(
-            .needsAttention, width: 42, height: 106,
-            cornerRadius: 21, spacing: 92, rightHeight: 76
-        )
-        assertEyes(
-            .ready, blinking: true, width: 44, height: 12,
-            cornerRadius: 6, spacing: 92
-        )
+        let working = FizzAvatarPose.target(expression: .ingesting, gazeX: 0, gazeY: 0)
+        XCTAssertEqual(working.eyeOpen, 0.68, accuracy: 0.001)
+        XCTAssertEqual(working.eyeWidth, 0.92, accuracy: 0.001)
+
+        let waiting = FizzAvatarPose.target(expression: .empty, gazeX: 0, gazeY: 0)
+        XCTAssertEqual(waiting.eyeOpen, 0.54, accuracy: 0.001)
+
+        let attention = FizzAvatarPose.target(expression: .needsAttention, gazeX: 0, gazeY: 0)
+        XCTAssertEqual(attention.eyeOpen, 1.16, accuracy: 0.001)
+        XCTAssertEqual(attention.eyeWidth, 1.12, accuracy: 0.001)
     }
 
-    func testMascotPosesMapAllNineExpressionsToRestrainedArmLanguage() {
-        func pose(_ expression: DiscoveryMascotExpression, happyEyes: Bool = false) -> MascotLimbPose {
-            MascotPoseSpecification.pose(
-                expression: expression, gazeX: 0, gazeY: 0,
-                happyEyes: happyEyes, reduceMotion: false
-            )
-        }
-        func degrees(_ radians: CGFloat) -> CGFloat { radians * 180 / .pi }
-
-        let ready = pose(.ready)
-        XCTAssertEqual(degrees(-ready.leftArmZ), 22, accuracy: 0.001)
-        XCTAssertEqual(degrees(ready.rightArmZ), 22, accuracy: 0.001)
-        XCTAssertEqual(ready.leftArmX, 0, accuracy: 0.001)
-        XCTAssertEqual(ready.rightArmX, 0, accuracy: 0.001)
-        XCTAssertEqual(ready.headRoll, 0, accuracy: 0.001)
-        XCTAssertEqual(ready.headLean, 0, accuracy: 0.001)
-
-        let happyReady = pose(.ready, happyEyes: true)
-        XCTAssertEqual(degrees(-happyReady.leftArmZ), 30, accuracy: 0.001)
-        XCTAssertEqual(degrees(happyReady.rightArmZ), 30, accuracy: 0.001)
-
-        let scanStart = pose(.scanStart)
-        XCTAssertEqual(scanStart.headLean, 0.04, accuracy: 0.001)
-        XCTAssertEqual(degrees(-scanStart.leftArmZ), 30, accuracy: 0.001)
-
-        let found = pose(.found)
-        XCTAssertEqual(degrees(-found.leftArmZ), 38, accuracy: 0.001)
-        XCTAssertEqual(degrees(found.rightArmZ), 38, accuracy: 0.001)
-
-        let ingesting = pose(.ingesting)
-        XCTAssertLessThan(ingesting.leftArmX, 0)
-        XCTAssertLessThan(ingesting.rightArmX, 0)
-        XCTAssertLessThan(degrees(-ingesting.leftArmZ), 22, "holding should tuck inward")
-        XCTAssertLessThan(degrees(ingesting.rightArmZ), 22, "holding should tuck inward")
-        XCTAssertEqual(ingesting.headLean, 0.11, accuracy: 0.001)
-
-        let delighted = pose(.delighted)
-        XCTAssertEqual(degrees(-delighted.leftArmZ), 48, accuracy: 0.001)
-        XCTAssertGreaterThan(delighted.headRoll, 0)
-
-        let celebrating = pose(.celebrating)
-        XCTAssertEqual(degrees(-celebrating.leftArmZ), 60, accuracy: 0.001)
-        XCTAssertEqual(degrees(celebrating.rightArmZ), 60, accuracy: 0.001)
-        XCTAssertGreaterThan(degrees(-celebrating.leftArmZ), degrees(-delighted.leftArmZ))
-
-        let empty = pose(.empty)
-        XCTAssertEqual(degrees(-empty.leftArmZ), 15, accuracy: 0.001)
-        XCTAssertEqual(degrees(empty.rightArmZ), 15, accuracy: 0.001)
-        XCTAssertEqual(empty.headRoll, 0.055, accuracy: 0.001)
-
-        let attention = pose(.needsAttention)
-        XCTAssertEqual(attention.headRoll, 0.065, accuracy: 0.001)
-        XCTAssertGreaterThan(degrees(attention.rightArmZ), degrees(-attention.leftArmZ))
-        XCTAssertEqual(degrees(attention.rightArmZ), 34, accuracy: 0.001)
+    func testAvatarLabTVGazeTurnsHeadAndEyesTogether() {
+        let right = FizzAvatarPose.target(expression: .looking, gazeX: 1, gazeY: -1)
+        let left = FizzAvatarPose.target(expression: .looking, gazeX: -1, gazeY: 1)
+        XCTAssertGreaterThan(right.yaw, left.yaw)
+        XCTAssertGreaterThan(right.pitch, left.pitch)
+        XCTAssertGreaterThan(right.eyeX, left.eyeX)
+        XCTAssertLessThan(right.eyeY, left.eyeY)
+        XCTAssertLessThan(right.antenna, left.antenna)
     }
 
-    func testLookingPoseRespondsSymmetricallyToGazeDirection() {
-        func pose(_ gazeX: Double) -> MascotLimbPose {
-            MascotPoseSpecification.pose(
-                expression: .looking, gazeX: gazeX, gazeY: 0,
-                happyEyes: false, reduceMotion: false
-            )
-        }
-
-        let right = pose(0.9)
-        XCTAssertGreaterThan(abs(right.rightArmZ), abs(right.leftArmZ))
-        XCTAssertLessThan(right.headRoll, 0)
-
-        let left = pose(-0.9)
-        XCTAssertGreaterThan(abs(left.leftArmZ), abs(left.rightArmZ))
-        XCTAssertGreaterThan(left.headRoll, 0)
-        XCTAssertEqual(left.leftArmZ, -right.rightArmZ, accuracy: 0.0001)
-        XCTAssertEqual(left.rightArmZ, -right.leftArmZ, accuracy: 0.0001)
-        XCTAssertEqual(left.headRoll, -right.headRoll, accuracy: 0.0001)
-    }
-
-    func testReducedMotionReturnsEveryExpressionToTheRestPose() {
-        let rest = MascotPoseSpecification.pose(
-            expression: .ready, gazeX: 0, gazeY: 0,
-            happyEyes: false, reduceMotion: true
-        )
-        for expression in [
-            DiscoveryMascotExpression.ready, .scanStart, .looking, .found, .ingesting,
-            .delighted, .celebrating, .empty, .needsAttention,
-        ] {
-            let pose = MascotPoseSpecification.pose(
-                expression: expression, gazeX: 0.8, gazeY: -0.6,
-                happyEyes: true, reduceMotion: true
-            )
-            XCTAssertEqual(pose, rest, "\(expression)")
-            XCTAssertEqual(pose.leftArmX, 0, accuracy: 0.0001)
-            XCTAssertEqual(pose.rightArmX, 0, accuracy: 0.0001)
-            XCTAssertEqual(pose.headRoll, 0, accuracy: 0.0001)
-            XCTAssertEqual(pose.headLean, 0, accuracy: 0.0001)
-        }
-    }
-
-    func testMacTopDockUsesCalibratedFootprintAndGroundedShadow() {
-        XCTAssertTrue(MascotStageLayout.frameFill.contains(MascotStageLayout.calibratedFrameFill))
+    func testAvatarLabTVSceneContactMatchesDockFootprint() {
+        XCTAssertEqual(MascotStageLayout.contactY, 0.81, accuracy: 0.0001)
+        XCTAssertEqual(FizzAvatarGeometry.bodyBottom, 322, accuracy: 0.001)
+        XCTAssertEqual(FizzAvatarGeometry.sceneHeight, 372, accuracy: 0.001)
+        let scale = 100 * MascotStageLayout.contactY / FizzAvatarGeometry.bodyBottom
+        XCTAssertEqual(FizzAvatarGeometry.bodyBottom * scale, 81, accuracy: 0.001)
         XCTAssertEqual(MascotDockLayout.footprint(in: 100), 81, accuracy: 0.001)
         XCTAssertEqual(MascotDockLayout.footprintRatio, MascotStageLayout.contactY, accuracy: 0.0001)
         XCTAssertLessThanOrEqual(
             abs(MascotDockLayout.footprintRatio - MascotStageLayout.contactY),
             MascotDockLayout.footContactTolerance
-        )
-        let verticalSpan = 2 * MascotStageLayout.cameraPosition.z
-            * tan(MascotStageLayout.cameraFieldOfView * .pi / 360)
-        let projectedJump = MascotStageLayout.jumpHeight / verticalSpan
-        XCTAssertGreaterThan(
-            MascotStageLayout.contactY - MascotStageLayout.calibratedFrameFill,
-            projectedJump + 0.03
         )
         XCTAssertEqual(MascotDockLayout.outerShadowWidthRatio, 0.42, accuracy: 0.001)
         XCTAssertLessThanOrEqual(
@@ -262,6 +151,35 @@ final class FirstRunStageTests: XCTestCase {
         XCTAssertTrue(mid.contains { !$0.star })
         let end = FirstRunCelebration.dots(elapsed: FirstRunCelebration.duration)
         XCTAssertTrue(end.allSatisfy { $0.opacity == 0 })
+    }
+
+    @MainActor
+    func testAvatarLabTVRendersVisiblePixels() {
+        let renderer = ImageRenderer(content: DiscoveryScanLogo(
+            size: 160,
+            expression: .ready,
+            scanPulseID: nil,
+            foundAt: nil,
+            gazeX: 0,
+            gazeY: 0
+        ).frame(width: 160, height: 160))
+        renderer.scale = 2
+        guard let image = renderer.nsImage else { return XCTFail("No rendered image") }
+        guard let tiff = image.tiffRepresentation else { return XCTFail("No TIFF") }
+        guard let bitmap = NSBitmapImageRep(data: tiff) else { return XCTFail("No bitmap") }
+        var opaqueSamples = 0
+        var creamSamples = 0
+        for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
+            for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { continue }
+                if color.alphaComponent > 0.5 { opaqueSamples += 1 }
+                if color.redComponent > 0.85, color.greenComponent > 0.78, color.blueComponent > 0.62 {
+                    creamSamples += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(opaqueSamples, 2_000)
+        XCTAssertGreaterThan(creamSamples, 100)
     }
 
     func testOrbitHasClearanceAndKeepsEarlierArrivalsStable() {

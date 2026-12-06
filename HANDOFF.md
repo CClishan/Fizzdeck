@@ -1,6 +1,16 @@
 # FizzDeck 交接文档
 
-更新：2026-12-05。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+更新：2026-12-06。原生产品仓库 `CClishan/Fizzdeck`，官网仓库 `CClishan/koroo-blog`。请先区分本地构建、官网部署和 GitHub Latest。
+
+## 原生端 · 欢迎页与工作台接入 Avatar Lab 小电视 · 2026-12-06 · 准备发布 v0.9.19
+
+- [DiscoveryScanLogo.swift](macos/Sources/FizzDeck/Views/DiscoveryScanLogo.swift) 从 SceneKit USDZ 小机器人改为 SwiftUI Canvas 原生小电视，几何、六套姿态、注视、呼吸、眨眼和点击弹跳对齐 [FizzAvatar.jsx](src/avatar/FizzAvatar.jsx)。保留原 `DiscoveryScanLogo` API，欢迎页 [FirstRunTopology.swift](macos/Sources/FizzDeck/Views/FirstRunTopology.swift) 与工作台 [WorkbenchActionMap.swift](macos/Sources/FizzDeck/Views/WorkbenchActionMap.swift) 自动接入，并沿用 [FizzMacNode.swift](macos/Sources/FizzDeck/Views/FizzMacNode.swift) 的 Mac 坐骑位与接触阴影。
+- [FizzTheme.swift](macos/Sources/FizzDeck/Support/FizzTheme.swift) 新增 `FizzAvatarTheme`：机身 `#19191C`、奶油屏幕 `#FFFDF8 → #F7ECD5 → #E3D5B9`、眼睛 `#17171A`；紫色天线底座复用 `FizzMaterial.mascotAntenna` 的 `#6438FF`。
+- 验证：`swift test --package-path macos` 通过 634 个、跳过 1 个、失败 0 个；`FIZZDECK_DIST_DIR=/tmp/fizz-avatar-dist macos/script/build_and_run.sh --build-only` 通过。隔离 `FIZZDECK_STATE_DIR` 实际启动后，欢迎页和工作台均显示小电视、奶油屏、双竖眼、天线球、紫色底座和接触阴影。渲染测试在内存里检查不透明像素与奶油屏颜色，不写 `/tmp`。
+- 本机换装：`/Applications/FizzDeck.app` 已从 `0.9.18 / 58` 换成 `0.9.18 / 59`，主窗口从新路径启动并显示工作台小电视；真实 `~/.repodeck/` 未改。旧包回退于 [FizzDeck-0.9.18-build58-rollback.zip](output/local-avatar-tv-20261206/install/FizzDeck-0.9.18-build58-rollback.zip)（SHA-256 `a8fe68adbf5008b96b45d89d6d4671202720d4ea326798d6aa034c924590d819`），安装记录在同目录 `installed.json`。
+- 发布准备：版本升到 `0.9.19 / 59`，README、macos/README、构建默认值和 [v0.9.19 发行说明](docs/releases/v0.9.19.md) 已同步。本地 `package_dmg.sh --skip-finder-layout` 预检包为 8,776,104 字节，SHA-256 `3116119db3faf0d5437deb36baced2b55fc39aa0431caa724750b7de7f3b5bf7`，`hdiutil verify`、`shasum -c` 和 `codesign --verify --deep --strict` 通过；ad-hoc 签名，无 Team ID。
+- `Skipped:` 尚未发布；未做 Developer ID 签名或公证；官网未改；旧 mascot USDZ/PNG 资源保留未删。
+- `Add when:` 需要替换应用内其他旧形象入口或清理旧资源时，再统一迁移。
 
 ## Avatar Lab 第九版 · 五形状真实 3D 与参考动效 · 2026-12-05 · 已发布 Web
 

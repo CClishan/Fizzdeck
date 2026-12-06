@@ -211,6 +211,50 @@ enum FizzMaterial {
     }
 }
 
+/// Avatar Lab's TV material ramp. Kept beside the mascot material tokens so views
+/// never carry brand colors inline.
+enum FizzAvatarTheme {
+    static let avatarBack = Color(nsColor: fizzHexColor(0x0D0D10))
+    static let avatarBody = Color(nsColor: fizzHexColor(0x19191C))
+    static let avatarInner = Color(nsColor: fizzHexColor(0x050506))
+    static let avatarInk = Color(nsColor: fizzHexColor(0x17171A))
+
+    static let avatarSideHi = Color(nsColor: fizzHexColor(0x3A3A40))
+    static let avatarSideMid = Color(nsColor: fizzHexColor(0x222226))
+    static let avatarSideLo = Color(nsColor: fizzHexColor(0x0D0D10))
+    static let avatarSideTopHi = Color(nsColor: fizzHexColor(0x45454B))
+    static let avatarSideTopMid = Color(nsColor: fizzHexColor(0x26262A))
+    static let avatarSideTopLo = Color(nsColor: fizzHexColor(0x111114))
+    static let avatarBevelHi = Color(nsColor: fizzHexColor(0x48484E))
+    static let avatarBevelMid = Color(nsColor: fizzHexColor(0x26262A))
+    static let avatarBevelLo = Color(nsColor: fizzHexColor(0x111114))
+    static let avatarBackBevelHi = Color(nsColor: fizzHexColor(0x2E2E33))
+    static let avatarBackBevelMid = Color(nsColor: fizzHexColor(0x1C1C20))
+    static let avatarBackBevelLo = Color(nsColor: fizzHexColor(0x0D0D10))
+
+    static let avatarFrontHi = Color(nsColor: fizzHexColor(0x303036))
+    static let avatarFrontMid = Color(nsColor: fizzHexColor(0x1B1B1F))
+    static let avatarFrontLo = Color(nsColor: fizzHexColor(0x0A0A0C))
+    static let avatarScreenHi = Color(nsColor: fizzHexColor(0xFFFDF8))
+    static let avatarScreenMid = Color(nsColor: fizzHexColor(0xF7ECD5))
+    static let avatarScreenLo = Color(nsColor: fizzHexColor(0xE3D5B9))
+    static let avatarShadeTop = Color(nsColor: fizzHexColor(0x18140E)).opacity(0.15)
+    static let avatarShadeMid = Color(nsColor: fizzHexColor(0x18140E)).opacity(0)
+    static let avatarShadeBottom = Color(nsColor: fizzHexColor(0x18140E)).opacity(0.10)
+
+    static let avatarStemHi = Color(nsColor: fizzHexColor(0x36363C))
+    static let avatarStemMid = Color(nsColor: fizzHexColor(0x1C1C20))
+    static let avatarStemLo = Color(nsColor: fizzHexColor(0x0C0C0E))
+    static let avatarBallHi = Color(nsColor: fizzHexColor(0x404046))
+    static let avatarBallMid = Color(nsColor: fizzHexColor(0x232327))
+    static let avatarBallLo = Color(nsColor: fizzHexColor(0x0B0B0E))
+
+    static let avatarRim = Color.white.opacity(0.24)
+    static let avatarInnerRim = Color.white.opacity(0.14)
+    static let avatarShine = Color.white.opacity(0.24)
+    static let avatarCollar = Color(nsColor: FizzMaterial.mascotAntenna)
+}
+
 extension WeeklyRecapMetric {
     var ink: Color {
         switch self {

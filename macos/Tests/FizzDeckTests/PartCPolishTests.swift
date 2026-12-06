@@ -171,32 +171,6 @@ final class PartCPolishTests: XCTestCase {
         XCTAssertEqual(memo.buildCount, 1)
     }
 
-    func testDiscoveryMascotPlaybackOnlyRunsWhileNeeded() {
-        XCTAssertTrue(DiscoveryMascotPlayback.needsContinuousPlayback(
-            expression: .looking,
-            colorScheme: .dark,
-            reduceMotion: false
-        ))
-        XCTAssertFalse(DiscoveryMascotPlayback.needsContinuousPlayback(
-            expression: .looking,
-            colorScheme: .light,
-            reduceMotion: false
-        ))
-        XCTAssertFalse(DiscoveryMascotPlayback.needsContinuousPlayback(
-            expression: .looking,
-            colorScheme: .dark,
-            reduceMotion: true
-        ))
-        XCTAssertFalse(DiscoveryMascotPlayback.needsContinuousPlayback(
-            expression: .ready,
-            colorScheme: .dark,
-            reduceMotion: false
-        ))
-        XCTAssertEqual(DiscoveryMascotPlayback.gazeWindow, 0.30)
-        XCTAssertEqual(DiscoveryMascotPlayback.beatWindow, 0.55)
-        XCTAssertEqual(DiscoveryMascotPlayback.celebrateWindow, 0.95)
-    }
-
     func testReleaseScriptsStripAfterIntentMetadataExtraction() throws {
         let macosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

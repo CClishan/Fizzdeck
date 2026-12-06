@@ -1,15 +1,16 @@
 import AppKit
-import SceneKit
+import Foundation
 import SwiftUI
 
 struct DiscoveryScanLogo: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.controlActiveState) private var controlActiveState
-    @State private var blinking = false
+
+    @State private var blink: CGFloat = 1
     @State private var foundBeat = false
     @State private var delighted = false
     @State private var tapSequence = 0
+    @State private var pulseSequence = 0
 
     let size: CGFloat
     let expression: DiscoveryMascotExpression
@@ -20,17 +21,39 @@ struct DiscoveryScanLogo: View {
     var celebrating: Bool = false
     var onTap: (() -> Void)? = nil
 
+    private var renderedExpression: DiscoveryMascotExpression {
+        if celebrating { return .celebrating }
+        if delighted { return .delighted }
+        return expression
+    }
+
+    private var happyEyes: Bool {
+        foundBeat || delighted || celebrating
+            || expression == .found || expression == .delighted || expression == .celebrating
+    }
+
+    private var accessibilityValue: String {
+        if renderedExpression == .ingesting {
+            return FizzL10n.text("正在收纳项目", "Receiving projects")
+        }
+        if happyEyes {
+            return FizzL10n.text("开心", "Delighted")
+        }
+        return ""
+    }
+
     var body: some View {
         Button(action: tap) {
-            ZStack {
-                MascotSceneRepresentable(
-                    expression: expression == .ingesting ? .ingesting : celebrating ? .celebrating : delighted ? .delighted : expression,
-                    gazeX: gazeX, gazeY: gazeY, blinking: blinking, foundBeat: foundBeat,
-                    colorScheme: colorScheme, reduceMotion: reduceMotion, scanPulseID: scanPulseID, tapSequence: tapSequence
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
+            FizzAvatarTV(
+                size: size,
+                expression: renderedExpression,
+                gazeX: gazeX,
+                gazeY: gazeY,
+                blink: reduceMotion ? 1 : blink,
+                happyEyes: happyEyes,
+                beatSequence: tapSequence + pulseSequence,
+                reduceMotion: reduceMotion
+            )
             .frame(width: size, height: size)
             .contentShape(Rectangle())
         }
@@ -38,20 +61,27 @@ struct DiscoveryScanLogo: View {
         .fizzKeyboardAction(action: tap)
         .fizzQuietFocus(radius: FizzRadius.card)
         .accessibilityLabel("Fizz")
-        .accessibilityValue(expression == .ingesting ? FizzL10n.text("正在收纳项目", "Receiving projects")
-                            : celebrating || delighted ? FizzL10n.text("开心", "Delighted") : "")
+        .accessibilityValue(accessibilityValue)
         .help(FizzL10n.text("点一下 Fizz 看看", "Click Fizz"))
         .task(id: reduceMotion || controlActiveState == .inactive) {
-            blinking = false
+            blink = 1
             guard !reduceMotion, controlActiveState != .inactive else { return }
             do {
                 while !Task.isCancelled {
-                    try await Task.sleep(for: .milliseconds(2400))
-                    blinking = true
-                    try await Task.sleep(for: .milliseconds(110))
-                    blinking = false
+                    try await Task.sleep(for: .milliseconds(Int.random(in: 2800...5200)))
+                    withAnimation(.easeIn(duration: 0.07)) { blink = 0.06 }
+                    try await Task.sleep(for: .milliseconds(95))
+                    withAnimation(.easeOut(duration: 0.09)) { blink = 1 }
+                    if Double.random(in: 0..<1) < 0.2 {
+                        try await Task.sleep(for: .milliseconds(190))
+                        withAnimation(.easeIn(duration: 0.06)) { blink = 0.06 }
+                        try await Task.sleep(for: .milliseconds(76))
+                        withAnimation(.easeOut(duration: 0.08)) { blink = 1 }
+                    }
                 }
-            } catch { return }
+            } catch {
+                return
+            }
         }
         .task(id: reduceMotion ? nil : foundAt) {
             foundBeat = false
@@ -63,14 +93,23 @@ struct DiscoveryScanLogo: View {
                 try await Task.sleep(for: .milliseconds(360))
                 guard !Task.isCancelled else { return }
                 foundBeat = false
-            } catch { return }
+            } catch {
+                return
+            }
         }
         .task(id: tapSequence) {
-            guard tapSequence > 0 else { return }
+            guard tapSequence > 0, !reduceMotion else { return }
             delighted = true
-            do { try await Task.sleep(for: .milliseconds(1100)) }
-            catch { return }
+            do {
+                try await Task.sleep(for: .milliseconds(1100))
+            } catch {
+                return
+            }
             if !Task.isCancelled { delighted = false }
+        }
+        .task(id: scanPulseID) {
+            guard scanPulseID != nil, !reduceMotion else { return }
+            pulseSequence &+= 1
         }
     }
 
@@ -81,774 +120,970 @@ struct DiscoveryScanLogo: View {
     }
 }
 
-enum DiscoveryMascotPlayback {
-    static let gazeWindow: TimeInterval = 0.30
-    static let beatWindow: TimeInterval = 0.55
-    static let celebrateWindow: TimeInterval = 0.95
+enum MascotStageLayout {
+    /// Avatar Lab's TV body bottom sits at 322 of its 372-unit scene.
+    static let contactY: CGFloat = 0.81
+}
 
-    static func needsContinuousPlayback(
-        expression: DiscoveryMascotExpression,
-        colorScheme: ColorScheme,
-        reduceMotion: Bool
-    ) -> Bool {
-        !reduceMotion && colorScheme == .dark
-            && (expression == .scanStart || expression == .looking || expression == .ingesting)
+enum FizzAvatarGeometry {
+    static let sceneWidth: CGFloat = 310
+    static let sceneHeight: CGFloat = 372
+    static let sceneCenter = CGPoint(x: 155, y: 210)
+    static let bodyBottom: CGFloat = 322
+
+    static let bodyWidth: CGFloat = 224
+    static let bodyHeight: CGFloat = 224
+    static let bodyPower: CGFloat = 3.9
+    static let bodyDepth: CGFloat = 224
+    static let bodyFillet: CGFloat = 28
+
+    static let apertureWidth: CGFloat = 150
+    static let apertureHeight: CGFloat = 116
+    static let apertureRadius: CGFloat = 28
+
+    static let screenWidth: CGFloat = 136
+    static let screenHeight: CGFloat = 102
+    static let screenRadius: CGFloat = 22
+    static let screenY: CGFloat = -2
+    static let screenInset: CGFloat = 16
+    static let screenLip: CGFloat = 7
+
+    static let eyeWidth: CGFloat = 24
+    static let eyeHeight: CGFloat = 54
+    static let eyeGap: CGFloat = 34
+    static let eyeY: CGFloat = 0
+
+    static let antennaBaseY: CGFloat = -112
+    static let antennaStemHeight: CGFloat = 32
+    static let antennaStemWidth: CGFloat = 24
+    static let antennaBallRadius: CGFloat = 25
+    static let bevelSteps = 12
+
+    static func squircleRing(
+        width: CGFloat,
+        height: CGFloat,
+        power: CGFloat,
+        z: CGFloat,
+        cx: CGFloat = 0,
+        cy: CGFloat = 0,
+        segments: Int
+    ) -> [FizzPoint3] {
+        let count = max(24, segments * 4)
+        let halfWidth = width / 2
+        let halfHeight = height / 2
+        let exponent = 2 / power
+        return (0..<count).map { index in
+            let angle = CGFloat(index) / CGFloat(count) * .pi * 2
+            let cosValue = fizzCos(angle)
+            let sinValue = fizzSin(angle)
+            return FizzPoint3(
+                x: cx + (cosValue < 0 ? -1 : 1) * fizzPow(abs(cosValue), exponent) * halfWidth,
+                y: cy + (sinValue < 0 ? -1 : 1) * fizzPow(abs(sinValue), exponent) * halfHeight,
+                z: z
+            )
+        }
+    }
+
+    static func roundedRect(
+        width: CGFloat,
+        height: CGFloat,
+        radius: CGFloat,
+        z: CGFloat,
+        cx: CGFloat = 0,
+        cy: CGFloat = 0,
+        segments: Int
+    ) -> [FizzPoint3] {
+        let halfWidth = width / 2
+        let halfHeight = height / 2
+        let radius = min(radius, halfWidth, halfHeight)
+        let corners: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (halfWidth - radius, -halfHeight + radius, -.pi / 2, 0),
+            (halfWidth - radius, halfHeight - radius, 0, .pi / 2),
+            (-halfWidth + radius, halfHeight - radius, .pi / 2, .pi),
+            (-halfWidth + radius, -halfHeight + radius, .pi, .pi * 1.5),
+        ]
+        var points: [FizzPoint3] = []
+        for (centerX, centerY, start, end) in corners {
+            for step in 0...segments {
+                let angle = start + (end - start) * CGFloat(step) / CGFloat(segments)
+                points.append(FizzPoint3(
+                    x: cx + centerX + fizzCos(angle) * radius,
+                    y: cy + centerY + fizzSin(angle) * radius,
+                    z: z
+                ))
+            }
+        }
+        return points
+    }
+
+    static func bodyRing(inset: CGFloat, z: CGFloat, segments: Int) -> [FizzPoint3] {
+        squircleRing(
+            width: bodyWidth - inset * 2,
+            height: bodyHeight - inset * 2,
+            power: bodyPower,
+            z: z,
+            segments: segments
+        )
+    }
+
+    static func bodyBevelRings(sideZ: CGFloat, direction: CGFloat, segments: Int) -> [[FizzPoint3]] {
+        (0...bevelSteps).map { level in
+            let angle = CGFloat(level) / CGFloat(bevelSteps) * .pi / 2
+            let inset = bodyFillet * (1 - fizzCos(angle))
+            return bodyRing(
+                inset: inset,
+                z: sideZ + direction * bodyFillet * fizzSin(angle),
+                segments: segments
+            )
+        }
+    }
+
+    static func perimeterNormal(_ points: [FizzPoint3], index: Int) -> FizzPoint3 {
+        let current = points[index]
+        let next = points[(index + 1) % points.count]
+        let dx = next.x - current.x
+        let dy = next.y - current.y
+        let length = max(0.0001, fizzSqrt(dx * dx + dy * dy))
+        return FizzPoint3(x: dy / length, y: -dx / length, z: 0)
+    }
+
+    static func rotate(_ point: FizzPoint3, pose: FizzAvatarPose) -> FizzPoint3 {
+        let yaw = pose.yaw * .pi / 180
+        let pitch = pose.pitch * .pi / 180
+        let roll = pose.roll * .pi / 180
+        let cosYaw = fizzCos(yaw)
+        let sinYaw = fizzSin(yaw)
+        let cosPitch = fizzCos(pitch)
+        let sinPitch = fizzSin(pitch)
+        let cosRoll = fizzCos(roll)
+        let sinRoll = fizzSin(roll)
+
+        let yAfterPitch = point.y * cosPitch - point.z * sinPitch
+        let zAfterPitch = point.y * sinPitch + point.z * cosPitch
+        let xAfterYaw = point.x * cosYaw + zAfterPitch * sinYaw
+        let zAfterYaw = -point.x * sinYaw + zAfterPitch * cosYaw
+        let xAfterRoll = xAfterYaw * cosRoll - yAfterPitch * sinRoll
+        let yAfterRoll = xAfterYaw * sinRoll + yAfterPitch * cosRoll
+        return FizzPoint3(x: xAfterRoll, y: yAfterRoll, z: zAfterYaw)
+    }
+
+    static func project(_ point: FizzPoint3, pose: FizzAvatarPose) -> CGPoint {
+        let rotated = rotate(point, pose: pose)
+        return CGPoint(
+            x: sceneCenter.x + rotated.x * pose.squashX + pose.offsetX,
+            y: sceneCenter.y + rotated.y * pose.squashY + pose.lift + pose.offsetY
+        )
     }
 }
 
-/// Stage geometry shared by the SceneKit camera and the Mac-top contact shadow.
-enum MascotStageLayout {
-    static let modelHeight: CGFloat = 1.70
-    static let cameraFieldOfView: CGFloat = 30
-    static let cameraPosition = (x: CGFloat(-0.78), y: CGFloat(0.48), z: CGFloat(4.60))
-    static let cameraTarget = (x: CGFloat(0), y: CGFloat(0.38), z: CGFloat(0))
-    static let mountY: CGFloat = -0.40
-    static let basePitch: CGFloat = 0.09
-    static let baseYaw: CGFloat = -0.30
-
-    /// Screen-space contact point, measured from the top of the square SCNView.
-    static let contactY: CGFloat = 0.81
-    static let frameFill: ClosedRange<CGFloat> = 0.68...0.74
-    /// Measured from the shipped USDZ at the calibrated camera above.
-    static let calibratedFrameFill: CGFloat = 0.707
-    static let jumpHeight: CGFloat = 0.14
+struct FizzPoint3 {
+    var x: CGFloat
+    var y: CGFloat
+    var z: CGFloat
 }
 
-/// Signed SceneKit Euler angles for the two shoulder pivots and the body.
-struct MascotLimbPose: Equatable, Sendable {
-    let leftArmZ: CGFloat
-    let rightArmZ: CGFloat
-    /// Negative X swings an arm toward the visor; positive X swings it backward.
-    let leftArmX: CGFloat
-    let rightArmX: CGFloat
-    let headRoll: CGFloat
-    let headLean: CGFloat
+struct FizzAvatarPose: Equatable {
+    static let baseYaw: CGFloat = -25
+    static let basePitch: CGFloat = -12
+
+    var yaw: CGFloat
+    var pitch: CGFloat
+    var roll: CGFloat
+    var offsetX: CGFloat
+    var offsetY: CGFloat
+    var lift: CGFloat
+    var squashX: CGFloat
+    var squashY: CGFloat
+    var eyeX: CGFloat
+    var eyeY: CGFloat
+    var eyeOpen: CGFloat
+    var eyeWidth: CGFloat
+    var blink: CGFloat
+    var antenna: CGFloat
+
+    static func target(expression: DiscoveryMascotExpression, gazeX: Double, gazeY: Double) -> FizzAvatarPose {
+        let preset = FizzAvatarPreset.forExpression(expression)
+        let gazeX = min(1, max(-1, CGFloat(gazeX)))
+        let gazeY = min(1, max(-1, CGFloat(gazeY)))
+        let yaw = baseYaw + preset.yaw + gazeX * 24
+        let pitch = basePitch + preset.pitch - gazeY * 18
+        let antenna = preset.antenna
+            - (yaw - baseYaw) * 0.26
+            - (pitch - basePitch) * 0.17
+        return FizzAvatarPose(
+            yaw: yaw,
+            pitch: pitch,
+            roll: preset.roll,
+            offsetX: gazeX * 7,
+            offsetY: gazeY * 5,
+            lift: 0,
+            squashX: 1,
+            squashY: 1,
+            eyeX: preset.eyeX + gazeX * 8,
+            eyeY: preset.eyeY + gazeY * 5.5,
+            eyeOpen: preset.eyeOpen,
+            eyeWidth: preset.eyeWidth,
+            blink: 1,
+            antenna: antenna
+        )
+    }
 }
 
-enum MascotPoseSpecification {
-    private static let restArmZ = CGFloat(22) * .pi / 180
+struct FizzAvatarPreset {
+    var yaw: CGFloat
+    var pitch: CGFloat
+    var roll: CGFloat
+    var eyeX: CGFloat
+    var eyeY: CGFloat
+    var eyeOpen: CGFloat
+    var eyeWidth: CGFloat
+    var antenna: CGFloat
+    var breathe: CGFloat
 
-    static func pose(
-        expression: DiscoveryMascotExpression,
-        gazeX: Double,
-        gazeY: Double,
-        happyEyes: Bool,
-        reduceMotion: Bool
-    ) -> MascotLimbPose {
-        if reduceMotion {
-            return MascotLimbPose(
-                leftArmZ: -restArmZ,
-                rightArmZ: restArmZ,
-                leftArmX: 0,
-                rightArmX: 0,
-                headRoll: 0,
-                headLean: 0
-            )
-        }
-
-        func radians(_ degrees: CGFloat) -> CGFloat { degrees * .pi / 180 }
-        func arms(outward degrees: CGFloat, x: CGFloat = 0) -> MascotLimbPose {
-            MascotLimbPose(
-                leftArmZ: -(restArmZ + radians(degrees)),
-                rightArmZ: restArmZ + radians(degrees),
-                leftArmX: x,
-                rightArmX: x,
-                headRoll: 0,
-                headLean: 0
-            )
-        }
-
+    static func forExpression(_ expression: DiscoveryMascotExpression) -> FizzAvatarPreset {
         switch expression {
         case .ready:
-            return arms(outward: happyEyes ? 8 : 0)
-        case .scanStart:
-            let pose = arms(outward: 8, x: radians(-2))
-            return MascotLimbPose(
-                leftArmZ: pose.leftArmZ, rightArmZ: pose.rightArmZ,
-                leftArmX: pose.leftArmX, rightArmX: pose.rightArmX,
-                headRoll: 0, headLean: 0.04
-            )
-        case .looking:
-            let gaze = min(1, max(-1, CGFloat(gazeX)))
-            let watchedLift = 6 + 2 * abs(gaze)
-            let leftLift = gaze < 0 ? watchedLift : 2
-            let rightLift = gaze > 0 ? watchedLift : 2
-            let probe = radians(-1.8)
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ + radians(leftLift)),
-                rightArmZ: restArmZ + radians(rightLift),
-                leftArmX: probe,
-                rightArmX: probe,
-                headRoll: -0.012 * gaze,
-                headLean: 0.012 * min(1, max(-1, CGFloat(gazeY)))
-            )
-        case .found:
-            return arms(outward: 16)
+            return idle
+        case .scanStart, .looking:
+            return listening
+        case .found, .delighted, .celebrating:
+            return success
         case .ingesting:
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ - radians(5)),
-                rightArmZ: restArmZ - radians(5),
-                leftArmX: radians(-17),
-                rightArmX: radians(-17),
-                headRoll: 0,
-                headLean: 0.11
-            )
-        case .delighted:
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ + radians(26)),
-                rightArmZ: restArmZ + radians(26),
-                leftArmX: radians(-2),
-                rightArmX: radians(-2),
-                headRoll: 0.035,
-                headLean: 0.02
-            )
-        case .celebrating:
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ + radians(38)),
-                rightArmZ: restArmZ + radians(38),
-                leftArmX: 0,
-                rightArmX: 0,
-                headRoll: 0.045,
-                headLean: 0.015
-            )
+            return working
         case .empty:
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ - radians(7)),
-                rightArmZ: restArmZ - radians(7),
-                leftArmX: 0,
-                rightArmX: 0,
-                headRoll: 0.055,
-                headLean: 0.01
-            )
+            return waiting
         case .needsAttention:
-            return MascotLimbPose(
-                leftArmZ: -(restArmZ - radians(2)),
-                rightArmZ: restArmZ + radians(12),
-                leftArmX: 0,
-                rightArmX: radians(-3),
-                headRoll: 0.065,
-                headLean: 0.025
-            )
+            return error
         }
     }
+
+    static let idle = FizzAvatarPreset(
+        yaw: 0, pitch: 0, roll: 0,
+        eyeX: 0, eyeY: 0, eyeOpen: 1, eyeWidth: 1,
+        antenna: 0, breathe: 1
+    )
+
+    static let listening = FizzAvatarPreset(
+        yaw: -3.4, pitch: -2.2, roll: 0,
+        eyeX: 2.4, eyeY: -1.2, eyeOpen: 1.06, eyeWidth: 1.02,
+        antenna: 4, breathe: 1.15
+    )
+
+    static let working = FizzAvatarPreset(
+        yaw: 3.2, pitch: 5.4, roll: 0,
+        eyeX: -2.2, eyeY: 2.6, eyeOpen: 0.68, eyeWidth: 0.92,
+        antenna: -1.8, breathe: 1.65
+    )
+
+    static let waiting = FizzAvatarPreset(
+        yaw: -2.2, pitch: 2.2, roll: 0,
+        eyeX: 1.2, eyeY: 1.2, eyeOpen: 0.54, eyeWidth: 1,
+        antenna: 0.8, breathe: 0.7
+    )
+
+    static let success = FizzAvatarPreset(
+        yaw: 0, pitch: -3.4, roll: 0,
+        eyeX: 0, eyeY: -1.2, eyeOpen: 1, eyeWidth: 1,
+        antenna: 7, breathe: 1.35
+    )
+
+    static let error = FizzAvatarPreset(
+        yaw: 0, pitch: 1.2, roll: 0,
+        eyeX: 0, eyeY: 0, eyeOpen: 1.16, eyeWidth: 1.12,
+        antenna: -6, breathe: 1.2
+    )
 }
 
-private struct MascotSceneRepresentable: NSViewRepresentable {
+private struct FizzAvatarTV: View {
+    let size: CGFloat
     let expression: DiscoveryMascotExpression
     let gazeX: Double
     let gazeY: Double
-    let blinking: Bool
-    let foundBeat: Bool
-    let colorScheme: ColorScheme
+    let blink: CGFloat
+    let happyEyes: Bool
+    let beatSequence: Int
     let reduceMotion: Bool
-    let scanPulseID: UUID?
-    let tapSequence: Int
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    @State private var pose: FizzAvatarPose
+    @State private var tapLift: CGFloat = 0
+    @State private var tapSquashX: CGFloat = 1
+    @State private var tapSquashY: CGFloat = 1
 
-    func makeNSView(context: Context) -> SCNView {
-        let view = SCNView(frame: .zero)
-        view.backgroundColor = .clear
-        view.wantsLayer = true
-        view.layer?.isOpaque = false
-        view.antialiasingMode = .multisampling2X
-        view.autoenablesDefaultLighting = false
-        view.rendersContinuously = false
-        view.isPlaying = false
-        view.scene = context.coordinator.scene
-        view.pointOfView = context.coordinator.cameraNode
-        context.coordinator.attach(view)
-        return view
-    }
-
-    func updateNSView(_ view: SCNView, context: Context) {
-        context.coordinator.update(self, view: view)
-    }
-
-    @MainActor
-    final class Coordinator {
-        let scene = SCNScene()
-        let cameraNode = SCNNode()
-        private let bounce = SCNNode()
-        private let headPivot = SCNNode()
-        private let shell = SCNMaterial()
-        private let bezel = SCNMaterial()
-        private let glass = SCNMaterial()
-        private let face = SCNMaterial()
-        private let collar = SCNMaterial()
-        private let rimLight = SCNLight()
-        private var leftArmPivot: SCNNode?
-        private var rightArmPivot: SCNNode?
-        private var appliedLimbPose: MascotLimbPose?
-        private var lastPose: Pose?
-        private var lastScan: UUID?
-        private var lastTap = 0
-        private var lastFoundBeat = false
-        private var lastColorScheme: ColorScheme?
-        private var wasReducingMotion = false
-        private var playbackToken = 0
-        private var continuousPlayback = false
-        private var playbackUntil: Date?
-
-        private struct Pose: Equatable {
-            let expression: DiscoveryMascotExpression
-            let x: Int
-            let y: Int
-            let blinking: Bool
-            let happyEyes: Bool
-        }
-
-        init() {
-            let camera = SCNCamera()
-            camera.fieldOfView = MascotStageLayout.cameraFieldOfView
-            camera.zNear = 0.5
-            camera.zFar = 20
-            cameraNode.camera = camera
-            cameraNode.position = SCNVector3(
-                MascotStageLayout.cameraPosition.x,
-                MascotStageLayout.cameraPosition.y,
-                MascotStageLayout.cameraPosition.z
-            )
-            cameraNode.look(at: SCNVector3(
-                MascotStageLayout.cameraTarget.x,
-                MascotStageLayout.cameraTarget.y,
-                MascotStageLayout.cameraTarget.z
-            ))
-            scene.rootNode.addChildNode(cameraNode)
-
-            scene.lightingEnvironment.contents = MascotStudioLighting.softboxImage()
-            scene.lightingEnvironment.intensity = 0.10
-            let lamp = FizzMaterial.mascotRim
-            light(.omni, lamp, 90, at: SCNVector3(-2.8, 3.2, 4.2))
-            light(.omni, lamp, 36, at: SCNVector3(3.2, 1.4, 2.8))
-            rimLight.type = .omni
-            rimLight.color = lamp
-            rimLight.intensity = 115
-            let rimNode = SCNNode()
-            rimNode.light = rimLight
-            rimNode.position = SCNVector3(0.5, 3.0, -3.2)
-            scene.rootNode.addChildNode(rimNode)
-            light(.omni, lamp, 24, at: SCNVector3(0.4, 4.4, -0.4))
-            light(.ambient, lamp, 26, at: SCNVector3Zero)
-
-            applyMascotAppearance(.dark)
-            face.lightingModel = .constant
-            face.transparencyMode = .aOne
-            face.readsFromDepthBuffer = false
-            face.writesToDepthBuffer = false
-
-            scene.rootNode.addChildNode(bounce)
-            bounce.addChildNode(headPivot)
-            let loaded = loadModel()
-            let head = loaded ?? fallbackModel()
-            var mount = headPivot.position
-            mount.y = MascotStageLayout.mountY - head.boundingBox.min.y * head.scale.y
-            headPivot.position = mount
-            headPivot.eulerAngles = SCNVector3(MascotStageLayout.basePitch, MascotStageLayout.baseYaw, 0)
-            headPivot.addChildNode(head)
-            leftArmPivot = head.childNode(withName: "LeftArmPivot", recursively: true)
-            rightArmPivot = head.childNode(withName: "RightArmPivot", recursively: true)
-            if let screen = head.childNode(withName: "VisorScreen", recursively: true) {
-                mountFace(on: screen)
-            }
-        }
-
-        func attach(_ view: SCNView) {
-            view.isPlaying = false
-            view.rendersContinuously = false
-            view.needsDisplay = true
-        }
-
-        private func mountFace(on screen: SCNNode) {
-            // Draw the expression on its own plane so the frosted screen can stay matte.
-            let bounds = screen.boundingBox
-            let plane = SCNPlane(width: bounds.max.x - bounds.min.x, height: bounds.max.y - bounds.min.y)
-            plane.materials = [face]
-            let overlay = SCNNode(geometry: plane)
-            overlay.position = SCNVector3((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, bounds.max.z + 0.004)
-            overlay.renderingOrder = 2
-            screen.addChildNode(overlay)
-        }
-
-        private func loadModel() -> SCNNode? {
-            guard let url = FizzAsset.discoveryMascotURL(),
-                  let asset = try? SCNScene(url: url, options: nil),
-                  let head = asset.rootNode.childNode(withName: "HeadRoot", recursively: true) else { return nil }
-            let surfaces = [
-                ("Chassis", shell), ("VisorBezel", bezel), ("VisorScreen", glass),
-                ("AntennaCollar", collar), ("AntennaStem", shell), ("AntennaOrb", shell),
-                ("LeftArm", shell), ("RightArm", shell), ("LeftFoot", shell), ("RightFoot", shell),
-            ]
-            for (name, material) in surfaces {
-                guard let mesh = head.childNode(withName: name, recursively: true)?.geometry else { return nil }
-                mesh.materials = [material]
-            }
-            return head
-        }
-
-        private func fallbackModel() -> SCNNode {
-            let head = SCNNode()
-            head.name = "HeadRoot"
-            func add(_ geometry: SCNGeometry, _ material: SCNMaterial, at p: SCNVector3, name: String? = nil) {
-                geometry.materials = [material]
-                let node = SCNNode(geometry: geometry)
-                node.name = name
-                node.position = p
-                head.addChildNode(node)
-            }
-            let chassis = SCNBox(width: 1.32, height: 1.02, length: 0.76, chamferRadius: 0.30)
-            chassis.chamferSegmentCount = 12
-            add(chassis, shell, at: SCNVector3(0, 0.63, -0.02), name: "Chassis")
-            add(
-                SCNBox(width: 0.93, height: 0.65, length: 0.06, chamferRadius: 0.04),
-                bezel, at: SCNVector3(0, 0.65, 0.335), name: "VisorBezel"
-            )
-            add(
-                SCNBox(width: 0.90, height: 0.62, length: 0.12, chamferRadius: 0.055),
-                glass, at: SCNVector3(0, 0.65, 0.355), name: "VisorScreen"
-            )
-
-            let antennaRoot = SCNNode()
-            antennaRoot.name = "AntennaRoot"
-            antennaRoot.position = SCNVector3(0, 1.125, 0)
-            head.addChildNode(antennaRoot)
-
-            let collarGeometry = SCNCylinder(radius: 0.175, height: 0.088)
-            collarGeometry.radialSegmentCount = 72
-            collarGeometry.materials = [collar]
-            let collarNode = SCNNode(geometry: collarGeometry)
-            collarNode.name = "AntennaCollar"
-            collarNode.position = SCNVector3(0, 0.044, 0)
-            antennaRoot.addChildNode(collarNode)
-
-            let stemGeometry = SCNCylinder(radius: 0.078, height: 0.19)
-            stemGeometry.radialSegmentCount = 48
-            stemGeometry.materials = [shell]
-            let stemNode = SCNNode(geometry: stemGeometry)
-            stemNode.name = "AntennaStem"
-            stemNode.position = SCNVector3(0, 0.11, 0)
-            antennaRoot.addChildNode(stemNode)
-
-            let orbGeometry = SCNSphere(radius: 0.225)
-            orbGeometry.segmentCount = 56
-            orbGeometry.materials = [shell]
-            let orbNode = SCNNode(geometry: orbGeometry)
-            orbNode.name = "AntennaOrb"
-            orbNode.position = SCNVector3(0, 0.35, 0)
-            antennaRoot.addChildNode(orbNode)
-
-            for (side, armName, pivotName) in [
-                (CGFloat(-1), "LeftArm", "LeftArmPivot"),
-                (CGFloat(1), "RightArm", "RightArmPivot"),
-            ] {
-                let pivot = SCNNode()
-                pivot.name = pivotName
-                pivot.position = SCNVector3(0.605 * side, 0.49, 0.015)
-                pivot.eulerAngles.z = 22 * .pi / 180 * side
-                let arm = SCNSphere(radius: 1)
-                arm.segmentCount = 40
-                arm.materials = [shell]
-                let armNode = SCNNode(geometry: arm)
-                armNode.name = armName
-                armNode.position = SCNVector3(0, -0.12, 0)
-                armNode.scale = SCNVector3(0.145, 0.205, 0.140)
-                pivot.addChildNode(armNode)
-                head.addChildNode(pivot)
-            }
-
-            for (name, x) in [("LeftFoot", CGFloat(-0.32)), ("RightFoot", CGFloat(0.32))] {
-                let foot = SCNBox(width: 0.36, height: 0.16, length: 0.29, chamferRadius: 0.075)
-                foot.chamferSegmentCount = 18
-                add(foot, shell, at: SCNVector3(x, 0.08, 0.025), name: name)
-            }
-            return head
-        }
-
-        private func material(_ material: SCNMaterial, _ color: NSColor, roughness: Double, metalness: Double, coat: Double) {
-            material.lightingModel = .physicallyBased
-            material.diffuse.contents = color
-            material.roughness.contents = NSNumber(value: roughness)
-            material.metalness.contents = NSNumber(value: metalness)
-            material.clearCoat.contents = NSNumber(value: coat)
-        }
-
-        private func light(_ kind: SCNLight.LightType, _ color: NSColor, _ intensity: CGFloat, at position: SCNVector3) {
-            let light = SCNLight()
-            light.type = kind
-            light.color = color
-            light.intensity = intensity
-            let node = SCNNode()
-            node.light = light
-            node.position = position
-            scene.rootNode.addChildNode(node)
-        }
-
-        func update(_ state: MascotSceneRepresentable, view: SCNView) {
-            if state.colorScheme != lastColorScheme {
-                applyMascotAppearance(state.colorScheme)
-                lastColorScheme = state.colorScheme
-                lastPose = nil
-            }
-            let still = state.reduceMotion
-            let x = still ? 0 : Int((state.gazeX * 6).rounded())
-            let y = still ? 0 : Int((state.gazeY * 6).rounded())
-            let pose = Pose(expression: state.expression, x: x, y: y,
-                            blinking: !still && state.blinking && state.expression != .ingesting,
-                            happyEyes: !still && state.foundBeat)
-            let changedExpression = pose.expression != lastPose?.expression
-            let animatedHead = !still && lastPose != nil && (
-                changedExpression || pose.x != lastPose?.x || pose.y != lastPose?.y
-            )
-            let poseChanged = pose != lastPose
-            let motionChanged = still != wasReducingMotion
-            var playbackWindow: TimeInterval?
-            if poseChanged {
-                let gazeX = Double(x) / 6, gazeY = Double(y) / 6
-                if let texture = MascotOLEDVisorRenderer.render(expression: pose.expression, gazeX: gazeX, gazeY: gazeY,
-                                                               blinking: pose.blinking, happyEyes: pose.happyEyes,
-                                                               colorScheme: state.colorScheme) {
-                    face.diffuse.contents = texture
-                }
-            }
-            if poseChanged || motionChanged {
-                let limb = MascotPoseSpecification.pose(
-                    expression: pose.expression,
-                    gazeX: Double(pose.x) / 6,
-                    gazeY: Double(pose.y) / 6,
-                    happyEyes: pose.happyEyes,
-                    reduceMotion: still
-                )
-                leftArmPivot?.removeAction(forKey: "gesture")
-                rightArmPivot?.removeAction(forKey: "gesture")
-                SCNTransaction.begin()
-                SCNTransaction.animationDuration = still || lastPose == nil ? 0 : 0.24
-                SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
-                let pitch = MascotStageLayout.basePitch
-                    + (still ? 0 : limb.headLean + CGFloat(pose.y) / 6 * 0.17)
-                let yaw = MascotStageLayout.baseYaw + (still ? 0 : CGFloat(pose.x) / 6 * 0.38)
-                headPivot.eulerAngles = SCNVector3(pitch, yaw, still ? 0 : limb.headRoll)
-                leftArmPivot?.eulerAngles = SCNVector3(limb.leftArmX, 0, limb.leftArmZ)
-                rightArmPivot?.eulerAngles = SCNVector3(limb.rightArmX, 0, limb.rightArmZ)
-                appliedLimbPose = limb
-                SCNTransaction.commit()
-                lastPose = pose
-                if animatedHead { playbackWindow = DiscoveryMascotPlayback.gazeWindow }
-            }
-            if changedExpression || still != wasReducingMotion { updateGlow(for: pose.expression, animated: !still) }
-
-            if still && !wasReducingMotion {
-                bounce.removeAllActions()
-                bounce.position = SCNVector3Zero
-                bounce.eulerAngles = SCNVector3Zero
-                collar.removeAnimation(forKey: "pulse")
-            } else if !still {
-                if pose.expression == .celebrating {
-                    if changedExpression {
-                        celebrate()
-                        playbackWindow = DiscoveryMascotPlayback.celebrateWindow
-                    }
-                } else if pose.expression == .ingesting {
-                    if changedExpression {
-                        bounce.removeAction(forKey: "beat")
-                        bounce.runAction(.sequence([.wait(duration: 0.33), hop(height: 0.048, duration: 0.19),
-                                                    .wait(duration: 0.06), hop(height: 0.034, duration: 0.17)]), forKey: "beat")
-                        playbackWindow = DiscoveryMascotPlayback.celebrateWindow
-                    }
-                } else if lastTap != state.tapSequence {
-                    beat(height: 0.14, yaw: 0.23)
-                    playbackWindow = DiscoveryMascotPlayback.beatWindow
-                } else if state.foundBeat && !lastFoundBeat {
-                    beat(height: 0.09)
-                    playbackWindow = DiscoveryMascotPlayback.beatWindow
-                } else if state.scanPulseID != nil && state.scanPulseID != lastScan {
-                    beat(height: 0.045)
-                    playbackWindow = DiscoveryMascotPlayback.beatWindow
-                }
-            }
-            lastTap = state.tapSequence
-            lastFoundBeat = state.foundBeat
-            lastScan = state.scanPulseID
-            wasReducingMotion = still
-
-            let continuous = DiscoveryMascotPlayback.needsContinuousPlayback(
-                expression: pose.expression,
-                colorScheme: state.colorScheme,
-                reduceMotion: still
-            )
-            updatePlayback(continuous: continuous, window: playbackWindow, view: view)
-        }
-
-        private func updatePlayback(continuous: Bool, window: TimeInterval?, view: SCNView) {
-            if continuous {
-                continuousPlayback = true
-                playbackUntil = nil
-                playbackToken &+= 1
-                view.isPlaying = true
-                return
-            }
-
-            continuousPlayback = false
-            if let window {
-                playbackToken &+= 1
-                let token = playbackToken
-                playbackUntil = Date().addingTimeInterval(window)
-                view.isPlaying = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + window) { [weak self, weak view] in
-                    guard let self, let view, self.playbackToken == token, !self.continuousPlayback else { return }
-                    self.playbackUntil = nil
-                    view.isPlaying = false
-                    view.needsDisplay = true
-                }
-                return
-            }
-
-            if let playbackUntil, playbackUntil > Date() {
-                view.isPlaying = true
-                return
-            }
-
-            playbackUntil = nil
-            playbackToken &+= 1
-            view.isPlaying = false
-            view.needsDisplay = true
-        }
-
-        private func updateGlow(for expression: DiscoveryMascotExpression, animated: Bool) {
-            let isDark = lastColorScheme == .dark
-            glass.emission.contents = FizzMaterial.mascotScreen(for: isDark ? .dark : .light)
-            glass.emission.intensity = isDark ? 0.20 : 0.14
-            glass.removeAnimation(forKey: "breathe")
-            collar.removeAnimation(forKey: "breathe")
-            collar.emission.contents = FizzMaterial.mascotAntennaCollar
-            collar.emission.intensity = isDark ? 0.22 : 0.16
-            let active = isDark && (expression == .scanStart || expression == .looking || expression == .ingesting)
-            guard animated, active else { return }
-
-            func breathe(_ material: SCNMaterial, low: Double, high: Double) {
-                let pulse = CAKeyframeAnimation(keyPath: "emission.intensity")
-                pulse.values = [low, high, low]
-                pulse.keyTimes = [0, 0.5, 1]
-                pulse.timingFunctions = [.init(name: .easeInEaseOut), .init(name: .easeInEaseOut)]
-                pulse.duration = expression == .ingesting ? 0.86 : 1.20
-                pulse.repeatCount = .infinity
-                material.addAnimation(pulse, forKey: "breathe")
-            }
-            breathe(collar, low: 0.18, high: 0.30)
-        }
-
-        private func beat(height: CGFloat, yaw: CGFloat = 0) {
-            bounce.removeAction(forKey: "beat")
-            bounce.runAction(hop(height: height, yaw: yaw, duration: 0.35), forKey: "beat")
-            pulseArms(outward: 0.065, duration: 0.35)
-
-            let pulse = CAKeyframeAnimation(keyPath: "emission.intensity")
-            pulse.values = [0.18, 0.30, 0.18]
-            pulse.keyTimes = [0, 0.24, 1]
-            pulse.duration = 0.48
-            collar.addAnimation(pulse, forKey: "pulse")
-        }
-
-        private func celebrate() {
-            bounce.removeAction(forKey: "beat")
-            bounce.runAction(.sequence([
-                hop(height: 0.12, yaw: 0.22, duration: 0.32),
-                hop(height: 0.10, yaw: -0.22, duration: 0.32),
-            ]), forKey: "beat")
-            pulseArms(outward: 0.10, duration: 0.64)
-            let pulse = CAKeyframeAnimation(keyPath: "emission.intensity")
-            pulse.values = [0.18, 0.30, 0.18, 0.30, 0.18]
-            pulse.keyTimes = [0, 0.18, 0.40, 0.62, 1]
-            pulse.duration = 0.9
-            collar.addAnimation(pulse, forKey: "pulse")
-        }
-
-        private func pulseArms(outward: CGFloat, duration: TimeInterval) {
-            guard let base = appliedLimbPose else { return }
-            for (pivot, sign, baseX, baseZ) in [
-                (leftArmPivot, CGFloat(-1), base.leftArmX, base.leftArmZ),
-                (rightArmPivot, CGFloat(1), base.rightArmX, base.rightArmZ),
-            ] {
-                guard let pivot else { continue }
-                let rise = SCNAction.rotateTo(
-                    x: baseX, y: 0, z: baseZ + sign * outward,
-                    duration: duration * 0.32, usesShortestUnitArc: true
-                )
-                rise.timingMode = .easeOut
-                let settle = SCNAction.rotateTo(
-                    x: baseX, y: 0, z: baseZ,
-                    duration: duration * 0.68, usesShortestUnitArc: true
-                )
-                settle.timingMode = .easeInEaseOut
-                pivot.runAction(.sequence([rise, settle]), forKey: "gesture")
-            }
-        }
-
-        private func applyMascotAppearance(_ colorScheme: ColorScheme) {
-            rimLight.intensity = colorScheme == .dark ? 115 : 80
-            material(shell, FizzMaterial.mascotShell(for: colorScheme), roughness: 0.98, metalness: 0, coat: 0)
-            shell.clearCoatRoughness.contents = NSNumber(value: 1)
-            shell.transparency = 1
-            shell.transparencyMode = .aOne
-
-            material(bezel, FizzMaterial.mascotShell(for: colorScheme), roughness: 0.98, metalness: 0, coat: 0)
-            bezel.clearCoatRoughness.contents = NSNumber(value: 1)
-            bezel.transparency = 1
-            bezel.transparencyMode = .aOne
-
-            material(glass, FizzMaterial.mascotScreen(for: colorScheme), roughness: 0.86, metalness: 0, coat: 0)
-            glass.lightingModel = .physicallyBased
-            glass.transparency = 1
-            glass.transparencyMode = .aOne
-            glass.clearCoatRoughness.contents = NSNumber(value: 1)
-            glass.emission.contents = FizzMaterial.mascotScreen(for: colorScheme)
-            glass.emission.intensity = colorScheme == .dark ? 0.20 : 0.14
-
-            material(collar, FizzMaterial.mascotAntennaCollar, roughness: 0.72, metalness: 0, coat: 0)
-            collar.clearCoatRoughness.contents = NSNumber(value: 1)
-            collar.transparency = 1
-            collar.transparencyMode = .aOne
-            collar.emission.contents = FizzMaterial.mascotAntennaCollar
-            collar.emission.intensity = colorScheme == .dark ? 0.22 : 0.16
-        }
-
-        private func hop(height: CGFloat, yaw: CGFloat = 0, duration: TimeInterval) -> SCNAction {
-            let up = duration * 0.37, down = duration - up
-            let rise = SCNAction.group([.move(to: SCNVector3(0, height, 0), duration: up),
-                                        .rotateTo(x: 0, y: yaw, z: 0, duration: up)])
-            rise.timingMode = .easeOut
-            let land = SCNAction.group([.move(to: SCNVector3Zero, duration: down),
-                                        .rotateTo(x: 0, y: 0, z: 0, duration: down)])
-            land.timingMode = .easeInEaseOut
-            return .sequence([rise, land])
-        }
-    }
-}
-
-private enum MascotStudioLighting {
-    static func softboxImage() -> CGImage? {
-        let width = 128, height = 64
-        let space = CGColorSpaceCreateDeviceRGB()
-        let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                  space: space, bitmapInfo: flags) else { return nil }
-        ctx.setFillColor(FizzMaterial.mascotStudio.cgColor)
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        let lift = FizzMaterial.mascotStudioLift
-        let stops = [lift.withAlphaComponent(0.28).cgColor, lift.withAlphaComponent(0.08).cgColor,
-                     lift.withAlphaComponent(0).cgColor]
-        if let gradient = CGGradient(colorsSpace: space, colors: stops as CFArray, locations: [0, 0.43, 1]) {
-            ctx.drawLinearGradient(gradient, start: CGPoint(x: 28, y: height), end: CGPoint(x: 65, y: 11), options: [])
-        }
-        return ctx.makeImage()
-    }
-}
-
-struct MascotEyeSpec: Equatable, Sendable {
-    let width: CGFloat
-    let height: CGFloat
-    let cornerRadius: CGFloat
-    let lift: CGFloat
-    let spacing: CGFloat
-    let rightHeight: CGFloat
-
-    var aspectRatio: CGFloat { height / max(width, 1) }
-}
-
-enum MascotEyeSpecification {
-    static func spec(
+    init(
+        size: CGFloat,
         expression: DiscoveryMascotExpression,
+        gazeX: Double,
+        gazeY: Double,
+        blink: CGFloat,
         happyEyes: Bool,
-        blinking: Bool
-    ) -> MascotEyeSpec {
-        if blinking {
-            return MascotEyeSpec(width: 44, height: 12, cornerRadius: 6, lift: 0, spacing: 92, rightHeight: 12)
+        beatSequence: Int,
+        reduceMotion: Bool
+    ) {
+        self.size = size
+        self.expression = expression
+        self.gazeX = gazeX
+        self.gazeY = gazeY
+        self.blink = blink
+        self.happyEyes = happyEyes
+        self.beatSequence = beatSequence
+        self.reduceMotion = reduceMotion
+        _pose = State(initialValue: .target(expression: expression, gazeX: gazeX, gazeY: gazeY))
+    }
+
+    var body: some View {
+        let sceneScale = size * MascotStageLayout.contactY / FizzAvatarGeometry.bodyBottom
+        let sceneSize = CGSize(
+            width: FizzAvatarGeometry.sceneWidth * sceneScale,
+            height: FizzAvatarGeometry.sceneHeight * sceneScale
+        )
+
+        Group {
+            if reduceMotion {
+                Canvas { context, canvasSize in
+                    draw(&context, canvasSize: canvasSize, date: nil)
+                }
+            } else {
+                TimelineView(.animation) { timeline in
+                    Canvas { context, canvasSize in
+                        draw(&context, canvasSize: canvasSize, date: timeline.date)
+                    }
+                }
+            }
         }
-        func eye(_ width: CGFloat, _ height: CGFloat, spacing: CGFloat, rightHeight: CGFloat? = nil) -> MascotEyeSpec {
-            MascotEyeSpec(
-                width: width,
-                height: height,
-                cornerRadius: width / 2,
-                lift: 0,
-                spacing: spacing,
-                rightHeight: rightHeight ?? height
-            )
+        .frame(width: sceneSize.width, height: sceneSize.height)
+        .frame(width: size, height: size, alignment: .top)
+        .onAppear { updatePose(animated: false) }
+        .onChange(of: expression) { _, _ in updatePose() }
+        .onChange(of: gazeX) { _, _ in updatePose() }
+        .onChange(of: gazeY) { _, _ in updatePose() }
+        .onChange(of: reduceMotion) { _, _ in updatePose(animated: false) }
+        .task(id: beatSequence) {
+            guard beatSequence > 0, !reduceMotion else { return }
+            withAnimation(.spring(response: 0.17, dampingFraction: 0.52)) {
+                tapLift = -9
+                tapSquashX = 0.95
+                tapSquashY = 1.05
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(135))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.52, dampingFraction: 0.64)) {
+                tapLift = 0
+                tapSquashX = 1
+                tapSquashY = 1
+            }
         }
-        if happyEyes {
-            return eye(44, 114, spacing: 88)
+    }
+
+    private func updatePose(animated: Bool = true) {
+        let target = FizzAvatarPose.target(expression: expression, gazeX: gazeX, gazeY: gazeY)
+        guard animated, !reduceMotion else {
+            pose = target
+            return
         }
-        switch expression {
-        case .found, .delighted, .celebrating, .ingesting:
-            return eye(44, 114, spacing: 88)
-        case .scanStart:
-            return eye(42, 112, spacing: 92)
-        case .empty:
-            return eye(38, 90, spacing: 96)
-        case .needsAttention:
-            return eye(42, 106, spacing: 92, rightHeight: 76)
-        case .ready, .looking:
-            return eye(42, 108, spacing: 92)
+        withAnimation(.spring(response: 0.46, dampingFraction: 0.82)) {
+            pose = target
         }
+    }
+
+    private func draw(_ context: inout GraphicsContext, canvasSize: CGSize, date: Date?) {
+        let sceneScale = canvasSize.width / FizzAvatarGeometry.sceneWidth
+        context.scaleBy(x: sceneScale, y: sceneScale)
+        FizzAvatarRenderer(
+            pose: renderPose(at: date),
+            happyEyes: happyEyes,
+            sceneScale: sceneScale
+        ).draw(in: &context)
+    }
+
+    private func renderPose(at date: Date?) -> FizzAvatarPose {
+        var value = pose
+        value.blink = reduceMotion ? 1 : blink
+        value.lift += tapLift
+        value.squashX *= tapSquashX
+        value.squashY *= tapSquashY
+        guard !reduceMotion, let date else { return value }
+
+        let preset = FizzAvatarPreset.forExpression(expression)
+        let seconds = date.timeIntervalSinceReferenceDate
+        let breatheRate: Double = expression == .empty ? 0.8 : 1.45
+        let breathe = CGFloat(sin(seconds * breatheRate)) * preset.breathe
+        value.lift += breathe * 1.3
+        value.squashX *= 1 - breathe * 0.004
+        value.squashY *= 1 + breathe * 0.009
+        value.antenna += CGFloat(sin(seconds * 1.15)) * 1.1
+        return value
     }
 }
 
-private enum MascotOLEDVisorRenderer {
-    private final class Texture: NSObject {
-        let image: CGImage
-        init(_ image: CGImage) { self.image = image }
+private struct FizzAvatarRenderer {
+    let pose: FizzAvatarPose
+    let happyEyes: Bool
+    let sceneScale: CGFloat
+
+    func draw(in context: inout GraphicsContext) {
+        let frontZ = FizzAvatarGeometry.bodyDepth / 2
+        let backZ = -frontZ
+        let sideFrontZ = frontZ - FizzAvatarGeometry.bodyFillet
+        let sideBackZ = backZ + FizzAvatarGeometry.bodyFillet
+        let screenZ = frontZ - FizzAvatarGeometry.screenInset
+        let eyeZ = screenZ + 1.6
+
+        let frontSide = FizzAvatarGeometry.squircleRing(
+            width: FizzAvatarGeometry.bodyWidth,
+            height: FizzAvatarGeometry.bodyHeight,
+            power: FizzAvatarGeometry.bodyPower,
+            z: sideFrontZ,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let backSide = FizzAvatarGeometry.squircleRing(
+            width: FizzAvatarGeometry.bodyWidth,
+            height: FizzAvatarGeometry.bodyHeight,
+            power: FizzAvatarGeometry.bodyPower,
+            z: sideBackZ,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let frontCap = FizzAvatarGeometry.bodyRing(
+            inset: FizzAvatarGeometry.bodyFillet,
+            z: frontZ,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let backCap = FizzAvatarGeometry.bodyRing(
+            inset: FizzAvatarGeometry.bodyFillet,
+            z: backZ,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let frontInner = FizzAvatarGeometry.roundedRect(
+            width: FizzAvatarGeometry.apertureWidth,
+            height: FizzAvatarGeometry.apertureHeight,
+            radius: FizzAvatarGeometry.apertureRadius,
+            z: frontZ,
+            cy: FizzAvatarGeometry.screenY,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let screenWell = FizzAvatarGeometry.roundedRect(
+            width: FizzAvatarGeometry.apertureWidth - FizzAvatarGeometry.screenLip * 2,
+            height: FizzAvatarGeometry.apertureHeight - FizzAvatarGeometry.screenLip * 2,
+            radius: FizzAvatarGeometry.apertureRadius - FizzAvatarGeometry.screenLip,
+            z: screenZ,
+            cy: FizzAvatarGeometry.screenY,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        let screenPanel = FizzAvatarGeometry.roundedRect(
+            width: FizzAvatarGeometry.screenWidth,
+            height: FizzAvatarGeometry.screenHeight,
+            radius: FizzAvatarGeometry.screenRadius,
+            z: screenZ + 0.8,
+            cy: FizzAvatarGeometry.screenY,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+
+        let projectedFrontSide = frontSide.map(project)
+        let projectedBackSide = backSide.map(project)
+        let projectedFront = frontCap.map(project)
+        let projectedBack = backCap.map(project)
+        let projectedInner = frontInner.map(project)
+        let projectedWell = screenWell.map(project)
+        let projectedScreen = screenPanel.map(project)
+
+        context.fill(path(projectedBack), with: .color(FizzAvatarPalette.back))
+
+        let backBevelRings = FizzAvatarGeometry.bodyBevelRings(
+            sideZ: sideBackZ,
+            direction: -1,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        var backStrips: [[CGPoint]] = []
+        for level in 0..<FizzAvatarGeometry.bevelSteps {
+            let current = backBevelRings[level]
+            let next = backBevelRings[level + 1]
+            let midAngle = (CGFloat(level) + 0.5) / CGFloat(FizzAvatarGeometry.bevelSteps) * .pi / 2
+            let radialWeight = fizzCos(midAngle)
+            let zWeight = -fizzSin(midAngle)
+            for index in current.indices {
+                let nextIndex = (index + 1) % current.count
+                let normal2D = FizzAvatarGeometry.perimeterNormal(current, index: index)
+                let normal = FizzAvatarGeometry.rotate(
+                    FizzPoint3(
+                        x: normal2D.x * radialWeight,
+                        y: normal2D.y * radialWeight,
+                        z: zWeight
+                    ),
+                    pose: pose
+                )
+                guard normal.z > 0 else { continue }
+                backStrips.append([
+                    project(current[index]),
+                    project(current[nextIndex]),
+                    project(next[nextIndex]),
+                    project(next[index]),
+                ])
+            }
+        }
+        if !backStrips.isEmpty {
+            let stripPath = quadPath(backStrips)
+            context.fill(
+                stripPath,
+                with: objectRadial(
+                    FizzAvatarPalette.backBevel,
+                    in: stripPath.boundingRect,
+                    center: UnitPoint(x: 0.4, y: 0.28),
+                    radius: 0.9
+                )
+            )
+        }
+
+        var sides: [[CGPoint]] = []
+        var topSides: [[CGPoint]] = []
+        for index in frontSide.indices {
+            let next = (index + 1) % frontSide.count
+            let normal = FizzAvatarGeometry.rotate(
+                FizzAvatarGeometry.perimeterNormal(frontSide, index: index),
+                pose: pose
+            )
+            guard normal.z > 0 else { continue }
+            let quad = [
+                projectedFrontSide[index],
+                projectedFrontSide[next],
+                projectedBackSide[next],
+                projectedBackSide[index],
+            ]
+            let sourceNormal = FizzAvatarGeometry.perimeterNormal(frontSide, index: index)
+            if abs(sourceNormal.y) > abs(sourceNormal.x) {
+                topSides.append(quad)
+            } else {
+                sides.append(quad)
+            }
+        }
+        if !sides.isEmpty {
+            context.fill(
+                quadPath(sides),
+                with: linear(
+                    FizzAvatarPalette.side,
+                    from: CGPoint(x: 160, y: 62),
+                    to: CGPoint(x: 226, y: 286)
+                )
+            )
+        }
+        if !topSides.isEmpty {
+            context.fill(
+                quadPath(topSides),
+                with: linear(
+                    FizzAvatarPalette.sideTop,
+                    from: CGPoint(x: 80, y: 74),
+                    to: CGPoint(x: 230, y: 220)
+                )
+            )
+        }
+
+        let bevelRings = FizzAvatarGeometry.bodyBevelRings(
+            sideZ: sideFrontZ,
+            direction: 1,
+            segments: FizzAvatarGeometry.bevelSteps
+        )
+        var bevelStrips: [[CGPoint]] = []
+        for level in 0..<FizzAvatarGeometry.bevelSteps {
+            let current = bevelRings[level]
+            let next = bevelRings[level + 1]
+            let midAngle = (CGFloat(level) + 0.5) / CGFloat(FizzAvatarGeometry.bevelSteps) * .pi / 2
+            let radialWeight = fizzCos(midAngle)
+            let zWeight = fizzSin(midAngle)
+            for index in current.indices {
+                let nextIndex = (index + 1) % current.count
+                let normal2D = FizzAvatarGeometry.perimeterNormal(current, index: index)
+                let normal = FizzAvatarGeometry.rotate(
+                    FizzPoint3(
+                        x: normal2D.x * radialWeight,
+                        y: normal2D.y * radialWeight,
+                        z: zWeight
+                    ),
+                    pose: pose
+                )
+                guard normal.z > 0 else { continue }
+                bevelStrips.append([
+                    project(current[index]),
+                    project(current[nextIndex]),
+                    project(next[nextIndex]),
+                    project(next[index]),
+                ])
+            }
+        }
+        if !bevelStrips.isEmpty {
+            let stripPath = quadPath(bevelStrips)
+            context.fill(
+                stripPath,
+                with: objectRadial(
+                    FizzAvatarPalette.bevel,
+                    in: stripPath.boundingRect,
+                    center: UnitPoint(x: 0.34, y: 0.16),
+                    radius: 0.94
+                )
+            )
+        }
+
+        context.fill(path(projectedWell), with: .color(FizzAvatarPalette.inner))
+        let screenPath = path(projectedScreen)
+        context.fill(
+            screenPath,
+            with: objectLinear(
+                FizzAvatarPalette.screen,
+                in: screenPath.boundingRect,
+                from: .topLeading,
+                to: .bottomTrailing
+            )
+        )
+        context.fill(
+            screenPath,
+            with: objectLinear(
+                FizzAvatarPalette.screenShade,
+                in: screenPath.boundingRect,
+                from: .top,
+                to: .bottom
+            )
+        )
+
+        var innerWalls: [[CGPoint]] = []
+        for index in frontInner.indices {
+            let next = (index + 1) % frontInner.count
+            innerWalls.append([
+                projectedInner[index],
+                projectedInner[next],
+                projectedWell[next],
+                projectedWell[index],
+            ])
+        }
+        context.fill(quadPath(innerWalls), with: .color(FizzAvatarPalette.inner))
+
+        let eyeOpen = max(0.02, pose.eyeOpen)
+        let eyeHeight = FizzAvatarGeometry.eyeHeight * eyeOpen * pose.blink
+        let eyeWidth = FizzAvatarGeometry.eyeWidth * pose.eyeWidth
+        let leftCenter = CGPoint(
+            x: -FizzAvatarGeometry.eyeGap + pose.eyeX,
+            y: FizzAvatarGeometry.eyeY + pose.eyeY
+        )
+        let rightCenter = CGPoint(
+            x: FizzAvatarGeometry.eyeGap + pose.eyeX,
+            y: FizzAvatarGeometry.eyeY + pose.eyeY
+        )
+        if happyEyes {
+            let archHeight = 13 * max(0.12, pose.blink)
+            let left = happyPoints(
+                cx: leftCenter.x,
+                cy: leftCenter.y,
+                z: eyeZ,
+                width: eyeWidth * 1.05,
+                archHeight: archHeight
+            ).map(project)
+            let right = happyPoints(
+                cx: rightCenter.x,
+                cy: rightCenter.y,
+                z: eyeZ,
+                width: eyeWidth * 1.05,
+                archHeight: archHeight
+            ).map(project)
+            let style = StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round)
+            context.stroke(path(left, closed: false), with: .color(FizzAvatarPalette.ink), style: style)
+            context.stroke(path(right, closed: false), with: .color(FizzAvatarPalette.ink), style: style)
+        } else {
+            let left = FizzAvatarGeometry.roundedRect(
+                width: eyeWidth,
+                height: max(1, eyeHeight),
+                radius: max(0.5, min(eyeWidth, eyeHeight) / 2),
+                z: eyeZ,
+                cx: leftCenter.x,
+                cy: leftCenter.y,
+                segments: FizzAvatarGeometry.bevelSteps
+            ).map(project)
+            let right = FizzAvatarGeometry.roundedRect(
+                width: eyeWidth,
+                height: max(1, eyeHeight),
+                radius: max(0.5, min(eyeWidth, eyeHeight) / 2),
+                z: eyeZ,
+                cx: rightCenter.x,
+                cy: rightCenter.y,
+                segments: FizzAvatarGeometry.bevelSteps
+            ).map(project)
+            context.fill(path(left), with: .color(FizzAvatarPalette.ink))
+            context.fill(path(right), with: .color(FizzAvatarPalette.ink))
+        }
+
+        var front = path(projectedFront)
+        front.addPath(path(projectedInner))
+        context.fill(
+            front,
+            with: objectLinear(
+                FizzAvatarPalette.front,
+                in: front.boundingRect,
+                from: .topLeading,
+                to: .bottomTrailing
+            ),
+            style: FillStyle(eoFill: true)
+        )
+        context.stroke(
+            path(projectedFront),
+            with: .color(FizzAvatarPalette.rim),
+            lineWidth: 1.2 / max(sceneScale, 0.001)
+        )
+        context.stroke(
+            path(projectedInner),
+            with: .color(FizzAvatarPalette.innerRim),
+            lineWidth: 1 / max(sceneScale, 0.001)
+        )
+
+        drawAntenna(in: &context)
     }
 
-    /// Reuses visor bitmaps while the head turns and blinks, instead of allocating a context each frame.
-    private static let cache: NSCache<NSString, Texture> = {
-        let cache = NSCache<NSString, Texture>()
-        cache.countLimit = 36
-        return cache
-    }()
+    private func drawAntenna(in context: inout GraphicsContext) {
+        let angle = pose.antenna * .pi / 180
+        let base = FizzPoint3(x: 0, y: FizzAvatarGeometry.antennaBaseY, z: 0)
+        let top = FizzPoint3(
+            x: fizzSin(angle) * FizzAvatarGeometry.antennaStemHeight,
+            y: FizzAvatarGeometry.antennaBaseY - fizzCos(angle) * FizzAvatarGeometry.antennaStemHeight,
+            z: 0
+        )
+        let projectedBase = project(base)
+        let projectedTop = project(top)
+        let stemX = projectedTop.x - projectedBase.x
+        let stemY = projectedTop.y - projectedBase.y
+        let stemLength = max(0.001, fizzSqrt(stemX * stemX + stemY * stemY))
+        let halfStem = FizzAvatarGeometry.antennaStemWidth / 2
+        let normalX = -stemY / stemLength * halfStem
+        let normalY = stemX / stemLength * halfStem
+        let stemQuad = [
+            CGPoint(x: projectedBase.x + normalX, y: projectedBase.y + normalY),
+            CGPoint(x: projectedTop.x + normalX, y: projectedTop.y + normalY),
+            CGPoint(x: projectedTop.x - normalX, y: projectedTop.y - normalY),
+            CGPoint(x: projectedBase.x - normalX, y: projectedBase.y - normalY),
+        ]
 
-    static func render(expression: DiscoveryMascotExpression, gazeX: Double, gazeY: Double,
-                       blinking: Bool, happyEyes: Bool, colorScheme: ColorScheme) -> CGImage? {
-        let stepX = Int((gazeX * 16).rounded())
-        let stepY = Int((gazeY * 16).rounded())
-        let scheme = colorScheme == .dark ? "dark" : "light"
-        let cacheKey = "\(expression)/\(stepX)/\(stepY)/\(blinking)/\(happyEyes)/\(scheme)" as NSString
-        if let cached = cache.object(forKey: cacheKey) { return cached.image }
+        context.fill(
+            Path(ellipseIn: CGRect(
+                x: projectedBase.x - halfStem * 1.55,
+                y: projectedBase.y - halfStem * 0.52,
+                width: halfStem * 3.1,
+                height: halfStem * 1.04
+            )),
+            with: .color(FizzAvatarPalette.collar)
+        )
+        context.fill(
+            Path(ellipseIn: CGRect(
+                x: projectedBase.x - halfStem,
+                y: projectedBase.y - halfStem,
+                width: halfStem * 2,
+                height: halfStem * 2
+            )),
+            with: .color(FizzAvatarPalette.body)
+        )
+        let stemPath = path(stemQuad)
+        context.fill(
+            stemPath,
+            with: objectLinear(
+                FizzAvatarPalette.stem,
+                in: stemPath.boundingRect,
+                from: UnitPoint(x: 0, y: 0.5),
+                to: UnitPoint(x: 1, y: 0.5)
+            )
+        )
 
-        let width = 280, height = 196
-        let space = CGColorSpaceCreateDeviceRGB()
-        let flags = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                  space: space, bitmapInfo: flags) else { return nil }
-
-        let inkColor = FizzMaterial.mascotInk
-        let offsetX = CGFloat(stepX) * 8 / 16
-        let offsetY = CGFloat(-stepY) * 7 / 16
-        let spec = MascotEyeSpecification.spec(expression: expression, happyEyes: happyEyes, blinking: blinking)
-        let centerX = CGFloat(width) / 2 + offsetX
-        let left = CGPoint(x: centerX - spec.spacing / 2, y: CGFloat(height) / 2 + offsetY)
-        let right = CGPoint(x: centerX + spec.spacing / 2, y: CGFloat(height) / 2 + offsetY)
-        let ink = inkColor.cgColor
-        ctx.setFillColor(ink)
-        ctx.setStrokeColor(ink)
-        ctx.setLineCap(.round)
-        ctx.setLineJoin(.round)
-
-        drawLogoEye(center: left, width: spec.width, height: spec.height, cornerRadius: spec.cornerRadius, in: ctx)
-        drawLogoEye(center: right, width: spec.width, height: spec.rightHeight, cornerRadius: spec.cornerRadius, in: ctx)
-        guard let image = ctx.makeImage() else { return nil }
-        cache.setObject(Texture(image), forKey: cacheKey)
-        return image
+        let directionX = fizzSin(angle)
+        let directionY = -fizzCos(angle)
+        let ballWorld = FizzPoint3(
+            x: top.x + directionX * FizzAvatarGeometry.antennaBallRadius * 0.62,
+            y: top.y + directionY * FizzAvatarGeometry.antennaBallRadius * 0.62,
+            z: 0
+        )
+        let ball = project(ballWorld)
+        let radius = FizzAvatarGeometry.antennaBallRadius
+            * fizzSqrt(max(0.4, pose.squashX * pose.squashY))
+        let ballRect = CGRect(
+            x: ball.x - radius,
+            y: ball.y - radius,
+            width: radius * 2,
+            height: radius * 2
+        )
+        context.fill(
+            Path(ellipseIn: ballRect),
+            with: objectRadial(
+                FizzAvatarPalette.ball,
+                in: ballRect,
+                center: UnitPoint(x: 0.34, y: 0.28),
+                radius: 0.78
+            )
+        )
+        context.fill(
+            Path(ellipseIn: CGRect(
+                x: ball.x - radius * 0.32 - radius * 0.25,
+                y: ball.y - radius * 0.34 - radius * 0.25,
+                width: radius * 0.5,
+                height: radius * 0.5
+            )),
+            with: .color(FizzAvatarPalette.shine)
+        )
     }
 
-    private static func drawLogoEye(
-        center: CGPoint,
+    private func project(_ point: FizzPoint3) -> CGPoint {
+        FizzAvatarGeometry.project(point, pose: pose)
+    }
+
+    private func path(_ points: [CGPoint], closed: Bool = true) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        for point in points.dropFirst() {
+            path.addLine(to: point)
+        }
+        if closed {
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    private func quadPath(_ quads: [[CGPoint]]) -> Path {
+        var path = Path()
+        for quad in quads where quad.count == 4 {
+            path.move(to: quad[0])
+            path.addLine(to: quad[1])
+            path.addLine(to: quad[2])
+            path.addLine(to: quad[3])
+            path.closeSubpath()
+        }
+        return path
+    }
+
+    private func happyPoints(
+        cx: CGFloat,
+        cy: CGFloat,
+        z: CGFloat,
         width: CGFloat,
-        height: CGFloat,
-        cornerRadius: CGFloat,
-        in ctx: CGContext
-    ) {
-        let rect = CGRect(x: center.x - width * 0.5, y: center.y - height * 0.5, width: width, height: height)
-        let radius = min(cornerRadius, min(width, height) * 0.5)
-        let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
-        ctx.addPath(path)
-        ctx.fillPath()
+        archHeight: CGFloat
+    ) -> [FizzPoint3] {
+        (0...14).map { index in
+            let t = CGFloat(index) / 14
+            return FizzPoint3(
+                x: cx - width / 2 + width * t,
+                y: cy + archHeight / 2 - fizzSin(.pi * t) * archHeight,
+                z: z
+            )
+        }
     }
+
+    private func linear(
+        _ stops: [Gradient.Stop],
+        from start: CGPoint,
+        to end: CGPoint
+    ) -> GraphicsContext.Shading {
+        .linearGradient(Gradient(stops: stops), startPoint: start, endPoint: end)
+    }
+
+    private func objectLinear(
+        _ stops: [Gradient.Stop],
+        in rect: CGRect,
+        from start: UnitPoint,
+        to end: UnitPoint
+    ) -> GraphicsContext.Shading {
+        linear(
+            stops,
+            from: CGPoint(
+                x: rect.minX + rect.width * start.x,
+                y: rect.minY + rect.height * start.y
+            ),
+            to: CGPoint(
+                x: rect.minX + rect.width * end.x,
+                y: rect.minY + rect.height * end.y
+            )
+        )
+    }
+
+    private func objectRadial(
+        _ stops: [Gradient.Stop],
+        in rect: CGRect,
+        center: UnitPoint,
+        radius: CGFloat
+    ) -> GraphicsContext.Shading {
+        .radialGradient(
+            Gradient(stops: stops),
+            center: CGPoint(
+                x: rect.minX + rect.width * center.x,
+                y: rect.minY + rect.height * center.y
+            ),
+            startRadius: 0,
+            endRadius: max(rect.width, rect.height) * radius
+        )
+    }
+}
+
+private enum FizzAvatarPalette {
+    static let back = FizzAvatarTheme.avatarBack
+    static let body = FizzAvatarTheme.avatarBody
+    static let inner = FizzAvatarTheme.avatarInner
+    static let ink = FizzAvatarTheme.avatarInk
+    static let rim = FizzAvatarTheme.avatarRim
+    static let innerRim = FizzAvatarTheme.avatarInnerRim
+    static let shine = FizzAvatarTheme.avatarShine
+    static let collar = FizzAvatarTheme.avatarCollar
+
+    static let side = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideMid, location: 0.42),
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideLo, location: 1),
+    ]
+    static let sideTop = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideTopHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideTopMid, location: 0.5),
+        Gradient.Stop(color: FizzAvatarTheme.avatarSideTopLo, location: 1),
+    ]
+    static let bevel = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarBevelHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBevelMid, location: 0.52),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBevelLo, location: 1),
+    ]
+    static let backBevel = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarBackBevelHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBackBevelMid, location: 0.58),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBackBevelLo, location: 1),
+    ]
+    static let front = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarFrontHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarFrontMid, location: 0.58),
+        Gradient.Stop(color: FizzAvatarTheme.avatarFrontLo, location: 1),
+    ]
+    static let screen = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarScreenHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarScreenMid, location: 0.6),
+        Gradient.Stop(color: FizzAvatarTheme.avatarScreenLo, location: 1),
+    ]
+    static let screenShade = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarShadeTop, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarShadeMid, location: 0.52),
+        Gradient.Stop(color: FizzAvatarTheme.avatarShadeBottom, location: 1),
+    ]
+    static let stem = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarStemHi, location: 0.08),
+        Gradient.Stop(color: FizzAvatarTheme.avatarStemMid, location: 0.48),
+        Gradient.Stop(color: FizzAvatarTheme.avatarStemLo, location: 1),
+    ]
+    static let ball = [
+        Gradient.Stop(color: FizzAvatarTheme.avatarBallHi, location: 0),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBallMid, location: 0.44),
+        Gradient.Stop(color: FizzAvatarTheme.avatarBallLo, location: 1),
+    ]
+}
+
+private func fizzSin(_ value: CGFloat) -> CGFloat {
+    CGFloat(sin(Double(value)))
+}
+
+private func fizzCos(_ value: CGFloat) -> CGFloat {
+    CGFloat(cos(Double(value)))
+}
+
+private func fizzSqrt(_ value: CGFloat) -> CGFloat {
+    CGFloat(sqrt(Double(value)))
+}
+
+private func fizzPow(_ base: CGFloat, _ exponent: CGFloat) -> CGFloat {
+    CGFloat(pow(Double(base), Double(exponent)))
 }

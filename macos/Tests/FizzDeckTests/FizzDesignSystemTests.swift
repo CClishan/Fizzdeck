@@ -270,8 +270,9 @@ final class FizzDesignSystemTests: ChineseInterfaceTestCase {
         let projects = "violet|blue|teal|green|amber|rose"
         let pair = #"\b(?:"# + surfaces + "|" + projects + #"|folderPocket)\s*=\s*fizzAdaptiveColor\(light: 0x[\dA-F]{6}, dark: 0x[\dA-F]{6}\)"#
         let material = #"\b(?:mascot(?:Shell(?:Light)?|Screen(?:Light)?|Ink|Studio(?:Lift)?|Rim|Antenna)\s*=\s*fizzHexColor|folder(?:Spine|BackTop|BackBottom)\s*=\s*Color\(nsColor:\s*fizzHexColor)\(0x[\dA-F]{6}\)"#
+        let avatar = #"\bavatar[A-Za-z]+\s*=\s*Color\(nsColor:\s*fizzHexColor\(0x[\dA-F]{6}\)\).*"#
         let converter = #"\bNSColor\(\s*srgbRed:\s*CGFloat\(\(hex >> 16\)"#
-        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, material, converter].joined(separator: "|")])
+        try assertNoSourceModifiers(rawColor, allowingIn: ["Support/FizzTheme.swift": [pair, material, avatar, converter].joined(separator: "|")])
         try assertNoSourceModifiers(#"\.\s*(?:foregroundStyle|background)\s*\(\s*FizzTheme\.status(?:Danger|Warning|Success)\b"#)
     }
 
