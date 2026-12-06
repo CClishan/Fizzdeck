@@ -190,16 +190,17 @@ enum FizzMaterial {
     static let folderBackBottom = Color(nsColor: fizzHexColor(0xB0B6C1))
     static let folderPocket = fizzAdaptiveColor(light: 0xDDE2EA, dark: 0x373739)
 
-    // Frosted mascot: dark shell, light-gray screen, charcoal face, matte true red antenna.
-    static let mascotShell = fizzHexColor(0x2C2D30)
-    static let mascotShellLight = fizzHexColor(0x333335)
-    static let mascotScreen = fizzHexColor(0xC2C6CC)
-    static let mascotScreenLight = fizzHexColor(0xD8DADF)
-    static let mascotInk = fizzHexColor(0x26282C)
+    // Fizzmallow: matte charcoal soft-touch shell, warm ivory visor, violet collar.
+    static let mascotShell = fizzHexColor(0x1B1C20)
+    static let mascotShellLight = fizzHexColor(0x16171A)
+    static let mascotScreen = fizzHexColor(0xEFE1CA)
+    static let mascotScreenLight = fizzHexColor(0xFCEFD9)
+    static let mascotInk = fizzHexColor(0x141518)
     static let mascotStudio = fizzHexColor(0x242528)
     static let mascotStudioLift = fizzHexColor(0x3C3E42)
-    static let mascotRim = fizzHexColor(0xECF3FF)
-    static let mascotAntenna = fizzHexColor(0xD9363E)
+    static let mascotRim = fizzHexColor(0xF4EDE2)
+    static let mascotAntenna = fizzHexColor(0x6438FF)
+    static let mascotAntennaCollar = mascotAntenna
 
     static func mascotShell(for colorScheme: ColorScheme) -> NSColor {
         colorScheme == .dark ? mascotShell : mascotShellLight
@@ -284,8 +285,14 @@ enum FizzMotion {
 }
 
 enum FizzAsset {
+    enum MascotArtwork: String, CaseIterable, Sendable {
+        case companion = "fizzmallow-companion"
+        case rewind = "fizzmallow-rewind"
+    }
+
     private static let lightLogo = loadLogo(for: .light)
     private static let darkLogo = loadLogo(for: .dark)
+    private static let mascotCache = NSCache<NSString, NSImage>()
 
     static let usesAppBundle = Bundle.main.bundleURL.pathExtension == "app"
         && Bundle.main.executableURL?.lastPathComponent == "FizzDeck"
@@ -301,6 +308,26 @@ enum FizzAsset {
     static func discoveryMascotURL() -> URL? {
         let bundle = usesAppBundle ? Bundle.main : Bundle.module
         return bundle.url(forResource: "DiscoveryScanLogo", withExtension: "usdz")
+    }
+
+    static func mascotArtworkURL(_ artwork: MascotArtwork) -> URL? {
+        let bundle = usesAppBundle ? Bundle.main : Bundle.module
+        return bundle.url(
+            forResource: artwork.rawValue,
+            withExtension: "png",
+            subdirectory: "Mascot"
+        )
+    }
+
+    static func mascotArtwork(_ artwork: MascotArtwork) -> NSImage? {
+        let key = artwork.rawValue as NSString
+        if let cached = mascotCache.object(forKey: key) {
+            return cached
+        }
+        guard let url = mascotArtworkURL(artwork),
+              let image = NSImage(contentsOf: url) else { return nil }
+        mascotCache.setObject(image, forKey: key)
+        return image
     }
 
     private static func loadLogo(for scheme: ColorScheme) -> NSImage? {
@@ -346,6 +373,84 @@ struct FizzLogo: View {
             }
         }
         .frame(width: size, height: size)
+    }
+}
+
+struct FizzMascotSticker: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    let artwork: FizzAsset.MascotArtwork
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            switch artwork {
+            case .companion:
+                companion
+            case .rewind:
+                rewind
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
+    private var companion: some View {
+        ZStack {
+            if colorScheme == .dark {
+                RadialGradient(
+                    stops: [
+                        .init(color: Color(nsColor: FizzMaterial.mascotRim).opacity(0.12), location: 0),
+                        .init(color: Color(nsColor: FizzMaterial.mascotRim).opacity(0.04), location: 0.58),
+                        .init(color: .clear, location: 1),
+                    ],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: size * 0.62
+                )
+                .frame(width: size * 1.2, height: size * 1.08)
+            }
+
+            Ellipse()
+                .fill(Color.black.opacity(colorScheme == .dark ? 0.22 : 0.10))
+                .frame(width: size * 0.50, height: max(2, size * 0.035))
+                .blur(radius: size * 0.018)
+                .offset(y: size * 0.455)
+
+            if let image = FizzAsset.mascotArtwork(.companion) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+            } else {
+                FizzLogo(size: size * 0.65)
+            }
+        }
+    }
+
+    private var rewind: some View {
+        Group {
+            if let image = FizzAsset.mascotArtwork(.rewind) {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFill()
+            } else {
+                Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                    .font(FizzTypography.font(size * 0.28))
+                    .foregroundStyle(FizzTheme.secondaryInk)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(FizzTheme.elevatedFill)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: FizzRadius.card, style: .continuous)
+                .strokeBorder(FizzTheme.stroke, lineWidth: 1 / max(displayScale, 1))
+        }
     }
 }
 

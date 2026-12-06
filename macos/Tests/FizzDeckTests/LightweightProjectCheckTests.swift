@@ -19,6 +19,13 @@ final class LightweightProjectCheckTests: ChineseInterfaceTestCase {
         XCTAssertEqual(process.terminationStatus, 0)
     }
 
+    private func unignoredEnvFiles(_ issues: [LightweightProjectIssue]) -> [String] {
+        issues.compactMap {
+            guard case .unignoredEnv(let file, _) = $0 else { return nil }
+            return file
+        }
+    }
+
     func testDetectsMissingStaleDependenciesAndUnignoredEnv() async throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -44,6 +51,82 @@ final class LightweightProjectCheckTests: ChineseInterfaceTestCase {
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: nm.path)
         let third = await LightweightProjectCheckService.check(directory: dir, copyMode: .plain)
         XCTAssertTrue(third.isEmpty)
+    }
+
+    func testCheckProtectsLocalOverridesAndSensitiveModeConfigsButIgnoresPublicModeConfig() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try runGit(["init"], in: dir)
+        try "VITE_API_BASE=http://localhost:3000\n".write(
+            to: dir.appendingPathComponent(".env.development.local"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "VITE_API_BASE=https://api.example.com\n".write(
+            to: dir.appendingPathComponent(".env.production"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try ("DATABASE_URL=postgres://user:" + SyntheticCredentials.plain + "@example.com/app\n").write(
+            to: dir.appendingPathComponent(".env.staging"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let first = await LightweightProjectCheckService.check(directory: dir, copyMode: .plain)
+        XCTAssertEqual(unignoredEnvFiles(first), [".env.development.local"])
+
+        try ".env.development.local\n".write(
+            to: dir.appendingPathComponent(".gitignore"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let second = await LightweightProjectCheckService.check(directory: dir, copyMode: .plain)
+        XCTAssertEqual(unignoredEnvFiles(second), [".env.staging"])
+        XCTAssertFalse(unignoredEnvFiles(first + second).contains(".env.production"))
+    }
+
+    func testAddEnvFilesToGitignoreAddsOnlyProtectedEnvFiles() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try "PORT=3000\n".write(
+            to: dir.appendingPathComponent(".env"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "VITE_API_BASE=https://api.example.com\n".write(
+            to: dir.appendingPathComponent(".env.production"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "VITE_API_BASE=http://localhost:3000\n".write(
+            to: dir.appendingPathComponent(".env.development"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "VITE_SECRET_KEY=not_a_real_value\n".write(
+            to: dir.appendingPathComponent(".env.staging"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        XCTAssertTrue(LightweightProjectCheckService.addEnvFilesToGitignore(in: dir))
+        let gitignore = try String(
+            contentsOf: dir.appendingPathComponent(".gitignore"),
+            encoding: .utf8
+        )
+        let lines = gitignore.split(whereSeparator: \.isNewline).map(String.init)
+        XCTAssertEqual(lines, [".env", ".env.local", ".env.staging"])
+        XCTAssertFalse(lines.contains(".env.production"))
+        XCTAssertFalse(lines.contains(".env.development"))
+
+        XCTAssertTrue(LightweightProjectCheckService.addEnvFilesToGitignore(in: dir))
+        XCTAssertEqual(
+            try String(contentsOf: dir.appendingPathComponent(".gitignore"), encoding: .utf8),
+            gitignore
+        )
     }
 
     func testRuleBasedCommitMessageUsesRecentIntentOrFilesAndRedactsSecrets() {

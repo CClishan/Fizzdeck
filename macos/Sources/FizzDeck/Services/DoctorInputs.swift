@@ -26,7 +26,12 @@ enum DoctorInputs {
     }
 
     static func isPrivateEnv(_ name: String) -> Bool {
-        (name == ".env" || name.hasPrefix(".env.")) && ![".example", ".sample", ".template", ".dist"].contains { name.hasSuffix($0) }
+        switch EnvFilePolicy.role(forFileName: name) {
+        case .localPrivate, .modeConfig:
+            return true
+        case .template, nil:
+            return false
+        }
     }
 
     // Declarations are untrusted. Refuse symlinks, FIFOs and oversized reads, including replacement races.

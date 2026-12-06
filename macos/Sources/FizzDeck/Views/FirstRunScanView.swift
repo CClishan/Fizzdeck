@@ -69,6 +69,9 @@ struct FirstRunScanView: View {
     private var hasAgentHistorySelection: Bool {
         includeAgentHistory && !selectedAgentTools.isEmpty
     }
+    private var showsWelcomeExperience: Bool {
+        store.showsWelcomeExperience
+    }
     private var graphProjects: [DiscoveredProject] {
         switch stage {
         case .places: []
@@ -176,7 +179,7 @@ struct FirstRunScanView: View {
     }
 
     @ViewBuilder private func map(compact: Bool) -> some View {
-        if store.isInitialDiscovery {
+        if showsWelcomeExperience {
             let arrivals = switch stage {
             case .places: [] as [DiscoveryRevealOrder.Arrival]
             case .scanning, .results: revealOrder.arrivals
@@ -276,7 +279,7 @@ struct FirstRunScanView: View {
             FizzL10n.text("发现", "Discover"),
             FizzL10n.text("权限", "Access"),
         ]
-        let count = store.isInitialDiscovery ? 3 : 2
+        let count = showsWelcomeExperience ? 3 : 2
         return HStack(spacing: 4) {
             ForEach(0..<count, id: \.self) { index in
                 let current = index == stage.step
@@ -448,7 +451,7 @@ struct FirstRunScanView: View {
     }
 
     private var scanning: some View {
-        let count = store.isInitialDiscovery ? revealOrder.arrivals.count : (report?.projects.count ?? 0) + progress.discoveredCount
+        let count = showsWelcomeExperience ? revealOrder.arrivals.count : (report?.projects.count ?? 0) + progress.discoveredCount
         let recent = Array(revealOrder.arrivals.suffix(4).reversed())
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -488,7 +491,7 @@ struct FirstRunScanView: View {
                     .background(FizzTheme.recessedFill, in: RoundedRectangle(cornerRadius: FizzRadius.control, style: .continuous))
             }
 
-            if !recent.isEmpty && store.isInitialDiscovery {
+            if !recent.isEmpty && showsWelcomeExperience {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(FizzL10n.text("刚刚发现", "Just discovered"))
                         .font(FizzTypography.caption(.medium))
@@ -589,7 +592,26 @@ struct FirstRunScanView: View {
                 Spacer(minLength: 0)
                 if report?.projects.isEmpty == true {
                     FizzActionButton(title: FizzL10n.text("稍后添加", "Add later"), action: skip)
-                    primary(FizzL10n.text("选择文件夹…", "Choose folders…")) { goBack(); chooseFolders() }
+                    if store.isWelcomeTourPresented {
+                        FizzActionButton(title: FizzL10n.text("选择文件夹…", "Choose folders…")) { goBack(); chooseFolders() }
+                        primary(FizzL10n.text("下一步：权限", "Next: Access")) {
+                            withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.standard)) {
+                                hoveredID = nil
+                                stage = .permissions
+                                celebratedAt = .now
+                            }
+                        }
+                    } else {
+                        primary(FizzL10n.text("选择文件夹…", "Choose folders…")) { goBack(); chooseFolders() }
+                    }
+                } else if store.isWelcomeTourPresented && selectedProjects.isEmpty {
+                    primary(FizzL10n.text("下一步：权限", "Next: Access")) {
+                        withAnimation(FizzMotion.resolved(reduceMotion, FizzMotion.standard)) {
+                            hoveredID = nil
+                            stage = .permissions
+                            celebratedAt = .now
+                        }
+                    }
                 } else {
                     primary(isAdding ? FizzL10n.text("正在加入…", "Adding…") : FizzL10n.text("加入 \(selectedProjects.count) 个项目", "Add \(SessionSummaryText.englishCount(selectedProjects.count, "project"))")) {
                         Task { await addSelection() }
@@ -653,7 +675,7 @@ struct FirstRunScanView: View {
         let scanScopes = issue.map { [$0.retryScope] } ?? targets
         let includeHistory = includeAgentHistory && !selectedAgentTools.isEmpty
         guard limit > 0, !scanScopes.isEmpty || includeHistory else { return }
-        let animateDiscovery = store.isInitialDiscovery
+        let animateDiscovery = showsWelcomeExperience
         let evidence: ToolEvidenceIndex? = includeHistory || (!animateDiscovery && store.localSessionsLinked) ? nil : .empty
         invalidateScan()
         let id = UUID()
@@ -756,8 +778,15 @@ struct FirstRunScanView: View {
             if includeAgentHistory, wasInitialDiscovery, !addedPaths.isDisjoint(with: agentPaths) {
                 store.linkLocalSessions()
             }
-            if !store.isInitialDiscovery || addedPaths.isEmpty {
+            if !showsWelcomeExperience {
                 store.finishDiscovery()
+            } else if addedPaths.isEmpty {
+                if store.isWelcomeTourPresented {
+                    stage = .permissions
+                    celebratedAt = .now
+                } else {
+                    store.finishDiscovery()
+                }
             } else if let motion = FirstRunIngestion(savedPaths: addedPaths, isInitialDiscovery: true, reduceMotion: reduceMotion) {
                 hoveredID = nil
                 ingestion = motion

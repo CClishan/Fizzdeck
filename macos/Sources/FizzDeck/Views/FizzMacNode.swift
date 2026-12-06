@@ -1,6 +1,30 @@
 import AppKit
 import SwiftUI
 
+enum MascotDockLayout {
+    static let footprintRatio = MascotStageLayout.contactY
+    static let outerShadowWidthRatio: CGFloat = 0.42
+    static let innerShadowWidthRatio: CGFloat = 0.30
+    static let outerShadowHeightRatio: CGFloat = 0.055
+    static let innerShadowHeightRatio: CGFloat = 0.025
+    static let projectedFootSpanRatio: CGFloat = 0.408
+    static let footContactTolerance: CGFloat = 0.02
+    static let workbenchBubblePaddingRatio: CGFloat = 1.14
+    static let workbenchBubbleFixedPadding: CGFloat = 10
+
+    static func footprint(in size: CGFloat) -> CGFloat {
+        size * footprintRatio
+    }
+
+    static func dockOffset(renderedHeight: CGFloat, mascotSize: CGFloat, desktop: Bool) -> CGFloat {
+        renderedHeight * (desktop ? 0.21 : 0.03) - footprint(in: mascotSize)
+    }
+
+    static func workbenchBubbleTopPadding(mascotSize: CGFloat) -> CGFloat {
+        mascotSize * workbenchBubblePaddingRatio + workbenchBubbleFixedPadding
+    }
+}
+
 struct FizzTopologyAnchors: PreferenceKey {
     enum Node: Hashable { case machine, project(String), attention, port(Int) }
 
@@ -121,20 +145,26 @@ struct FizzMacNode: View {
     @ViewBuilder
     private func mascotDock(scanLogo: DiscoveryScanLogo, family: MacHardwareFamily, renderedSize: CGSize) -> some View {
         let size = scanLogo.size
-        let footprint = size * 0.81
+        let footprint = MascotDockLayout.footprint(in: size)
         let desktop = family == .mini || family == .studio
         ZStack {
             Ellipse()
-                .fill(FizzTheme.shadowInk.opacity(0.18))
-                .frame(width: size * 0.68, height: size * 0.13)
-                .blur(radius: 4)
-                .position(x: size / 2, y: footprint + 2)
+                .fill(FizzTheme.shadowInk.opacity(0.16))
+                .frame(
+                    width: size * MascotDockLayout.outerShadowWidthRatio,
+                    height: size * MascotDockLayout.outerShadowHeightRatio
+                )
+                .blur(radius: 3)
+                .position(x: size / 2, y: footprint)
                 .allowsHitTesting(false)
 
             Ellipse()
-                .fill(FizzTheme.shadowInk.opacity(0.32))
-                .frame(width: size * 0.53, height: size * 0.06)
-                .blur(radius: 1.5)
+                .fill(FizzTheme.shadowInk.opacity(0.28))
+                .frame(
+                    width: size * MascotDockLayout.innerShadowWidthRatio,
+                    height: size * MascotDockLayout.innerShadowHeightRatio
+                )
+                .blur(radius: 1.2)
                 .position(x: size / 2, y: footprint)
                 .allowsHitTesting(false)
 
@@ -142,7 +172,7 @@ struct FizzMacNode: View {
         }
         .frame(width: size, height: size)
         .offset(x: desktop ? renderedSize.width * 0.13 : 0,
-                y: renderedSize.height * (desktop ? 0.21 : 0.03) - footprint)
+                y: MascotDockLayout.dockOffset(renderedHeight: renderedSize.height, mascotSize: size, desktop: desktop))
     }
 
     @ViewBuilder

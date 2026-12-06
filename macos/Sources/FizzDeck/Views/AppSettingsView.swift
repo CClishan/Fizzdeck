@@ -142,6 +142,9 @@ private struct SettingsNavigationRow: View {
 }
 
 private struct GeneralSettingsPage: View {
+    @Environment(RepositoryStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
     @AppStorage("fizzdeck.language") private var language: FizzLanguage = .system
     @AppStorage(AppearancePreferences.key) private var appearance: AppAppearance = .system
     @AppStorage(CopyModePreferences.key) private var copyMode: CopyMode = .plain
@@ -221,6 +224,27 @@ private struct GeneralSettingsPage: View {
                         actionTitle: FizzL10n.text("打开设置", "Open Settings")
                     ) {
                         SystemPermissionService.openFullDiskAccessSettings()
+                    }
+                }
+
+                SettingsCard {
+                    HStack(spacing: FizzSpacing.grid) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(FizzL10n.text("欢迎页", "Welcome screen"))
+                                .font(FizzTypography.body(.medium))
+                            Text(FizzL10n.text("重新打开首次发现与项目扫描引导页。", "Reopen the welcome and project discovery guide."))
+                                .font(FizzTypography.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: FizzSpacing.grid)
+
+                        FizzActionButton(title: FizzL10n.text("打开欢迎页", "Open Welcome"), height: .compact) {
+                            store.presentWelcomeExperience()
+                            openWindow(id: "main")
+                            dismissWindow()
+                            NSApp.activate(ignoringOtherApps: true)
+                        }
                     }
                 }
 
@@ -418,7 +442,7 @@ private struct AboutSettingsPage: View {
         ScrollView {
             VStack(spacing: FizzSpacing.section) {
                 VStack(spacing: FizzSpacing.row) {
-                    FizzLogo(size: 64)
+                    FizzMascotSticker(artwork: .companion, size: 88)
 
                     Text("FizzDeck")
                         .font(FizzTypography.pageTitle)

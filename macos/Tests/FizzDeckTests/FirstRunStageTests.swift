@@ -78,19 +78,178 @@ final class FirstRunStageTests: XCTestCase {
         )
     }
 
-    func testMascotEyesUseTallLogoBarsAndSquashWhenBlinking() {
-        for expression in [DiscoveryMascotExpression.ready, .found, .delighted, .celebrating] {
-            let spec = MascotEyeSpecification.spec(expression: expression, happyEyes: false, blinking: false)
-            XCTAssertGreaterThan(spec.height, spec.width * 1.8, "\(expression)")
-            XCTAssertEqual(spec.cornerRadius, 8.5, accuracy: 0.001)
+    func testMascotEyesUseTallCapsuleBarsAndSquashWhenBlinking() {
+        func assertEyes(
+            _ expression: DiscoveryMascotExpression,
+            happyEyes: Bool = false,
+            blinking: Bool = false,
+            width: CGFloat,
+            height: CGFloat,
+            cornerRadius: CGFloat,
+            spacing: CGFloat,
+            rightHeight: CGFloat? = nil
+        ) {
+            let spec = MascotEyeSpecification.spec(
+                expression: expression,
+                happyEyes: happyEyes,
+                blinking: blinking
+            )
+            XCTAssertEqual(spec.width, width, accuracy: 0.001, "\(expression)")
+            XCTAssertEqual(spec.height, height, accuracy: 0.001, "\(expression)")
+            XCTAssertEqual(spec.cornerRadius, cornerRadius, accuracy: 0.001, "\(expression)")
+            XCTAssertEqual(spec.spacing, spacing, accuracy: 0.001, "\(expression)")
+            XCTAssertEqual(spec.rightHeight, rightHeight ?? height, accuracy: 0.001, "\(expression)")
+            XCTAssertEqual(spec.lift, 0, accuracy: 0.001, "\(expression)")
         }
-        let blink = MascotEyeSpecification.spec(expression: .ready, happyEyes: false, blinking: true)
-        XCTAssertLessThan(blink.height, blink.width * 0.35)
-        XCTAssertEqual(blink.cornerRadius, 4, accuracy: 0.001)
 
-        let attention = MascotEyeSpecification.spec(expression: .needsAttention, happyEyes: false, blinking: false)
-        XCTAssertEqual(attention.height, 58, accuracy: 0.001)
-        XCTAssertEqual(attention.width, 28, accuracy: 0.001)
+        assertEyes(.ready, width: 42, height: 108, cornerRadius: 21, spacing: 92)
+        assertEyes(.looking, width: 42, height: 108, cornerRadius: 21, spacing: 92)
+        assertEyes(.ready, happyEyes: true, width: 44, height: 114, cornerRadius: 22, spacing: 88)
+        for expression in [DiscoveryMascotExpression.found, .delighted, .celebrating, .ingesting] {
+            assertEyes(expression, width: 44, height: 114, cornerRadius: 22, spacing: 88)
+        }
+        assertEyes(.scanStart, width: 42, height: 112, cornerRadius: 21, spacing: 92)
+        assertEyes(.empty, width: 38, height: 90, cornerRadius: 19, spacing: 96)
+        assertEyes(
+            .needsAttention, width: 42, height: 106,
+            cornerRadius: 21, spacing: 92, rightHeight: 76
+        )
+        assertEyes(
+            .ready, blinking: true, width: 44, height: 12,
+            cornerRadius: 6, spacing: 92
+        )
+    }
+
+    func testMascotPosesMapAllNineExpressionsToRestrainedArmLanguage() {
+        func pose(_ expression: DiscoveryMascotExpression, happyEyes: Bool = false) -> MascotLimbPose {
+            MascotPoseSpecification.pose(
+                expression: expression, gazeX: 0, gazeY: 0,
+                happyEyes: happyEyes, reduceMotion: false
+            )
+        }
+        func degrees(_ radians: CGFloat) -> CGFloat { radians * 180 / .pi }
+
+        let ready = pose(.ready)
+        XCTAssertEqual(degrees(-ready.leftArmZ), 22, accuracy: 0.001)
+        XCTAssertEqual(degrees(ready.rightArmZ), 22, accuracy: 0.001)
+        XCTAssertEqual(ready.leftArmX, 0, accuracy: 0.001)
+        XCTAssertEqual(ready.rightArmX, 0, accuracy: 0.001)
+        XCTAssertEqual(ready.headRoll, 0, accuracy: 0.001)
+        XCTAssertEqual(ready.headLean, 0, accuracy: 0.001)
+
+        let happyReady = pose(.ready, happyEyes: true)
+        XCTAssertEqual(degrees(-happyReady.leftArmZ), 30, accuracy: 0.001)
+        XCTAssertEqual(degrees(happyReady.rightArmZ), 30, accuracy: 0.001)
+
+        let scanStart = pose(.scanStart)
+        XCTAssertEqual(scanStart.headLean, 0.04, accuracy: 0.001)
+        XCTAssertEqual(degrees(-scanStart.leftArmZ), 30, accuracy: 0.001)
+
+        let found = pose(.found)
+        XCTAssertEqual(degrees(-found.leftArmZ), 38, accuracy: 0.001)
+        XCTAssertEqual(degrees(found.rightArmZ), 38, accuracy: 0.001)
+
+        let ingesting = pose(.ingesting)
+        XCTAssertLessThan(ingesting.leftArmX, 0)
+        XCTAssertLessThan(ingesting.rightArmX, 0)
+        XCTAssertLessThan(degrees(-ingesting.leftArmZ), 22, "holding should tuck inward")
+        XCTAssertLessThan(degrees(ingesting.rightArmZ), 22, "holding should tuck inward")
+        XCTAssertEqual(ingesting.headLean, 0.11, accuracy: 0.001)
+
+        let delighted = pose(.delighted)
+        XCTAssertEqual(degrees(-delighted.leftArmZ), 48, accuracy: 0.001)
+        XCTAssertGreaterThan(delighted.headRoll, 0)
+
+        let celebrating = pose(.celebrating)
+        XCTAssertEqual(degrees(-celebrating.leftArmZ), 60, accuracy: 0.001)
+        XCTAssertEqual(degrees(celebrating.rightArmZ), 60, accuracy: 0.001)
+        XCTAssertGreaterThan(degrees(-celebrating.leftArmZ), degrees(-delighted.leftArmZ))
+
+        let empty = pose(.empty)
+        XCTAssertEqual(degrees(-empty.leftArmZ), 15, accuracy: 0.001)
+        XCTAssertEqual(degrees(empty.rightArmZ), 15, accuracy: 0.001)
+        XCTAssertEqual(empty.headRoll, 0.055, accuracy: 0.001)
+
+        let attention = pose(.needsAttention)
+        XCTAssertEqual(attention.headRoll, 0.065, accuracy: 0.001)
+        XCTAssertGreaterThan(degrees(attention.rightArmZ), degrees(-attention.leftArmZ))
+        XCTAssertEqual(degrees(attention.rightArmZ), 34, accuracy: 0.001)
+    }
+
+    func testLookingPoseRespondsSymmetricallyToGazeDirection() {
+        func pose(_ gazeX: Double) -> MascotLimbPose {
+            MascotPoseSpecification.pose(
+                expression: .looking, gazeX: gazeX, gazeY: 0,
+                happyEyes: false, reduceMotion: false
+            )
+        }
+
+        let right = pose(0.9)
+        XCTAssertGreaterThan(abs(right.rightArmZ), abs(right.leftArmZ))
+        XCTAssertLessThan(right.headRoll, 0)
+
+        let left = pose(-0.9)
+        XCTAssertGreaterThan(abs(left.leftArmZ), abs(left.rightArmZ))
+        XCTAssertGreaterThan(left.headRoll, 0)
+        XCTAssertEqual(left.leftArmZ, -right.rightArmZ, accuracy: 0.0001)
+        XCTAssertEqual(left.rightArmZ, -right.leftArmZ, accuracy: 0.0001)
+        XCTAssertEqual(left.headRoll, -right.headRoll, accuracy: 0.0001)
+    }
+
+    func testReducedMotionReturnsEveryExpressionToTheRestPose() {
+        let rest = MascotPoseSpecification.pose(
+            expression: .ready, gazeX: 0, gazeY: 0,
+            happyEyes: false, reduceMotion: true
+        )
+        for expression in [
+            DiscoveryMascotExpression.ready, .scanStart, .looking, .found, .ingesting,
+            .delighted, .celebrating, .empty, .needsAttention,
+        ] {
+            let pose = MascotPoseSpecification.pose(
+                expression: expression, gazeX: 0.8, gazeY: -0.6,
+                happyEyes: true, reduceMotion: true
+            )
+            XCTAssertEqual(pose, rest, "\(expression)")
+            XCTAssertEqual(pose.leftArmX, 0, accuracy: 0.0001)
+            XCTAssertEqual(pose.rightArmX, 0, accuracy: 0.0001)
+            XCTAssertEqual(pose.headRoll, 0, accuracy: 0.0001)
+            XCTAssertEqual(pose.headLean, 0, accuracy: 0.0001)
+        }
+    }
+
+    func testMacTopDockUsesCalibratedFootprintAndGroundedShadow() {
+        XCTAssertTrue(MascotStageLayout.frameFill.contains(MascotStageLayout.calibratedFrameFill))
+        XCTAssertEqual(MascotDockLayout.footprint(in: 100), 81, accuracy: 0.001)
+        XCTAssertEqual(MascotDockLayout.footprintRatio, MascotStageLayout.contactY, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(
+            abs(MascotDockLayout.footprintRatio - MascotStageLayout.contactY),
+            MascotDockLayout.footContactTolerance
+        )
+        let verticalSpan = 2 * MascotStageLayout.cameraPosition.z
+            * tan(MascotStageLayout.cameraFieldOfView * .pi / 360)
+        let projectedJump = MascotStageLayout.jumpHeight / verticalSpan
+        XCTAssertGreaterThan(
+            MascotStageLayout.contactY - MascotStageLayout.calibratedFrameFill,
+            projectedJump + 0.03
+        )
+        XCTAssertEqual(MascotDockLayout.outerShadowWidthRatio, 0.42, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(
+            abs(MascotDockLayout.outerShadowWidthRatio - MascotDockLayout.projectedFootSpanRatio),
+            MascotDockLayout.footContactTolerance
+        )
+        XCTAssertGreaterThan(
+            MascotDockLayout.outerShadowWidthRatio,
+            MascotDockLayout.innerShadowWidthRatio
+        )
+        XCTAssertEqual(
+            MascotDockLayout.dockOffset(renderedHeight: 146, mascotSize: 105, desktop: true),
+            146 * 0.21 - 105 * 0.81,
+            accuracy: 0.001
+        )
+        XCTAssertLessThan(
+            MascotDockLayout.dockOffset(renderedHeight: 146, mascotSize: 105, desktop: false),
+            MascotDockLayout.dockOffset(renderedHeight: 146, mascotSize: 105, desktop: true)
+        )
     }
 
     func testCelebrationDotsTravelOutAndFade() {
@@ -244,12 +403,60 @@ final class FirstRunStageTests: XCTestCase {
         let head = try XCTUnwrap(scene.rootNode.childNode(withName: "HeadRoot", recursively: true))
         XCTAssertEqual(head.boundingBox.min.y, 0, accuracy: 0.001)
         XCTAssertEqual(head.position.y, 0, accuracy: 0.001)
-        for name in ["Chassis", "VisorBezel", "VisorScreen", "AntennaOrb", "AntennaCollar", "AntennaStem"] {
+        XCTAssertEqual(head.scale.x, 1, accuracy: 0.001)
+        XCTAssertEqual(head.scale.y, 1, accuracy: 0.001)
+        XCTAssertEqual(head.scale.z, 1, accuracy: 0.001)
+        XCTAssertEqual(head.boundingBox.max.y, 1.70, accuracy: 0.01)
+        for name in [
+            "Chassis", "VisorBezel", "VisorScreen", "AntennaOrb", "AntennaCollar", "AntennaStem",
+            "LeftArm", "RightArm", "LeftFoot", "RightFoot",
+        ] {
             XCTAssertNotNil(head.childNode(withName: name, recursively: true)?.geometry?.firstMaterial)
+        }
+        let chassis = try XCTUnwrap(head.childNode(withName: "Chassis", recursively: true))
+        let box = chassis.boundingBox
+        XCTAssertEqual(box.max.x - box.min.x, 1.32, accuracy: 0.01)
+        XCTAssertEqual(box.max.y - box.min.y, 1.02, accuracy: 0.01)
+        XCTAssertEqual(box.max.z - box.min.z, 0.78, accuracy: 0.01)
+        XCTAssertEqual(chassis.position.y + box.min.y, 0.12, accuracy: 0.01)
+        let screen = try XCTUnwrap(head.childNode(withName: "VisorScreen", recursively: true))
+        XCTAssertEqual(screen.boundingBox.max.x - screen.boundingBox.min.x, 0.90, accuracy: 0.001)
+        XCTAssertEqual(screen.boundingBox.max.y - screen.boundingBox.min.y, 0.62, accuracy: 0.001)
+        XCTAssertEqual(screen.boundingBox.max.z - screen.boundingBox.min.z, 0.12, accuracy: 0.001)
+        XCTAssertEqual((screen.boundingBox.min.x + screen.boundingBox.max.x) / 2, 0, accuracy: 0.001)
+        XCTAssertEqual((screen.boundingBox.min.y + screen.boundingBox.max.y) / 2, 0, accuracy: 0.001)
+        XCTAssertEqual(screen.position.y, 0.65, accuracy: 0.001)
+        XCTAssertEqual(screen.position.z + screen.boundingBox.max.z, 0.415, accuracy: 0.001)
+
+        let bezel = try XCTUnwrap(head.childNode(withName: "VisorBezel", recursively: true))
+        XCTAssertEqual(bezel.boundingBox.max.x - bezel.boundingBox.min.x, 0.93, accuracy: 0.001)
+        XCTAssertEqual(bezel.boundingBox.max.y - bezel.boundingBox.min.y, 0.65, accuracy: 0.001)
+        XCTAssertEqual(bezel.boundingBox.max.z - bezel.boundingBox.min.z, 0.06, accuracy: 0.001)
+        XCTAssertEqual(bezel.position.z, 0.335, accuracy: 0.001)
+
+        let collar = try XCTUnwrap(head.childNode(withName: "AntennaCollar", recursively: true))
+        XCTAssertEqual(collar.boundingBox.max.x - collar.boundingBox.min.x, 0.35, accuracy: 0.001)
+        XCTAssertEqual(collar.boundingBox.max.y - collar.boundingBox.min.y, 0.35, accuracy: 0.001)
+        XCTAssertEqual(collar.boundingBox.max.z - collar.boundingBox.min.z, 0.088, accuracy: 0.001)
+
+        for name in ["LeftArm", "RightArm"] {
+            let arm = try XCTUnwrap(head.childNode(withName: name, recursively: true))
+            XCTAssertEqual(arm.scale.x, 0.145, accuracy: 0.001)
+            XCTAssertEqual(arm.scale.y, 0.205, accuracy: 0.001)
+            XCTAssertEqual(arm.scale.z, 0.140, accuracy: 0.001)
+        }
+        for (name, x) in [("LeftFoot", CGFloat(-0.32)), ("RightFoot", CGFloat(0.32))] {
+            let foot = try XCTUnwrap(head.childNode(withName: name, recursively: true))
+            XCTAssertEqual(foot.boundingBox.max.x - foot.boundingBox.min.x, 0.36, accuracy: 0.001)
+            XCTAssertEqual(foot.boundingBox.max.y - foot.boundingBox.min.y, 0.16, accuracy: 0.001)
+            XCTAssertEqual(foot.boundingBox.max.z - foot.boundingBox.min.z, 0.29, accuracy: 0.001)
+            XCTAssertEqual(foot.position.x, x, accuracy: 0.001)
+            XCTAssertEqual(foot.position.y, 0.08, accuracy: 0.001)
+            XCTAssertEqual(foot.position.z, 0.025, accuracy: 0.001)
         }
     }
 
-    func testMascotShellUsesFrostedFolderColors() throws {
+    func testMascotUsesFizzmallowLockedPalette() throws {
         let light = try XCTUnwrap(FizzMaterial.mascotShell(for: .light).usingColorSpace(.sRGB))
         let dark = try XCTUnwrap(FizzMaterial.mascotShell(for: .dark).usingColorSpace(.sRGB))
         XCTAssertNotEqual(light, dark)
@@ -260,35 +467,82 @@ final class FirstRunStageTests: XCTestCase {
             XCTAssertLessThan(abs(color.redComponent - color.greenComponent), 0.04)
             XCTAssertLessThan(abs(color.greenComponent - color.blueComponent), 0.04)
         }
-        XCTAssertGreaterThan(light.redComponent, dark.redComponent)
-        XCTAssertEqual(light.redComponent, CGFloat(0x33) / 255, accuracy: 0.001)
-        XCTAssertEqual(light.blueComponent, CGFloat(0x35) / 255, accuracy: 0.001)
-        XCTAssertEqual(dark.redComponent, CGFloat(0x2C) / 255, accuracy: 0.001)
-        XCTAssertEqual(dark.blueComponent, CGFloat(0x30) / 255, accuracy: 0.001)
+        XCTAssertEqual(light.redComponent, CGFloat(0x16) / 255, accuracy: 0.001)
+        XCTAssertEqual(light.greenComponent, CGFloat(0x17) / 255, accuracy: 0.001)
+        XCTAssertEqual(light.blueComponent, CGFloat(0x1A) / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.redComponent, CGFloat(0x1B) / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.greenComponent, CGFloat(0x1C) / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.blueComponent, CGFloat(0x20) / 255, accuracy: 0.001)
 
         let lightScreen = try XCTUnwrap(FizzMaterial.mascotScreen(for: .light).usingColorSpace(.sRGB))
         let darkScreen = try XCTUnwrap(FizzMaterial.mascotScreen(for: .dark).usingColorSpace(.sRGB))
-        XCTAssertEqual(lightScreen.redComponent, CGFloat(0xD8) / 255, accuracy: 0.001)
-        XCTAssertEqual(lightScreen.blueComponent, CGFloat(0xDF) / 255, accuracy: 0.001)
-        XCTAssertEqual(darkScreen.redComponent, CGFloat(0xC2) / 255, accuracy: 0.001)
-        XCTAssertEqual(darkScreen.blueComponent, CGFloat(0xCC) / 255, accuracy: 0.001)
+        XCTAssertEqual(lightScreen.redComponent, CGFloat(0xFC) / 255, accuracy: 0.001)
+        XCTAssertEqual(lightScreen.greenComponent, CGFloat(0xEF) / 255, accuracy: 0.001)
+        XCTAssertEqual(lightScreen.blueComponent, CGFloat(0xD9) / 255, accuracy: 0.001)
+        XCTAssertEqual(darkScreen.redComponent, CGFloat(0xEF) / 255, accuracy: 0.001)
+        XCTAssertEqual(darkScreen.greenComponent, CGFloat(0xE1) / 255, accuracy: 0.001)
+        XCTAssertEqual(darkScreen.blueComponent, CGFloat(0xCA) / 255, accuracy: 0.001)
         XCTAssertGreaterThan(lightScreen.redComponent, darkScreen.redComponent)
-        XCTAssertLessThan(lightScreen.redComponent, 0.90)
-        XCTAssertGreaterThan(darkScreen.redComponent, 0.70)
+        XCTAssertGreaterThan(lightScreen.redComponent, darkScreen.redComponent + 0.04)
+        for screen in [lightScreen, darkScreen] {
+            XCTAssertGreaterThan(screen.redComponent, screen.blueComponent)
+            XCTAssertGreaterThan(screen.greenComponent, screen.blueComponent)
+            XCTAssertGreaterThan(screen.redComponent, 0.90)
+        }
 
         let ink = try XCTUnwrap(FizzMaterial.mascotInk.usingColorSpace(.sRGB))
-        XCTAssertEqual(ink.redComponent, CGFloat(0x26) / 255, accuracy: 0.001)
-        XCTAssertEqual(ink.blueComponent, CGFloat(0x2C) / 255, accuracy: 0.001)
-        XCTAssertLessThan(ink.redComponent, 0.20)
+        XCTAssertEqual(ink.redComponent, CGFloat(0x14) / 255, accuracy: 0.001)
+        XCTAssertEqual(ink.greenComponent, CGFloat(0x15) / 255, accuracy: 0.001)
+        XCTAssertEqual(ink.blueComponent, CGFloat(0x18) / 255, accuracy: 0.001)
+        XCTAssertLessThan(ink.redComponent, 0.12)
         XCTAssertGreaterThan(lightScreen.redComponent, ink.redComponent + 0.60)
         XCTAssertGreaterThan(darkScreen.redComponent, ink.redComponent + 0.55)
 
-        let antenna = try XCTUnwrap(FizzMaterial.mascotAntenna.usingColorSpace(.sRGB))
-        XCTAssertEqual(antenna.redComponent, CGFloat(0xD9) / 255, accuracy: 0.001)
-        XCTAssertEqual(antenna.greenComponent, CGFloat(0x36) / 255, accuracy: 0.001)
-        XCTAssertEqual(antenna.blueComponent, CGFloat(0x3E) / 255, accuracy: 0.001)
-        XCTAssertGreaterThan(antenna.redComponent, 0.80)
-        XCTAssertLessThan(antenna.greenComponent, 0.30)
-        XCTAssertGreaterThan(antenna.redComponent, antenna.greenComponent + 0.50)
+        let collar = try XCTUnwrap(FizzMaterial.mascotAntennaCollar.usingColorSpace(.sRGB))
+        XCTAssertEqual(collar.redComponent, CGFloat(0x64) / 255, accuracy: 0.001)
+        XCTAssertEqual(collar.greenComponent, CGFloat(0x38) / 255, accuracy: 0.001)
+        XCTAssertEqual(collar.blueComponent, CGFloat(0xFF) / 255, accuracy: 0.001)
+        XCTAssertGreaterThan(collar.blueComponent, 0.95)
+        XCTAssertGreaterThan(collar.blueComponent, collar.redComponent + 0.50)
+    }
+
+    func testBundledMascot2DArtworksLoadWithExpectedBudgetAndAlpha() throws {
+        for artwork in FizzAsset.MascotArtwork.allCases {
+            let url = try XCTUnwrap(FizzAsset.mascotArtworkURL(artwork))
+            let byteCount = try Data(contentsOf: url).count
+            XCTAssertLessThan(byteCount, 200 * 1024, artwork.rawValue)
+
+            let image = try XCTUnwrap(FizzAsset.mascotArtwork(artwork))
+            XCTAssertGreaterThanOrEqual(max(image.size.width, image.size.height), 256, artwork.rawValue)
+        }
+
+        let companion = try XCTUnwrap(FizzAsset.mascotArtwork(.companion))
+        var proposedRect = CGRect(origin: .zero, size: companion.size)
+        let cgImage = try XCTUnwrap(
+            companion.cgImage(forProposedRect: &proposedRect, context: nil, hints: nil)
+        )
+        switch cgImage.alphaInfo {
+        case .none, .noneSkipFirst, .noneSkipLast:
+            XCTFail("Companion artwork must retain an alpha channel")
+        default:
+            break
+        }
+    }
+
+    @MainActor func testPresentWelcomeExperienceShowsWelcomeWithoutMutatingInitialDiscovery() {
+        let store = RepositoryStore()
+        XCTAssertFalse(store.isInitialDiscovery)
+        XCTAssertFalse(store.showsWelcomeExperience)
+
+        store.presentWelcomeExperience()
+        XCTAssertTrue(store.isFirstRunPresented)
+        XCTAssertTrue(store.isWelcomeTourPresented)
+        XCTAssertTrue(store.showsWelcomeExperience)
+        XCTAssertFalse(store.isInitialDiscovery)
+
+        store.finishDiscovery()
+        XCTAssertFalse(store.isFirstRunPresented)
+        XCTAssertFalse(store.isWelcomeTourPresented)
+        XCTAssertFalse(store.showsWelcomeExperience)
     }
 }

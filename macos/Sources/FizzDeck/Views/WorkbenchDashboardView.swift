@@ -301,7 +301,7 @@ struct WorkbenchDashboardView: View {
         } else {
             ContentUnavailableView {
                 VStack(spacing: FizzSpacing.row) {
-                    FizzRasterTexture()
+                    FizzMascotSticker(artwork: .companion, size: 96)
                     Text(FizzL10n.text("还没有项目", "No projects yet")).font(FizzTypography.sectionTitle)
                 }
             } description: {

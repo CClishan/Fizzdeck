@@ -143,7 +143,7 @@ private struct WorkbenchMascotColumn: View {
                 onTap: greet
             )
         )
-        .padding(.top, logoSize * 0.96)
+        .padding(.top, MascotDockLayout.workbenchBubbleTopPadding(mascotSize: logoSize))
         .overlay(alignment: .top) {
             if bubbleVisible, script.indices.contains(lineIndex) {
                 Text(script[lineIndex])

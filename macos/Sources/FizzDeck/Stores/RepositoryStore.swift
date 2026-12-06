@@ -71,6 +71,8 @@ final class RepositoryStore {
     var phase: Phase = .idle
     var isFirstRunPresented = false
     private(set) var isInitialDiscovery = false
+    private(set) var isWelcomeTourPresented = false
+    var showsWelcomeExperience: Bool { isInitialDiscovery || isWelcomeTourPresented }
     private(set) var localSessionsLinked = true
     var isEnriching = false
     var pendingSizeCount = 0
@@ -228,6 +230,15 @@ final class RepositoryStore {
     }
 
     func presentFirstRunScan() {
+        isWelcomeTourPresented = false
+        guard !isFirstRunPresented else { return }
+        isCommandPalettePresented = false
+        isFolderManagerPresented = false
+        isFirstRunPresented = true
+    }
+
+    func presentWelcomeExperience() {
+        isWelcomeTourPresented = true
         guard !isFirstRunPresented else { return }
         isCommandPalettePresented = false
         isFolderManagerPresented = false
@@ -240,6 +251,7 @@ final class RepositoryStore {
             openDashboard()
         }
         isInitialDiscovery = false
+        isWelcomeTourPresented = false
         isFirstRunPresented = false
     }
 

@@ -15,7 +15,7 @@ enum SecretRedactor {
     )
 
     private static let envAssignmentRegex = try? NSRegularExpression(
-        pattern: #"(?m)(\b[A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PRIVATE_KEY)[A-Z0-9_]*\s*=\s*)(['"]?)([^\s'"\n]{8,})\2"#
+        pattern: #"(?m)(\b[A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PRIVATE_KEY)[A-Z0-9_]*[ \t]*=[ \t]*)(['"]?)([^\s'"\n]{8,})\2"#
     )
 
     static func redact(_ input: String) -> RedactionResult {

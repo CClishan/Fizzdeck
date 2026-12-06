@@ -65,7 +65,7 @@ enum LightweightProjectCheckService {
         "bun.lockb",
     ]
 
-    private static let envCandidates = [
+    private static let baselineEnvCandidates = [
         ".env",
         ".env.local",
     ]
@@ -88,9 +88,7 @@ enum LightweightProjectCheckService {
     static func staticIssues(in directory: URL, copyMode: CopyMode) -> [LightweightProjectIssue] {
         var issues = [checkNodeDependencies(in: directory, copyMode: copyMode)].compactMap { $0 }
         guard GitService.hasGit(directory) else { return issues }
-        let candidates = DoctorInputs.envNames(in: directory).filter {
-            DoctorInputs.isPrivateEnv($0) && FileTools.exists(directory.appendingPathComponent($0))
-        }
+        let candidates = EnvFilePolicy.protectedEnvNames(in: directory)
         guard !candidates.isEmpty else { return issues }
         let rules = [".git/info/exclude", ".gitignore"].flatMap {
             DoctorInputs.text(directory.appendingPathComponent($0), limit: 128 * 1024)
@@ -120,12 +118,10 @@ enum LightweightProjectCheckService {
                 .split(whereSeparator: \.isNewline)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         )
-        let variants = DoctorInputs.envNames(in: directory).filter {
-            DoctorInputs.isPrivateEnv($0) && FileTools.exists(directory.appendingPathComponent($0))
-        }
+        let variants = EnvFilePolicy.protectedEnvNames(in: directory)
         // Ignore literal names only; never turn a crafted filename into another rule.
         let safeVariants = variants.filter { $0.range(of: #"^[.A-Za-z0-9_-]+$"#, options: .regularExpression) != nil }
-        let missing = Set(envCandidates).union(safeVariants).sorted().filter { !existingLines.contains($0) }
+        let missing = Set(baselineEnvCandidates).union(safeVariants).sorted().filter { !existingLines.contains($0) }
         guard !missing.isEmpty else { return true }
         var updated = existing
         if !updated.isEmpty && !updated.hasSuffix("\n") {
@@ -177,10 +173,7 @@ enum LightweightProjectCheckService {
     ) async -> LightweightProjectIssue? {
         guard GitService.hasGit(directory) else { return nil }
 
-        for name in envCandidates {
-            let fileURL = directory.appendingPathComponent(name)
-            guard FileTools.exists(fileURL) else { continue }
-
+        for name in EnvFilePolicy.protectedEnvNames(in: directory) {
             let result = await Shell.run(
                 "git",
                 ["check-ignore", "-q", name],

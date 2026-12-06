@@ -299,6 +299,7 @@ struct VersionInspectorContent: View {
         VStack(alignment: .leading, spacing: FizzSpacing.grid) {
             if case .version(let page) = selection {
                 if page == .protection {
+                    FizzMascotSticker(artwork: .rewind, size: 108)
                     Text(FizzL10n.text("开启后可从第一条基线查看变化或还原文件。", "Turn it on to see changes or restore files from the first snapshot."))
                         .font(FizzTypography.body).foregroundStyle(FizzTheme.secondaryInk)
                     EnableVersionProtectionButton(project: project, prominence: .primary)

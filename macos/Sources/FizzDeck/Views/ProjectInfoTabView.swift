@@ -34,10 +34,13 @@ struct ProjectInfoTabView: View {
 
     private var nonGitGuidePanel: some View {
         Panel(title: FizzL10n.text("还没有开启版本保护", "Version protection is off"), symbol: "exclamationmark.shield") {
-            Text(FizzL10n.text("开启时会按技术栈补全忽略规则，并记下第一份可还原的基线。", "This adds ignore rules for the project’s stack and saves the first restorable baseline."))
-                .font(FizzTypography.body)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: FizzSpacing.grid) {
+                FizzMascotSticker(artwork: .rewind, size: 68)
+                Text(FizzL10n.text("开启时会按技术栈补全忽略规则，并记下第一份可还原的基线。", "This adds ignore rules for the project’s stack and saves the first restorable baseline."))
+                    .font(FizzTypography.body)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } accessory: {
             EnableVersionProtectionButton(project: project, prominence: .primary)
         }

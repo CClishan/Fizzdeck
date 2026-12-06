@@ -303,7 +303,7 @@ final class DoctorServiceTests: XCTestCase {
 
         let databaseRepo = try await makeGitRepo(name: "database-env")
         defer { try? FileManager.default.removeItem(at: databaseRepo) }
-        try "DATABASE_URL=postgres://user:placeholder-password@example.com/app\n"
+        try ("DATABASE_URL=postgres://user:" + SyntheticCredentials.plain + "@example.com/app\n")
             .write(to: databaseRepo.appendingPathComponent(".env.staging"), atomically: true, encoding: .utf8)
         try await commitAll(in: databaseRepo)
         let databaseIssue = await trackedSecretIssue(in: databaseRepo)
@@ -325,6 +325,71 @@ final class DoctorServiceTests: XCTestCase {
         let rootEnvIssue = await trackedSecretIssue(in: rootEnvRepo)
         XCTAssertEqual(rootEnvIssue?.severity, .critical)
         XCTAssertTrue(inspectedFiles(rootEnvIssue).contains(".env"))
+    }
+
+    func testTrackedPublicVueCliEnvDoesNotWarnForIgnoreOrSecrets() async throws {
+        let repo = try await makeGitRepo(name: "vue-public-env")
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        let files = [
+            ".env.development": """
+            VUE_APP_TITLE=上屏管家
+            ENV='development'
+            VUE_APP_BASE_API='/dev-api'
+            VUE_CLI_BABEL_TRANSPILE_MODULES=true
+            """,
+            ".env.production": """
+            VUE_APP_TITLE=上屏管家
+            ENV='production'
+            VUE_APP_BASE_API='https://tsys.example.com/tsys-api'
+            """,
+            ".env.staging": """
+            VUE_APP_TITLE=上屏管家
+            NODE_ENV=production
+            ENV='staging'
+            VUE_APP_BASE_API='/stage-api'
+            """,
+        ]
+        for (name, text) in files {
+            try text.write(to: repo.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try await commitAll(in: repo)
+
+        let project = makeProject(path: repo.path)
+        var report = await DoctorService.inspectProject(project, scope: .idle, copyMode: .plain)
+        XCTAssertFalse(report.issues.contains { $0.kind == .unignoredEnvFile })
+        XCTAssertFalse(report.issues.contains { $0.kind == .trackedSecrets })
+
+        try """
+        VUE_APP_TITLE=上屏管家
+        ENV='production'
+        VUE_APP_SECRET_KEY=not_a_real_value
+        """.write(to: repo.appendingPathComponent(".env.production"), atomically: true, encoding: .utf8)
+        try await commitAll(in: repo)
+
+        report = await DoctorService.inspectProject(project, scope: .idle, copyMode: .plain)
+        XCTAssertTrue(report.issues.contains { $0.kind == .unignoredEnvFile })
+        XCTAssertTrue(report.issues.contains { $0.kind == .trackedSecrets })
+    }
+
+    func testTrackedLocalOverrideRemainsCriticalEvenWithPublicContent() async throws {
+        let repo = try await makeGitRepo(name: "local-override-env")
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        try "VITE_API_BASE=http://localhost:3000\n".write(
+            to: repo.appendingPathComponent(".env.development.local"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try await commitAll(in: repo)
+
+        let project = makeProject(path: repo.path)
+        let report = await DoctorService.inspectProject(project, scope: .idle, copyMode: .plain)
+        XCTAssertTrue(report.issues.contains { $0.kind == .unignoredEnvFile })
+
+        let secretIssue = report.issues.first { $0.kind == .trackedSecrets }
+        XCTAssertEqual(secretIssue?.severity, .critical)
+        XCTAssertTrue(inspectedFiles(secretIssue).contains(".env.development.local"))
     }
 
     private func makeGitRepo(name: String) async throws -> URL {

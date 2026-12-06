@@ -237,7 +237,7 @@ struct MachineEnvironmentReport: Equatable, Sendable {
 }
 
 enum DoctorService {
-    private static let secretPattern =
+    static let secretPattern =
         #"(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|xox[baprs]-[0-9A-Za-z-]{10,})"#
 
     static func detectInstallCommand(in directory: URL) -> String {
@@ -437,42 +437,10 @@ enum DoctorService {
         let matches = await DoctorCommand.run(git, args + ["grep", "--no-textconv", "--threads=1", "-z", "-l", "-I", "-E", "-e", secretPattern, "--", "."],
                                               cwd: directory, timeout: 3, outputLimit: 128 * 1024, acceptedStatuses: [0, 1])
         let tracked = await DoctorCommand.run(git, args + ["ls-files", "--cached", "-z", "--", ".env", ":(top,glob).env.*"], cwd: directory)
-        let env = (tracked ?? "").split(separator: "\0").map(String.init).filter(DoctorInputs.isPrivateEnv)
-        // `.env` and `.env.local` may hold local runtime values and stay unconditional. Other tracked
-        // non-template env files can be public front-end configuration; inspect their keys and values.
-        let riskyEnv = env.filter { file in
-            let name = URL(fileURLWithPath: file).lastPathComponent
-            if name == ".env" || name == ".env.local" { return true }
-            let url = directory.appendingPathComponent(file)
-            guard let text = DoctorInputs.textIfReadable(url, limit: 64 * 1024) else { return true }
-            return !isPublicFrontendEnv(text)
+        let riskyEnv = (tracked ?? "").split(separator: "\0").map(String.init).filter { file in
+            EnvFilePolicy.requiresProtection(fileName: file, in: directory)
         }
         return Set((matches ?? "").split(separator: "\0").map(String.init)).union(riskyEnv).sorted()
-    }
-
-    private static let publicEnvPrefixes = [
-        "VITE_", "NEXT_PUBLIC_", "NUXT_PUBLIC_", "PUBLIC_", "REACT_APP_", "EXPO_PUBLIC_",
-    ]
-    private static let privateEnvMarkers = [
-        "SECRET", "TOKEN", "PASSWORD", "PASSWD", "PRIVATE", "API_KEY", "ACCESS_KEY", "AUTH", "CREDENTIAL", "DSN",
-    ]
-
-    private static func isPublicFrontendEnv(_ text: String) -> Bool {
-        guard !SecretRedactor.containsSecret(text),
-              text.range(of: secretPattern, options: .regularExpression) == nil
-        else { return false }
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            var line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            if line.hasPrefix("export ") { line = String(line.dropFirst("export ".count)) }
-            guard let separator = line.firstIndex(of: "=") else { return false }
-            let key = String(line[..<separator]).trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard !key.isEmpty,
-                  publicEnvPrefixes.contains(where: { key.hasPrefix($0) }),
-                  !privateEnvMarkers.contains(where: { key.contains($0) })
-            else { return false }
-        }
-        return true
     }
 
     static func createEnvFromExample(in directory: URL) -> URL? {

@@ -20,6 +20,7 @@ let package = Package(
             resources: [
                 .copy("../../Resources/Icons/Models"), .copy("../../Resources/Icons/Tools"),
                 .copy("../../Resources/Icons/Product"),
+                .copy("../../Resources/Mascot"),
                 .copy("../../Resources/FizzDeck_logo_light.svg"), .copy("../../Resources/FizzDeck_logo_dark.svg"),
                 .copy("../../Resources/DiscoveryScanLogo.usdz"),
             ],

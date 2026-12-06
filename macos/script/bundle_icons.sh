@@ -10,6 +10,7 @@ trap 'rm -f "$icon_info"' EXIT
 cp "$root/Resources/FizzDeck_logo_light.svg" "$root/Resources/FizzDeck_logo_dark.svg" "$resources/"
 cp "$root/Resources/DiscoveryScanLogo.usdz" "$resources/"
 cp -R "$root/Resources/Icons" "$resources/Icons"
+cp -R "$root/Resources/Mascot" "$resources/Mascot"
 xcrun actool --compile "$resources" --platform macosx --target-device mac \
   --minimum-deployment-target "$minimum_os" --app-icon FizzDeck \
   --output-partial-info-plist "$icon_info" "$root/Resources/FizzDeck.icon"
